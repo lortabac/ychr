@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+A bare atom under `quote(...)` is a name, not a constructor applied to
+nothing, so it is no longer arity-checked: `quote(box / 1)` and
+`quote(type(box / 1))` build the data they say even when a constructor
+is called `box`. Applying a constructor to the wrong number of
+arguments inside `quote` is still YCHR-60008.
+
 The MicroHs pin moves to upstream `7e1f4f1f` (`mhs` 0.17.2.0), which
 has the `fromIntegral` fix (#578) and drops `Int` overflow checks. The
 MicroHs `ychr` is about 20–27 % faster on checker-heavy runs:

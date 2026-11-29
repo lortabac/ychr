@@ -1,0 +1,12 @@
+% `name/arity` is how a functor is written, so a bare atom under
+% `quote` is a name, not a constructor applied to no arguments. `box`
+% shares its name with a constructor, which used to make both cases
+% below a YCHR-60008.
+:- module(quote_functor_pair, [p1/1, p2/1]).
+
+:- chr_type box(T) ---> box(T).
+
+:- chr_constraint p1/1, p2/1.
+
+p1(R) <=> R = quote(box/1).
+p2(R) <=> R = quote(type(box/1)).

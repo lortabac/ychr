@@ -382,6 +382,10 @@ expr (D.IntExpr n) = ast "int_e" [IntTerm n]
 expr (D.FloatExpr n) = ast "float_e" [FloatTerm n]
 expr (D.TextExpr s) = ast "text_e" [TextTerm s]
 expr D.WildcardExpr = ast "wild_e" []
+-- `quote(...)` keeps its own form: the contents are data, and the
+-- checker reads a bare atom under `quote` as a functor name rather
+-- than a constructor applied to nothing.
+expr (D.CtorExpr (Unqualified "quote") [arg]) = ast "quote_e" [expr arg]
 expr (D.CtorExpr n args) = ast "ctor_e" [nameTerm n, exprs args]
 expr (D.CallExpr n args) = ast "call_e" [qnameTerm n, exprs args]
 expr (D.ApplyExpr f args) = ast "apply_e" [expr f, exprs args]

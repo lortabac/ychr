@@ -1,0 +1,10 @@
+:- module(quote_ctor_arity, [c/1]).
+
+% `quote` exempts a bare atom, which is a functor name, but not an
+% application: `some` is declared with arity 1, so `some(1, 2)` is
+% still YCHR-60008 inside a quote. The exempted shapes are pinned in
+% `test/golden/quote_functor_pair`.
+:- chr_type opt(A) ---> none ; some(A).
+
+:- chr_constraint c/1.
+c(R) <=> R = quote(some(1, 2)).
