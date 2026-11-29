@@ -1230,6 +1230,13 @@ type_of_expr_ctor @
     type_of_expr(S, ctor_e(N, Args), Out) <=>
     type_of_ctor(S, evaluated_position, N, Args, Out).
 
+% A quoted term is data: its contents are still typed, so a bad field
+% is caught, but the value itself is unevaluated, hence `any`.
+type_of_expr_quote @
+    type_of_expr(S, quote_e(Arg), Out) <=>
+    type_of_expr(S, Arg, _),
+    Out = ty_any.
+
 type_of_expr_call @
     type_of_expr(S, call_e(N, Args), Out) <=>
     type_of_exprs(S, Args, ArgTys),
@@ -1300,6 +1307,11 @@ type_of_expr_struct_typeref @
 type_of_expr_struct_ctor @
     type_of_expr_struct(S, ctor_e(N, Args), Out) <=>
     type_of_ctor(S, structural_position, N, Args, Out).
+
+type_of_expr_struct_quote @
+    type_of_expr_struct(S, quote_e(Arg), Out) <=>
+    type_of_expr_struct(S, Arg, _),
+    Out = ty_any.
 
 type_of_expr_struct_call @
     type_of_expr_struct(S, call_e(_, Args), Out) <=>

@@ -413,11 +413,26 @@ expr_arity(_, funref_e(_, _)) -> [].
 expr_arity(_, typeref_e(_)) -> [].
 expr_arity(Env, ctor_e(N, Args)) ->
     append(check_arity(Env, N, length(Args)), exprs_arity(Env, Args)).
+expr_arity(Env, quote_e(Arg)) -> quoted_arity(Env, Arg).
 expr_arity(Env, call_e(_, Args)) -> exprs_arity(Env, Args).
 expr_arity(Env, apply_e(F, Args)) ->
     append(expr_arity(Env, F), exprs_arity(Env, Args)).
 expr_arity(Env, host_e(_, Args)) -> exprs_arity(Env, Args).
 expr_arity(Env, lambda_e(_, Body)) -> exprs_arity(Env, Body).
+
+% `quote(...)` holds data, and a bare atom in data is a functor name:
+% `quote(box / 1)` names constructor `box`, it does not apply it. So a
+% bare atom under `quote` is not checked — otherwise the `name/arity`
+% spelling would be impossible whenever a constructor has that name.
+% An application still is: `quote(some(1, 2))` is a mistake either way.
+:- function quoted_arity(con_env, expr) -> list(arity_use).
+quoted_arity(_, ctor_e(_, [])) -> [].
+quoted_arity(Env, ctor_e(N, Args)) ->
+    append(check_arity(Env, N, length(Args)), quoted_arities(Env, Args)).
+quoted_arity(Env, E) -> expr_arity(Env, E).
+
+:- function quoted_arities(con_env, list(expr)) -> list(arity_use).
+quoted_arities(Env, Es) -> concat_map(fun(E) -> quoted_arity(Env, E) end, Es).
 
 % An unknown name is not an arity error — a use site the environment
 % does not recognize is left to the rest of the checker.

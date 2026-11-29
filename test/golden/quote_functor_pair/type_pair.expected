@@ -1,0 +1,1 @@
+R = quote(type(quote_functor_pair:box / 1))

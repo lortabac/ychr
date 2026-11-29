@@ -566,9 +566,15 @@ unbound name is still `YCHR-40002`. In heads and equation patterns
 Quoted contents skip module-visibility checks: qualified atoms inside
 are not validated against any allowlist or namespace, which is the
 supported way to build synthetic qualified atoms with no exported
-declaration. They are still data, though: an atom inside `quote` that
-names a constructor is that constructor, and the type checker checks
-its arity. To name a *type*, use [`type(name/arity)`](#type-references).
+declaration. They are still data, though: an atom *applied to
+arguments* inside `quote` that names a constructor is that constructor,
+and the type checker checks its arity. A bare atom is a name, not an
+application — that is how a functor is written — so `quote(box / 1)`
+and `quote(type(box / 1))` build the data they say even when a
+constructor is called `box`. The `type(name/arity)` of
+[§Type references](#type-references) names the type outside a quote;
+inside one it is a plain compound, so `quote(type(box / 1))` is data,
+not a type reference.
 Outside `quote(...)`, `M:n` must resolve to a visible function,
 constraint or data constructor of `M` (§Type and constructor exports).
 

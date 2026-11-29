@@ -1,9 +1,11 @@
 % Desugared-AST vocabulary for the CHR type-checker (typechecker).
 %
-% Every type here mirrors, one constructor per Haskell constructor, a
-% type of `src/YCHR/Internal/Desugared.hs` (and the `Resolved.Expr` /
-% `Types` vocabulary it re-exports). The encoder that produces the
-% ground terms these declarations describe is
+% Every type here mirrors a type of `src/YCHR/Internal/Desugared.hs`
+% (and the `Resolved.Expr` / `Types` vocabulary it re-exports), one
+% constructor per Haskell constructor except where the encoder
+% normalizes a source shape into a node of its own (`quote_e` for
+% `quote(...)`, `tfunx` for `fun(A, B) -> C`). The encoder that
+% produces the ground terms these declarations describe is
 % `src/YCHR/Internal/TypeCheck/Encode.hs`; the two files are a matched
 % pair and must be edited together.
 %
@@ -162,6 +164,10 @@
 % a lambda, or a host call, so each of those is its own constructor
 % here and no rule has to re-derive the distinction.
 %
+% `quote_e` is `quote(...)`. Its field is data, so the walks treat it
+% differently from `ctor_e`: a bare atom under `quote` is a functor
+% name (`quote(box / 1)`), not a constructor applied to nothing.
+%
 % `lambda_e` survives into the checker because lambda lifting runs
 % *after* type-checking. Its parameter and body lists are non-empty by
 % construction, which this encoding cannot express.
@@ -171,6 +177,7 @@
                     ; text_e(string)
                     ; wild_e
                     ; ctor_e(any, list(expr))
+                    ; quote_e(expr)
                     ; call_e(any, list(expr))
                     ; apply_e(expr, list(expr))
                     ; funref_e(any, int)
