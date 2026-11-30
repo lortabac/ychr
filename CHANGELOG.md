@@ -30,6 +30,23 @@ and the playground is linked with a 16 MB WASM stack.
   not-evaluable error is gone on both backends; the `(name, arity)`
   arity split in `SCHEME_BACKEND_GAPS.md` stays.
 
+- `is` reaches a nullary function through a variable. A zero-arity
+  compound is an atom at run time, and the atom keeps the function's
+  qualified name — an `evaluables` key at arity 0 — so the walk calls
+  it: `R is zero` and `X = zero, R is X` now both answer 42, and
+  `X = pair(zero, 1), R is X` answers `pair(42, 1)`. A name a nullary
+  function is declared with therefore stops being printable data under
+  `is`, the prelude's `nl/0` among them: `X = nl, R is X` writes a
+  newline and binds `'()'`. `quote(...)` keeps an unqualified name's
+  bare spelling, which no function is registered under, so
+  `X = quote(zero), R is X` stays `quote(zero)`; a qualified one keeps
+  its mangled spelling and is called. A nullary `host:` call stays out
+  of reach for the same reason it always was (the stored atom is
+  mangled, the registry key is not), and only the `evaluables` table is
+  consulted, so a bare host name like `copy_term` stays data.
+  `X = zero` still warns YCHR-20101 — no type declares `zero` a
+  constructor.
+
 - The `'$call'` arity check (YCHR-16022) now says "applied arguments":
   the count starts after the callable, so `'$call'(F)` reports 0 and
   the range is 1 to 10. The language and type-system references say

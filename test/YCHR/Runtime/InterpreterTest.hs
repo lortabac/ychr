@@ -43,6 +43,7 @@ tests =
     "YCHR.Internal.Runtime.Interpreter"
     [ leqTests,
       evalDeepTests,
+      evalIsTests,
       typePredicateTests,
       univTests,
       bindParamsTests,
@@ -208,6 +209,51 @@ errorPathTests =
         case result of
           VVar _ -> pure ()
           _ -> assertFailure "expected VVar, got something else"
+    ]
+
+-- ---------------------------------------------------------------------------
+-- EvalIs tests
+-- ---------------------------------------------------------------------------
+
+-- | A program whose @walk@ returns 'EvalIs' on its argument, with
+-- @zero/0@ — a function answering 42 — registered as an evaluable under
+-- the given functor, which is the key a stored @m:zero@ carries.
+evalIsProgram :: Name -> Program
+evalIsProgram functor =
+  emptyProgram
+    { procedures =
+        [ mkProc "walk" ["x"] [LetVal "r" (EvalIs (Var "x")), Return (Var "r")],
+          mkProc "zero" [] [Return (Lit (IntLit 42))]
+        ],
+      evaluables = [Evaluable (EvaluableKey functor 0) "zero"]
+    }
+
+-- | Run 'evalIsProgram' on one argument.
+runEvalIs :: Name -> Value -> IO Value
+runEvalIs functor x = interpret (evalIsProgram functor) arithCalls "walk" [x]
+
+-- | The text of a 'VAtom', failing the test otherwise.
+expectAtom :: Text -> Value -> IO ()
+expectAtom atom (VAtom a) = a @?= atom
+expectAtom atom _ = assertFailure $ "expected VAtom " ++ show atom
+
+evalIsTests :: TestTree
+evalIsTests =
+  testGroup
+    "EvalIs"
+    [ testCase "an atom that names a nullary evaluable is called" $ do
+        result <- runEvalIs "m__zero" (VAtom "m__zero")
+        expectInt result >>= (@?= 42),
+      testCase "an atom no evaluable names passes through" $ do
+        result <- runEvalIs "m__zero" (VAtom "m__one")
+        expectAtom "m__one" result,
+      -- The atom tier consults 'evaluables' only: the host-call registry
+      -- is keyed by name alone, so asking it would hand @+@ to the
+      -- primitive and report that primitive's arity instead of keeping
+      -- the name as data.
+      testCase "a bare host name atom is data" $ do
+        result <- runEvalIs "m__zero" (VAtom "+")
+        expectAtom "+" result
     ]
 
 -- ---------------------------------------------------------------------------

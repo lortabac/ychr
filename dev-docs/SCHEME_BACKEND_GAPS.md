@@ -22,6 +22,16 @@ merely reads `host:F` is never promoted to a host call
 (`Interpreter.hostCallName` on the Haskell side, `host-bare-name`
 plus `evaluable-key-proc` in `scheme/ychr/runtime.sls`).
 
+An atom is asked about only at arity 0, and only of the evaluables
+table: that is the form a stored nullary function takes, and the
+mangled functor it carries is a key of that table. The host-call
+tiers are skipped there on purpose — Haskell's registry is keyed by
+name alone, so an atom `copy_term` would reach the primitive and
+report its arity, while Scheme's `(name, arity)` key would miss and
+keep the name. Consulting one table keeps the backends identical, so
+`X = copy_term, R is X` is `copy_term` on both
+(`Interpreter.callNullaryAtom`, `evaluable-nullary-proc`).
+
 What remains divergent is what happens when the *arity* is not one a
 primitive provides. Haskell's `HostCallRegistry` is keyed by name
 alone, so once a name is registered the primitive itself reports the

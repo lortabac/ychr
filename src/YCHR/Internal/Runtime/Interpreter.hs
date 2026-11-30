@@ -1187,7 +1187,10 @@ evalValExprDeep expr = evalValExpr expr
 -- meets — one whose @(functor, arity)@ names a declared host call or a
 -- compiled user function is /called/ with its arguments walked, and
 -- any other compound is data and is rebuilt with its arguments walked
--- the same way. Atomic values pass through.
+-- the same way. An atom is inert except at arity zero: a zero-arity
+-- compound collapses to 'VAtom' at run time, so an atom whose text is a
+-- declared function's name is that function, called with no arguments
+-- (see 'callNullaryAtom'). Every other atomic value passes through.
 --
 -- One walker, because a term has to mean the same as the expression
 -- that built it: @R is pair(1 + 1, 2)@ is @pair(2, 2)@, and the walker
@@ -1217,7 +1220,36 @@ deepEvalValue v = do
       let key = EvaluableKey {functor = Name functor, arity = length args}
       called <- callByKey key args'
       pure $ maybe (VTerm functor args') id called
+    -- A nullary function is reached where it is written, but a stored
+    -- one is an atom: 'Value' collapses a zero-arity compound to
+    -- 'VAtom'. The atom keeps the function's mangled vmName — the shape
+    -- the 'evaluables' table is keyed by — so it is looked up at arity
+    -- zero rather than passed through, and @X = zero, R is X@ answers
+    -- what @R is zero@ answers.
+    VAtom atom -> do
+      called <- callNullaryAtom atom
+      pure $ maybe v' id called
     _ -> pure v'
+
+-- | Call the declared nullary function an atom's text names, or answer
+-- 'Nothing' when the atom is data; the caller then keeps the atom (see
+-- 'deepEvalValue').
+--
+-- Only the 'evaluables' table is consulted, never the host-call
+-- registry: a source atom that reached a value carries the mangled
+-- vmName of the function it names (@nullary__zero@), which is what that
+-- table is keyed by, while the registry is keyed by bare host names and
+-- is name-only in this runtime — an atom @copy_term@ is data, and
+-- asking the registry about it would hand it to the primitive, which
+-- reports its arity. Tier one alone therefore separates a nullary call
+-- from ordinary data, and keeps this walk in step with the Scheme
+-- runtime, which skips the same tiers there.
+callNullaryAtom :: Text -> Chr (Maybe Value)
+callNullaryAtom atom = do
+  SessionEnv {evaluables} <- ask
+  case Map.lookup (EvaluableKey {functor = Name atom, arity = 0}) evaluables of
+    Just procName -> Just <$> callProc procName []
+    Nothing -> pure Nothing
 
 -- | Call whatever a value-side @(functor, arity)@ key names, or answer
 -- 'Nothing' when nothing can evaluate it; the caller then keeps the
