@@ -633,9 +633,13 @@ Evaluate as `eval-deep`, then walk the result: every compound whose
 functor and arity appear in the program's `evaluables` table (see
 [Program](#program)) or in the host-call registry is called with its
 walked arguments, and every other compound is rebuilt with its
-arguments walked. Emitted only for `R is X` with a syntactically
-variable right-hand side: the compound is not known until run time, so
-dispatch goes through the table instead of a direct `call-expr`.
+arguments walked. A zero-arity compound is an atom by then, so an atom
+is dispatched too — but only against the `evaluables` table at arity
+0, never against the host-call registry, whose names are not mangled
+while an atom that came from source is. Every other value passes
+through. Emitted only for `R is X` with a syntactically variable
+right-hand side: the compound is not known until run time, so dispatch
+goes through the table instead of a direct `call-expr`.
 
 ### Closure application
 

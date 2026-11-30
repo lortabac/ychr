@@ -1060,9 +1060,21 @@ R is copy_term(X)` copies `pair(prelude:(1 + 1), 2)`, whereas
 `T = copy_term(pair(1 + 1, 2)), R is T` is `pair(2, 2)`. Build an
 argument where you want it evaluated.
 
-A nullary function is out of reach of the walk: `R is zero` calls
-`zero/0`, but a stored `zero` is an atom, so `X = zero, R is X` binds
-`zero`.
+A nullary function written in a module is reached the same way. A
+zero-arity compound is an atom at run time, but the atom keeps the
+function's qualified name, so the walk calls it: `R is zero` and
+`X = zero, R is X` both call `zero/0`, and `X = pair(zero, 1), R is X`
+binds `pair(42, 1)`. The cost is that such an atom stops being
+printable data: `X = zero` stores the atom, and `is` reads it as the
+call.
+
+Two names are exceptions. A nullary host call, because the host
+registry is keyed by bare name while the stored atom carries a mangled
+one: `X = host:'fail'(), R is X` binds `host:fail`. And an unqualified
+name inside `quote(...)`, which keeps the bare spelling no function is
+registered under, so `X = quote(zero), R is X` stays `quote(zero)`. A
+*qualified* name inside `quote` keeps its mangled spelling, which is a
+key, so `X = quote(m:zero), R is X` calls `m:zero`.
 
 `quote(...)` keeps a subtree symbolic where it is written, but the
 resulting value is an ordinary term: `=` keeps the `quote` compound, and

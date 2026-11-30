@@ -75,6 +75,11 @@ WERROR_EXEMPT = {
     "hnf_repeated_var_across_partners",
     "hnf_repeated_var_within_head",
     "hnf_wildcard_in_head",
+    # Three atoms sit in data positions and name no declared
+    # constructor, so each emits YCHR-20101: `zero` on `X = zero` and on
+    # `X = pair(zero, 1)` (a nullary function, which `is` then calls —
+    # the point of the test), and `copy_term` at arity 1.
+    "is_nullary_function",
     "lambda_curried_adder",
     "quoted_constraint_name",
     "short_alias_collision",

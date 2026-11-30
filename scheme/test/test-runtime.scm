@@ -1241,6 +1241,48 @@
                                 (make-term 'pair (vector 1 2))))))
 
 ;;; --------------------------------------------------------------------------
+;;; `deep-eval-value` on atoms: a nullary function is reached through one
+;;;
+;;; A zero-arity compound is an atom at run time, and the atom keeps the
+;;; function's mangled name — the key the evaluables table holds at arity
+;;; 0 — so the walk calls it instead of passing it through. Only that
+;;; table is consulted: the prelude host-call table is not asked at
+;;; arity 0, so a bare host name that reached a value as an atom stays a
+;;; name rather than becoming a call.
+;;; --------------------------------------------------------------------------
+
+;; A session with a nullary function registered under the functor a
+;; stored `user:zero` carries.
+(define (nullary-session)
+  (let ((s (fresh-session)))
+    (register-evaluable! s 'user__zero 0 (lambda (s) 42))
+    s))
+
+(test-group "nullary atom deep-eval"
+  (test-equal "a registered nullary name is called"
+              42
+              (deep-eval-value (nullary-session) 'user__zero))
+  (test-equal "the atom is reached inside data, like any call"
+              42
+              (get-arg (deep-eval-value
+                        (nullary-session)
+                        (make-term 'user__pair (vector 'user__zero 1)))
+                       0))
+  (test-equal "an unregistered atom is data"
+              'user__one
+              (deep-eval-value (nullary-session) 'user__one))
+  ;; Arity 0 is not asked of the host table, so a bare host name is data
+  ;; even though `copy_term` is registered at arity 1.
+  (test-equal "a bare host name atom is data"
+              'copy_term
+              (deep-eval-value (fresh-session) 'copy_term))
+  ;; The empty list is the atom `prelude__[]`, and no evaluable is
+  ;; registered for it.
+  (test-equal "the nil atom is data"
+              '()
+              (deep-eval-value (identity-session) '())))
+
+;;; --------------------------------------------------------------------------
 ;;; `%apply-closure`
 ;;; --------------------------------------------------------------------------
 

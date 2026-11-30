@@ -306,12 +306,15 @@
 
   ;; Walk a runtime value, calling every compound whose (functor,
   ;; arity) names a registered evaluable and rebuilding every other
-  ;; compound, in both cases walking the arguments. Atomic values pass
-  ;; through; bound variables are dereferenced and the recursion
-  ;; continues on the dereferenced value. Dispatch is
-  ;; `evaluable-key-proc`, which tries the session's evaluables table
-  ;; and then the prelude host-call table (see its comment for the
-  ;; three tiers).
+  ;; compound, in both cases walking the arguments. An atom is inert
+  ;; except at arity zero: a zero-arity compound is the atom itself, so
+  ;; an atom whose name is a registered nullary function is that
+  ;; function, called with no arguments (`evaluable-nullary-proc`).
+  ;; Every other atomic value passes through; bound variables are
+  ;; dereferenced and the recursion continues on the dereferenced
+  ;; value. Dispatch is `evaluable-key-proc`, which tries the session's
+  ;; evaluables table and then the prelude host-call table (see its
+  ;; comment for the three tiers).
   ;;
   ;; A term built from a `host:` call in data position keeps `host__F`
   ;; as its functor, exactly as a declared function keeps its
@@ -348,7 +351,27 @@
                            (cons (deep-eval-value s (term-arg d i)) rev))))
                ;; Data: same shape, arguments walked left to right.
                (term-map (lambda (a) (deep-eval-value s a)) d))))
+        ((chr-atom? d)
+         ;; A nullary function reached through a value: the atom keeps
+         ;; the function's mangled name, which is an evaluables key at
+         ;; arity 0.
+         (let ((proc (evaluable-nullary-proc s (atom->symbol d))))
+           (if proc (proc s) d)))
         (else d))))
+
+  ;; The procedure a registered nullary function's name gives, or #f
+  ;; when the atom is data.
+  ;;
+  ;; Only the session's evaluables table is consulted, never the
+  ;; prelude host-call table: a source atom that reached a value
+  ;; carries the mangled vmName of the function it names
+  ;; (`nullary__zero`), while the host table is keyed by bare host
+  ;; names — an atom `copy_term` is a name, not a call at arity 0. The
+  ;; Haskell interpreter draws the same line, so the backends agree
+  ;; here; asking the host table would not, since its registry is
+  ;; keyed by name alone and reports the arity itself.
+  (define (evaluable-nullary-proc s atom)
+    (hashtable-ref (session-evaluables s) (make-evaluable-key atom 0) #f))
 
   ;; The procedure the deep evaluator calls for a (functor, arity)
   ;; pair, or #f when the pair is not evaluable. Three tiers, in the
