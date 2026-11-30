@@ -102,6 +102,8 @@ A VM program is a record bundling the list of named procedures with a little met
 | `DrainReactivationQueue suspVar body` | Iterate over all constraints pending reactivation (populated by `BUnify`), binding each to `suspVar` and executing `body`. The body dispatches to the appropriate activate procedure. |
 | `TellTerm module goal [valExpr]` | Tell a constraint chosen at run time — a dynamic `tell(G, A1, …)` written in `module`. The goal is dereferenced, `A1..` are appended to its own arguments, and the `(module, functor, arity)` key is resolved through the program's *tellables* table to a `tell_c` procedure. An unbound goal is an instantiation error; anything else that misses is a general error. |
 | `PushFrame frame` | Push a runtime call-stack frame (source location + pretty-printed source). Emitted at rule fires and function entries; used for stack traces. |
+| `TraceFire ruleId historyIds` | The rule with that id is firing on the constraints the listed id-expressions name. Only the interpreter's tracer reads it; it changes nothing, and a backend that does not trace leaves it out of the code it generates. Emitted for every rule, at the head of its firing block — inside the history check where the rule keeps one — so a simplification or simpagation reports its firing as a propagation rule does (which had its `AddHistory`). |
+| `TraceGuard` | The occurrence's guard was rejected. Emitted in the else branch of the guard's `If`, and read by the tracer only, which tells a plain rejection from a soft failure on an unbound operand (a `BSoftGuard`). |
 
 ### Expressions
 

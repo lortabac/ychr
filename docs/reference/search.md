@@ -890,20 +890,22 @@ Abridged from `:trace --all bound_pick(X, Ss).` over
 `test/golden/search_basic`, where `X` is bound to 2 before a
 `choose(X, [1, 2, 3])`, so labeling is a membership test. Elided:
 the frames outside the search, `choose`'s `maplist` building its three
-goals, the ordinary activation of each `try_unify`, and the
-alternative list where it repeats as an argument.
+goals, the ordinary activation of the second and third `try_unify`,
+and the alternative list where it repeats as an argument.
 
 ```
       call search:findall(2, pick3(2))
         search findall
         tell search_basic:pick3(2)
           activate c#1: search_basic:pick3(2)
-            try occurrence search_basic:pick3 #1 (rule __rule_10)
-              kill c#1
+            try occurrence search_basic:pick3 #1 (rule __rule_31)
+              fire __rule_31 [c#1]
+              kill c#1: search_basic:pick3(2)
               tell search:choose(2, [1, 2, 3])
                 activate c#2: search:choose(2, [1, 2, 3])
-                  try occurrence search:choose #1 (rule __rule_0)
-                    kill c#2
+                  try occurrence search:choose #1 (rule __rule_20)
+                    fire __rule_20 [c#2]
+                    kill c#2: search:choose(2, [1, 2, 3])
                     ...
                     tell search:alt([try_unify(2, 1), try_unify(2, 2), try_unify(2, 3)])
                       activate c#3: search:alt([...])
@@ -911,7 +913,15 @@ alternative list where it repeats as an argument.
         choice c#3: [try_unify(2, 1), try_unify(2, 2), try_unify(2, 3)]
         try alt 1/3: try_unify(2, 1)
         tell search:try_unify(2, 1)
-          ...
+          activate c#4: search:try_unify(2, 1)
+            try occurrence search:try_unify #1 (rule __rule_22)
+              call prelude:unifiable(2, 1)
+                host call unifiable(2, 1) = false
+              return false
+              guard failed
+            try occurrence search:try_unify #2 (rule __rule_23)
+              fire __rule_23 [c#4]
+              kill c#4: search:try_unify(2, 1)
               call search:fail
         backtrack (fail)
         try alt 2/3: try_unify(2, 2)
@@ -932,6 +942,10 @@ alternative list where it repeats as an argument.
 The `choose` layer is what the derived form costs in a trace: a rule
 firing, a `maplist` over the values, and a `try_unify` tell per
 alternative. A hand-written `alt` shows only the last three levels.
+Each occurrence also reports the `fire` that keeps or removes the
+constraint, the guard decision that dropped it (here `try_unify`'s
+`unifiable` guard rejects `2` against `1` and `3`), and what the
+`kill` takes out of the store.
 
 `backtrack` is emitted **after** the undo, so when it appears the
 bindings, store, history and reactivation queue are back to what they

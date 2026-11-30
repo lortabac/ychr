@@ -22,6 +22,21 @@ MicroHs `ychr` is faster, by about 20% on the long runs: `check typechecker/*.ch
 stack (`MHS_STACK`), which this version needs to compile the library,
 and the playground is linked with a 16 MB WASM stack.
 
+- `:trace` reports the two missing steps of a rule's life. Every rule
+  now prints `fire` when it fires, not only a propagation rule: a
+  simplification or simpagation has no history entry, and its firing
+  used to be a `kill`/`store` with nothing to say what produced it. A
+  rejected guard prints `guard failed`, and a guard that reaches a
+  variable nothing has bound yet prints `guard delayed (unbound)` — the
+  answer to "why does this rule not fire yet". Both are the new `-e
+  guard` kind. `kill` names the constraint it removed (`kill c#3:
+  leq(1, 2)`) instead of a bare id. The compiler pays for this with two
+  no-op statements, `TraceFire` and `TraceGuard`, which the Scheme
+  backend drops from the code it generates, so what it emits is
+  byte-for-byte what it was. The events also carry the occurrence —
+  rule, number, source location — so a tool reading them does not have
+  to reconstruct it; the VM's s-expression format is version 4.
+
 - `is` on a variable bound to a compound no longer raises: a compound
   whose functor names no function or host call is a value, rebuilt with
   its arguments walked, so `T = pair(1, 2), R is T` is `pair(1, 2)`

@@ -244,17 +244,21 @@ compactIfWorth (ConstraintType idx) = do
           modifyIORef' env.storeIndex (IntMap.delete idx)
           modifyIORef' env.storeDead (IntMap.delete idx)
 
--- | Kill a constraint (set alive to False). A stored one counts toward
--- its type's dead count (see 'compactIfWorth').
-killConstraint :: SuspensionId -> Chr ()
+-- | Kill a constraint (set alive to False), reporting whether it was
+-- still alive. A stored one counts toward its type's dead count (see
+-- 'compactIfWorth'). The answer is what the tracer reports a kill for:
+-- killing an already dead constraint does nothing, so it is no event.
+killConstraint :: SuspensionId -> Chr Bool
 killConstraint sid = do
   Suspension {suspType, alive, stored} <- lookupSusp sid
-  wasLive <- liftIO $ (&&) <$> readIORef alive <*> readIORef stored
+  aliveBefore <- liftIO $ readIORef alive
+  wasLive <- liftIO $ (&&) aliveBefore <$> readIORef stored
   recordFlagWrite alive
   liftIO $ writeIORef alive False
   when wasLive $ do
     SessionEnv {storeDead} <- ask
     liftIO $ modifyIORef' storeDead (IntMap.insertWith (+) suspType.unConstraintType 1)
+  pure aliveBefore
 
 -- | Check if a constraint is still alive.
 aliveConstraint :: SuspensionId -> Chr Bool

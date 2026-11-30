@@ -246,7 +246,8 @@ extraClosureFailure si procs callables
 -- function and host-call boundaries). Used by the REPL's @:trace@
 -- one-shot dispatch. The handler is bound for the duration of the
 -- action; the session and its mutable state are fresh, so no clear-up
--- on the way out is needed.
+-- on the way out is needed — including the guard flag, which
+-- 'initSessionEnv' leaves set to 'False'.
 withCHRExtraTraced ::
   SessionInput ->
   HostCallRegistry ->
@@ -278,6 +279,10 @@ withTraceHandler handler action = do
       ( do
           writeIORef env.traceHandler (Just handler)
           writeIORef env.traceDepth 0
+          -- A guard that soft-failed in an earlier, untraced query left
+          -- its flag set: nothing read it then, and the first traced
+          -- guard must not inherit it.
+          writeIORef env.traceGuardDelayed False
       )
       ( do
           writeIORef env.traceHandler prevHandler

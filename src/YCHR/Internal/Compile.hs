@@ -542,7 +542,12 @@ genOccurrence symTab occMap ident cType occ = do
         params = params,
         body = body,
         procKind =
-          PKOccurrence cType occ.number.unOccurrenceNumber occ.ruleId occ.ruleDisplay
+          PKOccurrence
+            cType
+            occ.number.unOccurrenceNumber
+            occ.ruleId
+            occ.ruleDisplay
+            occ.rule.head.sourceLoc
       }
 
 -- | Map every user-written head variable in an 'Occurrence' to the
@@ -709,7 +714,11 @@ genGuardedFire symTab occMap varMap occ = do
       -- Aggregates are computed left to right, before the rule's own guard,
       -- and 'BAnd' short-circuits in the same order.
       condition = List.foldr BAnd residual aggTests
-      guarded stmts = [If (softenGuard condition) stmts []]
+      -- The marker that reports the firing is the first statement of
+      -- the firing itself, whatever the rule keeps in the history.
+      fireMark = TraceFire occ.ruleId (historyIdsList (buildHistoryIds occ))
+      firing stmts = fireMark : stmts
+      guarded stmts = [If (softenGuard condition) stmts [TraceGuard]]
       -- Late Storage, moved: a rule with aggregates stores its active
       -- constraint before computing them, so a fold sees the constraint
       -- being activated in its true store position and counts it once.
@@ -731,24 +740,27 @@ genGuardedFire symTab occMap varMap occ = do
       -- Both checks are pure, so their order is unobservable; putting the
       -- history in front keeps a combination that already fired from
       -- refolding. Without aggregates the history check goes inside the
-      -- guard.
+      -- guard. Either way the fire marker travels with 'firing', so a
+      -- combination the history rejects reports a 'history hit' and no
+      -- fire, as it did not fire, and one the guard rejects reports the
+      -- guard decision instead.
       body = case (null occ.aggregates, fire.history) of
-        (True, Nothing) -> guarded fire.stmts
+        (True, Nothing) -> guarded (firing fire.stmts)
         (True, Just h) ->
           guarded
             [ If
                 (BNotInHistory h.rule h.ids)
-                (AddHistory h.rule h.ids : fire.stmts)
+                (firing (AddHistory h.rule h.ids : fire.stmts))
                 []
             ]
         (False, Nothing) ->
-          aggregateStoreStmts ++ cellStmts ++ guarded fire.stmts
+          aggregateStoreStmts ++ cellStmts ++ guarded (firing fire.stmts)
         (False, Just h) ->
           [ If
               (BNotInHistory h.rule h.ids)
               ( aggregateStoreStmts
                   ++ cellStmts
-                  ++ guarded (AddHistory h.rule h.ids : fire.stmts)
+                  ++ guarded (firing (AddHistory h.rule h.ids : fire.stmts))
               )
               []
           ]

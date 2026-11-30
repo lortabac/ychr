@@ -353,8 +353,9 @@ data ProcKind
   | -- | @occurrence_c_j@: the @j@-th occurrence of constraint @c@,
     -- belonging to the rule identified by 'RuleId'. The display name
     -- is carried alongside so the tracer can label events without a
-    -- second lookup into 'Program.ruleNames'.
-    PKOccurrence !ConstraintType !Int !RuleId !Text
+    -- second lookup into 'Program.ruleNames', and the source location
+    -- of the rule's head so the tracer can report where it is.
+    PKOccurrence !ConstraintType !Int !RuleId !Text !SourceLoc
   | -- | @reactivate_dispatch@: route a reactivated constraint to its
     -- @activate_c@.
     PKReactivateDispatch
@@ -457,6 +458,27 @@ data Stmt
     -- The interpreter automatically pops frames when a procedure
     -- returns (save\/restore around 'callProc').
     PushFrame StackFrame
+  | -- Trace markers
+
+    -- | A rule is firing on these head constraints.
+    --
+    -- Only the tracer reads it: it changes nothing, and a backend that
+    -- does not trace compiles it away. Every rule's firing block starts
+    -- with one, so a plain simplification or simpagation is as visible
+    -- as a propagation rule, which would otherwise be the only kind to
+    -- report a firing (through its 'AddHistory').
+    TraceFire RuleId [IdExpr]
+  | -- | A rule occurrence's guard was decided false.
+    --
+    -- Emitted in the else branch of the guard, so this too only
+    -- reports. The tracer tells a plain failure from a soft one (an
+    -- unbound operand, which 'BSoftGuard' turns into @false@) itself,
+    -- so the statement carries no payload. That flag is interpreter
+    -- state, so the pairing is the compiler's to keep: exactly one
+    -- 'TraceGuard' in the else branch of every guard 'If' it builds,
+    -- and a program built by hand or decoded from the s-expression
+    -- format has to keep it too.
+    TraceGuard
   deriving (Show, Eq)
 
 -- | Value-producing expressions: everything that evaluates to an

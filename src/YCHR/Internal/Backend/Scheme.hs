@@ -857,49 +857,66 @@ dropAfterReturn = go
 -- 'DrainReactivationQueue' bodies it delegates to 'compileStmt' can
 -- therefore contain no 'Return'.
 compileTailStmts :: [Stmt] -> SExpr
-compileTailStmts [] = SAtom "#f"
-compileTailStmts (Return e : _) = compileValExpr e
-compileTailStmts (LetVal n e : rest) =
-  SList
-    [ SAtom "let",
-      SList [SList [SAtom (mangleName n), compileValExpr e]],
-      compileTailStmts rest
-    ]
-compileTailStmts (LetId n e : rest) =
-  SList
-    [ SAtom "let",
-      SList [SList [SAtom (mangleName n), compileIdExpr e]],
-      compileTailStmts rest
-    ]
-compileTailStmts (If c thn els : rest)
-  -- When neither arm can return, both fall through to 'rest'; share it
-  -- in one place instead of emitting it once per arm.
-  | not (containsReturn thn) && not (containsReturn els) =
+compileTailStmts stmts = go (withoutTrace stmts)
+  where
+    go [] = SAtom "#f"
+    go (Return e : _) = compileValExpr e
+    go (LetVal n e : rest) =
       SList
-        [ SAtom "begin",
-          SList [SAtom "if", compileBoolExpr c, compileStmts thn, compileStmts els],
+        [ SAtom "let",
+          SList [SList [SAtom (mangleName n), compileValExpr e]],
           compileTailStmts rest
         ]
-  | otherwise =
+    go (LetId n e : rest) =
       SList
-        [ SAtom "if",
-          compileBoolExpr c,
-          compileTailStmts (thn ++ rest),
-          compileTailStmts (els ++ rest)
+        [ SAtom "let",
+          SList [SList [SAtom (mangleName n), compileIdExpr e]],
+          compileTailStmts rest
         ]
-compileTailStmts (s : rest) =
-  SList [SAtom "begin", compileStmt s, compileTailStmts rest]
+    go (If c thn els : rest)
+      -- When neither arm can return, both fall through to 'rest'; share it
+      -- in one place instead of emitting it once per arm.
+      | not (containsReturn thn) && not (containsReturn els) =
+          SList
+            [ SAtom "begin",
+              SList [SAtom "if", compileBoolExpr c, compileStmts thn, compileStmts els],
+              compileTailStmts rest
+            ]
+      | otherwise =
+          SList
+            [ SAtom "if",
+              compileBoolExpr c,
+              compileTailStmts (thn ++ rest),
+              compileTailStmts (els ++ rest)
+            ]
+    go (s : rest) =
+      SList [SAtom "begin", compileStmt s, compileTailStmts rest]
 
 -- ---------------------------------------------------------------------------
 -- Statement compilation
 -- ---------------------------------------------------------------------------
 
+-- | Drop the trace markers from a statement list.
+--
+-- They exist for the interpreter's tracer, which this backend does not
+-- have: dropping them makes a rule fire cost what it cost before they
+-- were added, rather than one constant more. Every statement list this
+-- module compiles goes through here, so no marker reaches the code that
+-- turns one statement into one s-expression.
+withoutTrace :: [Stmt] -> [Stmt]
+withoutTrace = filter (not . isTraceMarker)
+  where
+    isTraceMarker (TraceFire _ _) = True
+    isTraceMarker TraceGuard = True
+    isTraceMarker _ = False
+
 -- | Compile a list of statements into a single SExpr.
 -- Let statements thread as nested let bindings wrapping the rest.
 compileStmts :: [Stmt] -> SExpr
-compileStmts [] = SAtom "#f"
-compileStmts [s] = compileStmtTail s []
-compileStmts (s : rest) = compileStmtTail s rest
+compileStmts stmts = case withoutTrace stmts of
+  [] -> SAtom "#f"
+  [s] -> compileStmtTail s []
+  s : rest -> compileStmtTail s rest
 
 -- | Compile a statement with its continuation (remaining statements).
 -- Let creates a nested let wrapping the rest; other statements emit
@@ -968,6 +985,12 @@ compileStmt (AddHistory (RuleId rid) ids) =
     ]
 compileStmt (PushFrame _) =
   SList [SAtom "values"]
+-- 'withoutTrace' drops both markers before a statement gets here, so
+-- these two cannot be reached by compiling a program: a '#f' fallback
+-- would let a future statement list that skips the filter lose its
+-- statements silently.
+compileStmt (TraceFire _ _) = error "trace marker reached the Scheme backend"
+compileStmt TraceGuard = error "trace marker reached the Scheme backend"
 compileStmt (TellTerm sc g extras) =
   -- Resolve the goal through the session's tellables table and call the
   -- tell procedure it maps to. Mirrors 'tellTerm' in the Haskell
@@ -996,9 +1019,10 @@ compileStmt (DrainReactivationQueue (Name sv) body) =
 
 -- | Compile a statement list as a body (begin-wrapped if multiple).
 compileBody :: [Stmt] -> SExpr
-compileBody [] = SAtom "#f"
-compileBody [s] = compileStmt s
-compileBody stmts = compileStmts stmts
+compileBody stmts = case withoutTrace stmts of
+  [] -> SAtom "#f"
+  [s] -> compileStmt s
+  kept -> compileStmts kept
 
 -- ---------------------------------------------------------------------------
 -- Foreach compilation

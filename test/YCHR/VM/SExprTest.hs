@@ -112,6 +112,30 @@ roundtripTests =
       roundtrip (mkProg [Store (IdVar "id"), Kill (IdVar "id")]),
     testCase "add-history" $
       roundtrip (mkProg [AddHistory (RuleId 0) (histIds [IdVar "id1", IdVar "id2"])]),
+    testCase "trace-fire" $
+      roundtrip (mkProg [TraceFire (RuleId 2) [IdVar "id", IdVar "pid"]]),
+    testCase "trace-guard" $
+      roundtrip (mkProg [TraceGuard]),
+    -- The occurrence kind carries the rule's source location, so the
+    -- tracer can report where a firing is.
+    testCase "occurrence proc kind with a source location" $
+      roundtrip
+        ( emptyProgram
+            { typeNames = [Types.Unqualified "leq"],
+              ruleNames = ["transitivity"],
+              procedures =
+                [ (mkProc "occurrence_leq2_1" ["id"] [])
+                    { procKind =
+                        PKOccurrence
+                          (ConstraintType 0)
+                          1
+                          (RuleId 0)
+                          "transitivity"
+                          (SourceLoc "order.chr" 7 3)
+                    }
+                ]
+            }
+        ),
     testCase "drain-reactivation-queue" $
       roundtrip
         ( mkProg
@@ -281,7 +305,7 @@ formatTests =
   [ testCase "version header serialization" $
       assertContains
         (serializeProg (mkProg []))
-        ( "(vm-program (version 3) (program 0 (type-names) 0 (rule-names) "
+        ( "(vm-program (version 4) (program 0 (type-names) 0 (rule-names) "
             <> "(evaluables) (callables) (tellables) (tellables-unqualified) "
             <> "(inert-types) "
         ),
@@ -448,10 +472,10 @@ serializeProg :: Program -> Text
 serializeProg = serialize . mkVMProg
 
 -- | The @(version N)@ header gates deserialization: this binary writes
--- and accepts only version 3, and a unit with no header is version 0.
+-- and accepts only version 4, and a unit with no header is version 0.
 versionTests :: [TestTree]
 versionTests =
-  [ testCase "a version-3 program without the optional tables loads" $
+  [ testCase "a version-4 program without the optional tables loads" $
       case deserialize versionedProgramText of
         Left e -> assertBool ("deserialization failed: " <> T.unpack e) False
         Right vmp' -> vmp' @?= mkVMProg (mkProg [ExprStmt (Var "x")]),
@@ -473,52 +497,52 @@ versionTests =
       assertRejected versionlessProgramText "version 0",
     testCase "a version-2 program is rejected" $
       assertRejected
-        (T.replace "(version 3)" "(version 2)" versionedProgramText)
+        (T.replace "(version 4)" "(version 2)" versionedProgramText)
         "version 2",
     testCase "an explicit version 0 is rejected" $
       assertRejected
-        (T.replace "(version 3)" "(version 0)" versionedProgramText)
+        (T.replace "(version 4)" "(version 0)" versionedProgramText)
         "version 0",
     testCase "a newer version is rejected" $
       assertRejected
-        (T.replace "(version 3)" "(version 4)" versionedProgramText)
-        "version 4",
+        (T.replace "(version 4)" "(version 5)" versionedProgramText)
+        "version 5",
     testCase "the version is checked before the program body" $
       assertRejected
-        "(vm-program (version 4) (bogus) (exports) (symbol-table))"
-        "version 4",
+        "(vm-program (version 5) (bogus) (exports) (symbol-table))"
+        "version 5",
     testCase "a supported version with a malformed body is a shape error" $
       assertRejected
-        "(vm-program (version 3) (bogus) (exports) (symbol-table))"
+        "(vm-program (version 4) (bogus) (exports) (symbol-table))"
         "expected (program ...)",
     testCase "a negative version is rejected" $
       assertRejected
-        (T.replace "(version 3)" "(version -1)" versionedProgramText)
+        (T.replace "(version 4)" "(version -1)" versionedProgramText)
         "invalid VM version",
     testCase "a malformed version is rejected" $
       assertRejected
-        (T.replace "(version 3)" "(version \"one\")" versionedProgramText)
+        (T.replace "(version 4)" "(version \"one\")" versionedProgramText)
         "expected (version N)",
     testCase "a version header with no argument is rejected" $
       assertRejected
-        (T.replace "(version 3)" "(version)" versionedProgramText)
+        (T.replace "(version 4)" "(version)" versionedProgramText)
         "expected (version N)",
     testCase "a misplaced version header is rejected" $
       assertRejected
         ( "(vm-program (program 0 (type-names) 0 (rule-names) (evaluables))"
-            <> " (version 3) (exports) (symbol-table))"
+            <> " (version 4) (exports) (symbol-table))"
         )
         "must be the first child",
     testCase "a duplicate version header is rejected" $
       assertRejected
-        (T.replace "(version 3)" "(version 3) (version 3)" versionedProgramText)
+        (T.replace "(version 4)" "(version 4) (version 4)" versionedProgramText)
         "duplicate (version N) header"
   ]
 
--- | A minimal version-3 unit with one procedure.
+-- | A minimal version-4 unit with one procedure.
 versionedProgramText :: Text
 versionedProgramText =
-  "(vm-program (version 3) (program 0 (type-names) 0 (rule-names) (evaluables) "
+  "(vm-program (version 4) (program 0 (type-names) 0 (rule-names) (evaluables) "
     <> "(procedure \"p\" () (reactivate-dispatch) "
     <> "(expr-stmt (var \"x\")))) (exports) (symbol-table))"
 
@@ -597,7 +621,7 @@ nonNegativeSlotTests =
 -- procedure @p@'s body.
 programWithStmt :: Text -> Text
 programWithStmt stmt =
-  "(vm-program (version 3) (program 0 (type-names) 0 (rule-names) (evaluables) "
+  "(vm-program (version 4) (program 0 (type-names) 0 (rule-names) (evaluables) "
     <> "(procedure \"p\" () (reactivate-dispatch) "
     <> stmt
     <> ")) (exports) (symbol-table))"
@@ -783,7 +807,11 @@ genStmt =
         <$> genCodecText
         <*> Gen.small genValExpr
         <*> Gen.list (Range.linear 0 3) (Gen.small genValExpr),
-      PushFrame <$> genStackFrame
+      PushFrame <$> genStackFrame,
+      TraceFire
+        <$> genRuleId
+        <*> Gen.list (Range.linear 0 3) (Gen.small genIdExpr),
+      pure TraceGuard
     ]
     [ If
         <$> Gen.small genBoolExpr
