@@ -44,7 +44,7 @@ import Data.Char (isDigit)
 import Data.IORef (atomicModifyIORef', newIORef)
 import Data.IntMap.Strict (IntMap)
 import Data.IntMap.Strict qualified as IntMap
-import Data.Maybe (mapMaybe)
+import Data.Maybe (mapMaybe, maybeToList)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
@@ -198,9 +198,7 @@ data Frame = Frame
     -- | Module the event belongs to. 'Nothing' is the query.
     frameModule :: !(Maybe Text),
     -- | Innermost enclosing occurrence, by rule name.
-    frameRule :: !(Maybe Text),
-    -- | Arity of the constraint, for an event that names one.
-    frameArity :: !(Maybe Int)
+    frameRule :: !(Maybe Text)
   }
 
 -- | A constraint id's type, as seen on an earlier event.
@@ -243,36 +241,29 @@ stepFilter flt st d ev = (st', if isShown then Just printed else Nothing)
     evConstraints = case ev of
       TETell ct as -> [(ct, Just (length as))]
       TEActivate ct _ as -> [(ct, Just (length as))]
-      TETryOccurrence ctx -> [(ctx.occConstraint, parent >>= (.frameArity))]
+      TETryOccurrence ctx -> [ctxConstraint ctx]
       TEPartner _ ct _ as -> [(ct, Just (length as))]
       TEStore _ _ ct as -> [(ct, Just (length as))]
       TEReactivate _ ct as -> [(ct, Just (length as))]
       TEKill _ _ ct as -> [(ct, Just (length as))]
-      TEFire _ ss -> mapMaybe lookupSid ss
-      TEHistoryHit _ ss -> mapMaybe lookupSid ss
-      -- A guard decision is about the occurrence's constraint. Its
-      -- arity is the one the enclosing try-occurrence frame inherited
-      -- from the activate frame, so a @-c@ spec with an arity still
-      -- matches.
-      TEGuardFailed ctx -> [(ctx.occConstraint, parent >>= (.frameArity))]
-      TEGuardDelayed ctx -> [(ctx.occConstraint, parent >>= (.frameArity))]
+      TEFire _ _ ss -> mapMaybe lookupSid ss
+      TEHistoryHit _ _ ss -> mapMaybe lookupSid ss
+      -- A guard decision is about the occurrence's constraint.
+      TEGuardFailed ctx -> map ctxConstraint (maybeToList ctx)
+      TEGuardDelayed ctx -> map ctxConstraint (maybeToList ctx)
       _ -> []
+    ctxConstraint ctx = (ctx.occConstraint, Just ctx.occArity)
 
     -- An event that carries its own occurrence says where it is; one
-    -- that does not belongs to the innermost enclosing frame. A
-    -- hand-built program can fire a rule outside any occurrence, and
-    -- then the context names neither.
-    ctxModule ctx
-      | T.null ctx.occConstraint = parentModule
-      | otherwise = ctModule ctx.occConstraint
-    ctxRule ctx
-      | T.null ctx.occRule = parentRule
-      | otherwise = Just ctx.occRule
+    -- that does not (a hand-built program can run these statements
+    -- outside any occurrence) belongs to the innermost enclosing frame.
+    ctxModule = maybe parentModule (\ctx -> ctModule ctx.occConstraint)
+    ctxRule = maybe parentRule (\ctx -> Just ctx.occRule)
     evRule = case ev of
-      TETryOccurrence ctx -> ctxRule ctx
+      TETryOccurrence ctx -> Just ctx.occRule
       TEPartner ctx _ _ _ -> ctxRule ctx
-      TEFire ctx _ -> ctxRule ctx
-      TEHistoryHit ctx _ -> ctxRule ctx
+      TEFire r _ _ -> Just r
+      TEHistoryHit r _ _ -> Just r
       TEGuardFailed ctx -> ctxRule ctx
       TEGuardDelayed ctx -> ctxRule ctx
       TEStore ctx _ _ _ -> ctxRule ctx
@@ -283,13 +274,13 @@ stepFilter flt st d ev = (st', if isShown then Just printed else Nothing)
     evModule = case ev of
       TETell ct _ -> ctModule ct
       TEActivate ct _ _ -> ctModule ct
-      TETryOccurrence ctx -> ctxModule ctx
+      TETryOccurrence ctx -> ctModule ctx.occConstraint
       TEPartner _ ct _ _ -> ctModule ct
       TEStore _ _ ct _ -> ctModule ct
       TEReactivate _ ct _ -> ctModule ct
       TEKill _ _ ct _ -> ctModule ct
-      TEFire ctx _ -> ctxModule ctx
-      TEHistoryHit ctx _ -> ctxModule ctx
+      TEFire _ ctx _ -> ctxModule ctx
+      TEHistoryHit _ ctx _ -> ctxModule ctx
       TEGuardFailed ctx -> ctxModule ctx
       TEGuardDelayed ctx -> ctxModule ctx
       TECallFunction f _ -> fst (splitQualified f)
@@ -298,14 +289,6 @@ stepFilter flt st d ev = (st', if isShown then Just printed else Nothing)
       -- but it is the user's search, so its events always show.
       _ | eventKind ev == EKSearch -> Nothing
       _ -> parentModule
-
-    evArity = case ev of
-      TEActivate _ _ as -> Just (length as)
-      TEReactivate _ _ as -> Just (length as)
-      -- The arity of the constraint the occurrence was activated for,
-      -- which the guard decision that follows reads back.
-      TETryOccurrence {} -> parent >>= (.frameArity)
-      _ -> Nothing
 
     kindOk = eventKind ev `Set.member` flt.kinds
     depthOk = maybe True (d <) flt.maxDepth
@@ -330,8 +313,7 @@ stepFilter flt st d ev = (st', if isShown then Just printed else Nothing)
         { depth = d,
           shown = isShown,
           frameModule = evModule,
-          frameRule = evRule,
-          frameArity = evArity
+          frameRule = evRule
         }
     st' = FilterState {frames = frame : above, suspTypes = types}
 

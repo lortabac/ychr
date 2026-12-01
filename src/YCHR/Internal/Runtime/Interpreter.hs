@@ -151,7 +151,7 @@ import YCHR.Internal.Runtime.Store
     storeConstraint,
     suspArg,
   )
-import YCHR.Internal.Runtime.Trace (OccCtx (..), TraceEvent (..), noOccurrence)
+import YCHR.Internal.Runtime.Trace (OccCtx (..), TraceEvent (..))
 import YCHR.Internal.Runtime.Types (CallVal (..), SuspensionId, Value (..))
 import YCHR.Internal.Runtime.Var
   ( deref,
@@ -485,28 +485,39 @@ snapshotValues :: [Value] -> Chr [Term]
 snapshotValues = traverse snapshotValue
 
 -- | The occurrence procedure being executed, for labelling an event
--- with the rule it happened under. 'noOccurrence' outside one, and when
+-- with the rule it happened under. 'Nothing' outside one, and when
 -- nothing is tracing (the stack is only maintained while a handler is
 -- installed).
-currentOccurrence :: Chr OccCtx
+currentOccurrence :: Chr (Maybe OccCtx)
 currentOccurrence = do
   env <- ask
   ctxs <- liftIO (readIORef env.traceOccurrences)
-  pure (case ctxs of c : _ -> c; [] -> noOccurrence)
+  pure (case ctxs of c : _ -> Just c; [] -> Nothing)
+
+-- | The context of an occurrence procedure called with @args@. The
+-- arity is the active constraint's, read from its suspension: a goal
+-- occurrence takes one parameter more than the constraint has
+-- arguments, so the parameter count is not it.
+occurrenceCtx :: ConstraintType -> Int -> Text -> SourceLoc -> [CallVal] -> Chr OccCtx
+occurrenceCtx ct n rule loc args = do
+  ctName <- constraintTypeLabel ct
+  arity <- case args of
+    CId sid : _ -> (\susp -> length susp.args) <$> lookupSusp sid
+    _ -> pure (max 0 (length args - 1))
+  pure (OccCtx rule ctName arity n loc)
 
 -- | Run @action@ as the given occurrence. A no-op when nothing is
 -- tracing, so an untraced run pays one 'IORef' read here and nothing
 -- else.
-withOccurrence :: ConstraintType -> Int -> Text -> SourceLoc -> Chr a -> Chr a
-withOccurrence ct n rule loc action = do
+withOccurrence :: Chr OccCtx -> Chr a -> Chr a
+withOccurrence mkCtx action = do
   env <- ask
   mh <- liftIO (readIORef env.traceHandler)
   case mh of
     Nothing -> action
     Just _ -> do
-      ctName <- constraintTypeLabel ct
+      ctx <- mkCtx
       let ref = env.traceOccurrences
-          ctx = OccCtx rule ctName n loc
       liftIO $
         bracket
           (atomicModifyIORef' ref (\cs -> (ctx : cs, ())))
@@ -588,7 +599,7 @@ callProcEntry proc args = do
       -- occurrence nests over this one and pops back onto it.
       runKind = case proc.slotProcKind of
         PKOccurrence ct n _ rule loc ->
-          withOccurrence ct n rule loc runBody
+          withOccurrence (occurrenceCtx ct n rule loc args) runBody
         _ -> runBody
   result <-
     if bumpDepthFor proc.slotProcKind
@@ -644,9 +655,8 @@ traceEntry proc args = case proc.slotProcKind of
     ctName <- constraintTypeLabel susp.suspType
     ts <- snapshotValues susp.args
     pure (TEActivate ctName sid ts)
-  PKOccurrence ct n _ rule loc -> emitTrace $ do
-    ctName <- constraintTypeLabel ct
-    pure (TETryOccurrence (OccCtx rule ctName n loc))
+  PKOccurrence ct n _ rule loc ->
+    emitTrace (TETryOccurrence <$> occurrenceCtx ct n rule loc args)
   PKReactivateDispatch -> pure ()
   PKFunction qn _ -> emitTrace $ do
     let fname = Types.flattenName (Types.qualifiedToName qn)
@@ -803,14 +813,8 @@ execStmt (STraceFire ruleId exprs) = do
     -- does not read them at all.
     sids <- runInterpM (traverse evalIdExpr exprs) cells
     env <- ask
-    ctxs <- liftIO (readIORef env.traceOccurrences)
-    -- Inside its occurrence, which is where the compiler puts this. A
-    -- hand-built program can fire one without: then the rule's name
-    -- comes from the statement's own id.
-    let ctx = case ctxs of
-          c : _ -> c
-          [] -> noOccurrence {occRule = lookupRuleName env ruleId}
-    pure (TEFire ctx sids)
+    ctx <- currentOccurrence
+    pure (TEFire (lookupRuleName env ruleId) ctx sids)
   pure SFall
 execStmt STraceGuard = do
   liftChr $ emitTrace $ do
@@ -1111,8 +1115,9 @@ evalBoolExpr (SBNotInHistory ruleId args) = do
   unless ok $
     liftChr $
       emitTrace $ do
+        env <- ask
         ctx <- currentOccurrence
-        pure (TEHistoryHit ctx sids)
+        pure (TEHistoryHit (lookupRuleName env ruleId) ctx sids)
   pure ok
 evalBoolExpr (SBUnify e1 e2) = do
   v1 <- evalValExpr e1

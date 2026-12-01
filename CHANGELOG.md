@@ -26,14 +26,16 @@ and the playground is linked with a 16 MB WASM stack.
   now prints `fire` when it fires, not only a propagation rule: a
   simplification or simpagation has no history entry, and its firing
   used to be a `kill`/`store` with nothing to say what produced it. A
-  rejected guard prints `guard failed`, and a guard that reaches a
+  rejected guard prints `guard failed` (a head that does not match
+  prints nothing), and a guard that reaches a
   variable nothing has bound yet prints `guard delayed (unbound)` — the
   answer to "why does this rule not fire yet". Both are the new `-e
   guard` kind. `kill` names the constraint it removed (`kill c#3:
   leq(1, 2)`) instead of a bare id. The compiler pays for this with two
   no-op statements, `TraceFire` and `TraceGuard`, which the Scheme
-  backend drops from the code it generates, so what it emits is
-  byte-for-byte what it was. The events also carry the occurrence —
+  backend drops from the code it generates. A head equality that is not
+  an index condition is now tested in an `if` of its own, outside the
+  guard, in both backends. The events also carry the occurrence —
   rule, number, source location — so a tool reading them does not have
   to reconstruct it; the VM's s-expression format is version 4.
 

@@ -38,7 +38,6 @@ module YCHR.Internal.Runtime.Trace
   ( -- * Events
     TraceEvent (..),
     OccCtx (..),
-    noOccurrence,
     BacktrackReason (..),
     SearchOutcome (..),
 
@@ -55,7 +54,7 @@ import Data.List (intercalate)
 import Data.Text (Text)
 import Data.Text qualified as T
 import System.IO (Handle, hPutStrLn)
-import YCHR.Internal.Loc (SourceLoc (..), dummyLoc)
+import YCHR.Internal.Loc (SourceLoc (..))
 import YCHR.Internal.Pretty (prettyTerm)
 import YCHR.Internal.Runtime.Types (SuspensionId (..))
 import YCHR.Internal.Types (Term)
@@ -72,7 +71,7 @@ type TraceHandler = Int -> TraceEvent -> IO ()
 -- Carried by every event that happens inside an occurrence procedure,
 -- so a consumer — the text trace, the filter, or a tool reading a JSON
 -- trace — does not have to reconstruct it from the enclosing events.
--- 'noOccurrence' stands for the events that belong to no rule.
+-- An event outside any occurrence carries 'Nothing'.
 data OccCtx = OccCtx
   { -- | The rule's display name, as written in the source.
     occRule :: !Text,
@@ -80,6 +79,8 @@ data OccCtx = OccCtx
     -- qualified as the module system writes it. An event that carries
     -- an occurrence can therefore still be matched by @:trace -c@.
     occConstraint :: !Text,
+    -- | That constraint's arity.
+    occArity :: !Int,
     -- | The occurrence's number within the constraint type, counting
     -- the passive ones the compiler emits no procedure for.
     occNumber :: !Int,
@@ -89,11 +90,6 @@ data OccCtx = OccCtx
     occLoc :: !SourceLoc
   }
   deriving (Show, Eq)
-
--- | The context of an event that no occurrence procedure is running
--- under, recognised by its empty rule name.
-noOccurrence :: OccCtx
-noOccurrence = OccCtx "" "" 0 dummyLoc
 
 -- | A single observable event during interpretation. The interpreter
 -- constructs these only when tracing is on; pretty-printing lives in
@@ -109,26 +105,29 @@ data TraceEvent
     TETryOccurrence !OccCtx
   | -- | Partner constraint matched in a 'Foreach': the occurrence the
     -- loop belongs to, the type name, the suspension, its arguments.
-    TEPartner !OccCtx !Text !SuspensionId ![Term]
-  | -- | Propagation history rejected the candidate combination: the
-    -- occurrence and the matched suspensions.
-    TEHistoryHit !OccCtx ![SuspensionId]
-  | -- | Rule fires: the occurrence and the matched suspensions.
-    TEFire !OccCtx ![SuspensionId]
-  | -- | The guard of the occurrence was decided and rejected. (A guard
-    -- built only from equality tests answers @false@ on an unbound
-    -- operand instead of raising, so it is reported as a rejection;
-    -- see @:trace@'s documentation.)
-    TEGuardFailed !OccCtx
+    TEPartner !(Maybe OccCtx) !Text !SuspensionId ![Term]
+  | -- | Propagation history rejected the candidate combination: rule
+    -- name, the occurrence and the matched suspensions.
+    TEHistoryHit !Text !(Maybe OccCtx) ![SuspensionId]
+  | -- | Rule fires: rule name, the occurrence and the matched
+    -- suspensions.
+    TEFire !Text !(Maybe OccCtx) ![SuspensionId]
+  | -- | The rule's guard (what the user wrote after the head, and the
+    -- rule's aggregates) was decided and rejected. A head that does not
+    -- match is no guard failure and reports nothing. (A guard built
+    -- only from equality tests answers @false@ on an unbound operand
+    -- instead of raising, so it is reported as a rejection; see
+    -- @:trace@'s documentation.)
+    TEGuardFailed !(Maybe OccCtx)
   | -- | The guard of the occurrence soft-failed: an operand was
     -- unbound, so the decision waits for a binding.
-    TEGuardDelayed !OccCtx
-  | -- | A constraint is added to the store: the occurrence (empty for
-    -- a tell outside a rule), suspension, type name, arguments.
-    TEStore !OccCtx !SuspensionId !Text ![Term]
+    TEGuardDelayed !(Maybe OccCtx)
+  | -- | A constraint is added to the store: the occurrence ('Nothing'
+    -- for a tell outside a rule), suspension, type name, arguments.
+    TEStore !(Maybe OccCtx) !SuspensionId !Text ![Term]
   | -- | A constraint is removed from the store: the occurrence that
     -- removed it, the suspension and its contents.
-    TEKill !OccCtx !SuspensionId !Text ![Term]
+    TEKill !(Maybe OccCtx) !SuspensionId !Text ![Term]
   | -- | A constraint is being reactivated from the queue: suspension,
     -- type name, arguments.
     TEReactivate !SuspensionId !Text ![Term]
@@ -232,10 +231,10 @@ formatEvent depth ev = indent ++ body
           ]
       TEPartner _ ct s as ->
         "partner " ++ showSid s ++ ": " ++ T.unpack ct ++ argList as
-      TEHistoryHit ctx ss ->
-        "history hit " ++ T.unpack ctx.occRule ++ " " ++ sidList ss
-      TEFire ctx ss ->
-        "fire " ++ T.unpack ctx.occRule ++ " " ++ sidList ss
+      TEHistoryHit r _ ss ->
+        "history hit " ++ T.unpack r ++ " " ++ sidList ss
+      TEFire r _ ss ->
+        "fire " ++ T.unpack r ++ " " ++ sidList ss
       TEGuardFailed _ -> "guard failed"
       TEGuardDelayed _ -> "guard delayed (unbound)"
       TEStore _ s ct as ->

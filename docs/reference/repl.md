@@ -217,17 +217,17 @@ Every rule prints `fire` when it fires, whatever its kind. A bad option
 or kind prints an error and runs nothing; a `-c` or `-r` name the
 program does not have prints a warning and runs the goal anyway.
 
-The next transcript shows tell, activate, try-occurrence, guard,
-partner, fire, store and recursive activation. The first `leq(1, 2)`
-finds no partner (the store is empty), and reflexivity's guard rejects
-the self-match; the second finds `c#0` and transitivity fires:
+The next transcript shows tell, activate, try-occurrence, partner,
+fire, store and recursive activation. The first `leq(1, 2)` finds no
+partner (the store is empty); the second finds `c#0` and transitivity
+fires. Reflexivity's head `leq(X, X)` matches neither, and a head that
+does not match prints nothing:
 
 ```ychr-repl
 ychr> :trace order:leq(1, 2), order:leq(2, 3).
 tell order:leq(1, 2)
   activate c#0: order:leq(1, 2)
     try occurrence order:leq #1 (rule reflexivity)
-      guard failed
     try occurrence order:leq #2 (rule antisymmetry)
     try occurrence order:leq #4 (rule idempotence)
     try occurrence order:leq #6 (rule transitivity)
@@ -236,7 +236,6 @@ tell order:leq(1, 2)
 tell order:leq(2, 3)
   activate c#1: order:leq(2, 3)
     try occurrence order:leq #1 (rule reflexivity)
-      guard failed
     try occurrence order:leq #2 (rule antisymmetry)
     try occurrence order:leq #4 (rule idempotence)
     try occurrence order:leq #6 (rule transitivity)
@@ -246,7 +245,6 @@ tell order:leq(2, 3)
         tell order:leq(1, 3)
           activate c#2: order:leq(1, 3)
             try occurrence order:leq #1 (rule reflexivity)
-              guard failed
             try occurrence order:leq #2 (rule antisymmetry)
             try occurrence order:leq #4 (rule idempotence)
             try occurrence order:leq #6 (rule transitivity)
@@ -277,7 +275,7 @@ Events:
 | `partner c#N: C(...)` | A partner constraint matched in a head loop. |
 | `history hit R [c#…]` | Propagation history blocked the rule firing again. |
 | `fire R [c#…]` | The rule `R` is firing, with the constraints the firing is keyed on — the ordinary heads, so an aggregate or a goal occurrence lists fewer than the rule matched. |
-| `guard failed` | The occurrence's guard rejected the match; it may still be decided the other way once a variable is bound. |
+| `guard failed` | The heads matched and the rule's guard said no. The guard is what the rule has between the arrow and `\|`, plus its aggregates; a head that does not match (`fib(0, M)` against `fib(5, _)`, or `leq(X, X)` against `leq(1, 2)`) prints nothing. It may still be decided the other way once a variable is bound. |
 | `guard delayed (unbound)` | The guard's evaluation reached a variable nothing has bound yet, so the rule waits: binding it reactivates the constraint and retries the occurrence. A guard built only from equality tests answers `false` in that situation instead of raising, so it shows `guard failed`, not this. |
 | `kill c#N: C(...)` | The constraint is dead — removed from the store, or dropped before it was ever stored — with the contents it had. A second `kill` of the same constraint prints nothing. |
 | `reactivate c#N: C(...)` | A stored constraint is being re-activated because a variable it observes was bound. |

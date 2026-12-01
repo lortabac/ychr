@@ -471,8 +471,10 @@ data Stmt
   | -- | A rule occurrence's guard was decided false.
     --
     -- Emitted in the else branch of the guard, so this too only
-    -- reports. The tracer tells a plain failure from a soft one (an
-    -- unbound operand, which 'BSoftGuard' turns into @false@) itself,
+    -- reports. The guard is the user's and the aggregates; the head
+    -- equalities HNF made are tested outside it, with no marker. The
+    -- tracer tells a plain failure from a soft one (an unbound
+    -- operand, which 'BSoftGuard' turns into @false@) itself,
     -- so the statement carries no payload. That flag is interpreter
     -- state, so the pairing is the compiler's to keep: exactly one
     -- 'TraceGuard' in the else branch of every guard 'If' it builds,

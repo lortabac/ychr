@@ -604,7 +604,7 @@ compileProcedure proc =
 -- and the @lambda@ form 'generateQuery' uses for query-time lifted lambdas.
 procedureBody :: Procedure -> SExpr
 procedureBody proc =
-  let body = dropAfterReturn proc.body
+  let body = dropAfterReturn (withoutTrace proc.body)
       -- 'compileTailStmts' is only sound when no 'Return' is trapped in a
       -- nested body; 'needsEscape' is exactly that condition, and the
       -- node-count guard keeps a pathological 'If' split out of the
@@ -857,7 +857,7 @@ dropAfterReturn = go
 -- 'DrainReactivationQueue' bodies it delegates to 'compileStmt' can
 -- therefore contain no 'Return'.
 compileTailStmts :: [Stmt] -> SExpr
-compileTailStmts stmts = go (withoutTrace stmts)
+compileTailStmts = go
   where
     go [] = SAtom "#f"
     go (Return e : _) = compileValExpr e
@@ -896,27 +896,27 @@ compileTailStmts stmts = go (withoutTrace stmts)
 -- Statement compilation
 -- ---------------------------------------------------------------------------
 
--- | Drop the trace markers from a statement list.
+-- | Drop the trace markers from a procedure body, nested ones too.
 --
 -- They exist for the interpreter's tracer, which this backend does not
--- have: dropping them makes a rule fire cost what it cost before they
--- were added, rather than one constant more. Every statement list this
--- module compiles goes through here, so no marker reaches the code that
--- turns one statement into one s-expression.
+-- have. 'procedureBody' strips them once, before anything else looks at
+-- the body, so the generated code is what it was before they existed.
 withoutTrace :: [Stmt] -> [Stmt]
-withoutTrace = filter (not . isTraceMarker)
+withoutTrace = concatMap go
   where
-    isTraceMarker (TraceFire _ _) = True
-    isTraceMarker TraceGuard = True
-    isTraceMarker _ = False
+    go (TraceFire _ _) = []
+    go TraceGuard = []
+    go (If c thn els) = [If c (withoutTrace thn) (withoutTrace els)]
+    go (Foreach lbl ct sv conds body) = [Foreach lbl ct sv conds (withoutTrace body)]
+    go (DrainReactivationQueue sv body) = [DrainReactivationQueue sv (withoutTrace body)]
+    go s = [s]
 
 -- | Compile a list of statements into a single SExpr.
 -- Let statements thread as nested let bindings wrapping the rest.
 compileStmts :: [Stmt] -> SExpr
-compileStmts stmts = case withoutTrace stmts of
-  [] -> SAtom "#f"
-  [s] -> compileStmtTail s []
-  s : rest -> compileStmtTail s rest
+compileStmts [] = SAtom "#f"
+compileStmts [s] = compileStmtTail s []
+compileStmts (s : rest) = compileStmtTail s rest
 
 -- | Compile a statement with its continuation (remaining statements).
 -- Let creates a nested let wrapping the rest; other statements emit
@@ -985,12 +985,11 @@ compileStmt (AddHistory (RuleId rid) ids) =
     ]
 compileStmt (PushFrame _) =
   SList [SAtom "values"]
--- 'withoutTrace' drops both markers before a statement gets here, so
--- these two cannot be reached by compiling a program: a '#f' fallback
--- would let a future statement list that skips the filter lose its
--- statements silently.
-compileStmt (TraceFire _ _) = error "trace marker reached the Scheme backend"
-compileStmt TraceGuard = error "trace marker reached the Scheme backend"
+-- 'procedureBody' strips the markers, so these are only reached by a
+-- statement list compiled some other way (a query's). A no-op, like
+-- 'PushFrame'.
+compileStmt (TraceFire _ _) = SList [SAtom "values"]
+compileStmt TraceGuard = SList [SAtom "values"]
 compileStmt (TellTerm sc g extras) =
   -- Resolve the goal through the session's tellables table and call the
   -- tell procedure it maps to. Mirrors 'tellTerm' in the Haskell
@@ -1019,10 +1018,9 @@ compileStmt (DrainReactivationQueue (Name sv) body) =
 
 -- | Compile a statement list as a body (begin-wrapped if multiple).
 compileBody :: [Stmt] -> SExpr
-compileBody stmts = case withoutTrace stmts of
-  [] -> SAtom "#f"
-  [s] -> compileStmt s
-  kept -> compileStmts kept
+compileBody [] = SAtom "#f"
+compileBody [s] = compileStmt s
+compileBody stmts = compileStmts stmts
 
 -- ---------------------------------------------------------------------------
 -- Foreach compilation

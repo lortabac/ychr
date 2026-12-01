@@ -1064,12 +1064,59 @@ def test_trace_filter_constraint_guard(ychr_bin, tmp_path):
     matches it even though the event names no constraint of its own — and
     it keeps the arity, so a `-c` that states the wrong one matches
     nothing."""
-    out = _run_leq(
-        ychr_bin, tmp_path, ":trace -c order:leq/2 -e guard leq(1, 2).\n"
-    ).stdout
-    assert out == "guard failed\n", out
-    other = _run_leq(ychr_bin, tmp_path, ":trace -c order:leq/3 -e guard leq(1, 2).\n")
-    assert other.stdout == "", other.stdout
+    (tmp_path / "ga.chr").write_text(
+        ":- module(ga, [p/1, q/1]).\n"
+        ":- chr_constraint p/1, q/1.\n"
+        "big @ p(X) <=> X > 5 | true.\n"
+        "pq @ p(X), q(Y) ==> X < Y | true.\n"
+    )
+
+    def run(query):
+        result = subprocess.run(
+            [ychr_bin, "repl", "--quiet", str(tmp_path / "ga.chr")],
+            input=query,
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, result.stderr
+        return result.stdout
+
+    assert run(":trace -c ga:p/1 -e guard p(3).\n") == "guard failed\n"
+    assert run(":trace -c ga:p/2 -e guard p(3).\n") == ""
+    # Inside a partner loop too, where the enclosing frame is the partner.
+    assert run(":trace -c q/1 -e guard p(3), q(1).\n") == "guard failed\n"
+    assert run(":trace -c q/2 -e guard p(3), q(1).\n") == ""
+
+
+def test_trace_head_mismatch_is_no_guard_failure(ychr_bin, tmp_path):
+    """A head that does not match (a constant, a repeated variable) is
+    not a guard failure; only the guard the user wrote reports one."""
+    (tmp_path / "hm.chr").write_text(
+        ":- module(hm, [f/2, e/2]).\n"
+        ":- chr_constraint f/2, e/2.\n"
+        "zero @ f(0, M) <=> M = 1.\n"
+        "two @ f(2, M) <=> M > 3 | true.\n"
+        "same @ e(X, X) <=> true.\n"
+    )
+    result = subprocess.run(
+        [ychr_bin, "repl", "--quiet", str(tmp_path / "hm.chr")],
+        input=(
+            ":trace -e try,guard f(5, 1).\n"
+            ":trace -e try,guard f(2, 1).\n"
+            ":trace -e try,guard e(1, 2).\n"
+        ),
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == (
+        "try occurrence hm:f #1 (rule zero)\n"
+        "try occurrence hm:f #2 (rule two)\n"
+        "try occurrence hm:f #1 (rule zero)\n"
+        "try occurrence hm:f #2 (rule two)\n"
+        "  guard failed\n"
+        "try occurrence hm:e #1 (rule same)\n"
+    ), result.stdout
 
 
 def test_trace_filter_rule(ychr_bin, tmp_path):

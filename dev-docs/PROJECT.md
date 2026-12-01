@@ -103,7 +103,7 @@ A VM program is a record bundling the list of named procedures with a little met
 | `TellTerm module goal [valExpr]` | Tell a constraint chosen at run time — a dynamic `tell(G, A1, …)` written in `module`. The goal is dereferenced, `A1..` are appended to its own arguments, and the `(module, functor, arity)` key is resolved through the program's *tellables* table to a `tell_c` procedure. An unbound goal is an instantiation error; anything else that misses is a general error. |
 | `PushFrame frame` | Push a runtime call-stack frame (source location + pretty-printed source). Emitted at rule fires and function entries; used for stack traces. |
 | `TraceFire ruleId historyIds` | The rule with that id is firing on the constraints the listed id-expressions name. Only the interpreter's tracer reads it; it changes nothing, and a backend that does not trace leaves it out of the code it generates. Emitted for every rule, at the head of its firing block — inside the history check where the rule keeps one — so a simplification or simpagation reports its firing as a propagation rule does (which had its `AddHistory`). |
-| `TraceGuard` | The occurrence's guard was rejected. Emitted in the else branch of the guard's `If`, and read by the tracer only, which tells a plain rejection from a soft failure on an unbound operand (a `BSoftGuard`). |
+| `TraceGuard` | The rule's guard was rejected. Emitted in the else branch of the guard's `If`, and read by the tracer only, which tells a plain rejection from a soft failure on an unbound operand (a `BSoftGuard`). That `If` holds the user's guard and the aggregates; the head equalities HNF made sit in an `If` of their own around it, with no marker, so a head mismatch is not reported as a guard failure. |
 
 ### Expressions
 
@@ -285,7 +285,7 @@ Each occurrence procedure follows this pattern:
 1. Iterate over candidate partner constraints using `Foreach` with index conditions.
 2. Extract partner fields using `FieldArg` / `FieldType`.
 3. Check constraint ID distinctness using `BNot (BIdEqual ...)`. A test is emitted only when the two operands' constraint types can coincide: a suspension identifier is never reused — the allocator's counter is monotone, backtracking does not rewind it, and search forks share it — so a test comparing constraints of different types is statically true and is elided by the compiler (see `wrapInPartnerLoops` in `YCHR.Internal.Compile`).
-4. Check guards using `BEqual` (for implicit equality guards) and `HostCall` (for user-written guards).
+4. Check guards using `BEqual` (for implicit equality guards) and `HostCall` (for user-written guards). The two are separate `If`s, the implicit equalities outside.
 5. Check propagation history using `BNotInHistory` (for propagation rules only).
 6. Fire the rule: `AddHistory` (propagation rules), `Kill` removed constraints, execute body.
 7. After body: check `BAlive` for active constraint (early drop) and partner constraints (backjumping).

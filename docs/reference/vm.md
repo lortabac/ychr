@@ -577,8 +577,11 @@ propagation rule does, with or without an `add-history` behind it.
 (trace-guard)
 ```
 
-The occurrence's guard was rejected. Emitted as the else branch of the
-guard's `if`, and it too changes nothing. Whether the rejection was a
+The rule's guard was rejected. Emitted as the else branch of the
+guard's `if`, and it too changes nothing. That `if` tests what the user
+wrote as the guard, and the rule's aggregates. A head equality HNF made
+(a repeated variable, a constant) is tested by an `if` of its own around
+it, with an empty else: a head that does not match is no guard failure. Whether the rejection was a
 plain `false` or a soft failure on an unbound operand (a `soft-guard`
 that caught an insufficient-instantiation error) is the runtime's to
 know, so the statement carries no payload.
@@ -1065,10 +1068,12 @@ procedure names follow `<prefix>_mymodule__leq2`:
                (occurrence 0 1 20 "reflexivity" (loc 4 15 "mymodule.chr"))
       (push-frame "rule reflexivity" 4 15 "mymodule.chr" "leq(X, X)")
       (if (bequal (var "$X_0") (var "$X_1"))
-        ((trace-fire 20 (id-var "active"))
-         (kill (id-var "active"))
-         (return true))
-        ((trace-guard)))
+        ((if btrue
+           ((trace-fire 20 (id-var "active"))
+            (kill (id-var "active"))
+            (return true))
+           ((trace-guard))))
+        ())
       (return false))
 
     ; ... prelude func_* procedures elided

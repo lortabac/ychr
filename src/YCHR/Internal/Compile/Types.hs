@@ -343,6 +343,12 @@ data CompiledGuards = CompiledGuards
     -- 'Nothing' when every check guard lifted or when there were no
     -- check guards.
     residualCheck :: Maybe BoolExpr,
+    -- | The part of 'residualCheck' that HNF made from the head
+    -- ('YCHR.Internal.Desugared.GuardEqual').
+    headCheck :: Maybe BoolExpr,
+    -- | The part of 'residualCheck' the user wrote
+    -- ('YCHR.Internal.Desugared.GuardExpr').
+    userCheck :: Maybe BoolExpr,
     -- | 'VarMap' extended with the bindings introduced by match
     -- guards.
     extendedVarMap :: VarMap
@@ -350,10 +356,13 @@ data CompiledGuards = CompiledGuards
 
 -- | Result of compiling an occurrence's check guards: the index
 -- conditions lifted onto partner loops, and the residual boolean
--- check that stays at the innermost guard position.
+-- check that stays at the innermost guard position. 'headCheck' and
+-- 'userCheck' are the same residual split by origin.
 data CheckGuards = CheckGuards
   { indexConditions :: PartnerCondMap,
-    residualCheck :: Maybe BoolExpr
+    residualCheck :: Maybe BoolExpr,
+    headCheck :: Maybe BoolExpr,
+    userCheck :: Maybe BoolExpr
   }
 
 -- | Occurrences grouped by the constraint identifier they belong to
