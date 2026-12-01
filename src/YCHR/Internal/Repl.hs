@@ -26,6 +26,7 @@ module YCHR.Internal.Repl
   )
 where
 
+import Control.Applicative ((<|>))
 import Control.Exception
   ( IOException,
     SomeException,
@@ -94,6 +95,7 @@ import YCHR.Internal.Runtime.Session
     withCHR,
     withCHRExtra,
     withCHRExtraTraced,
+    withStepLimits,
     withTraceHandler,
   )
 import YCHR.Internal.Runtime.Trace (defaultTraceHandler)
@@ -127,6 +129,7 @@ import YCHR.Internal.Types qualified as Types
 import YCHR.Internal.VM.Types qualified as VM
 import YCHR.Run
   ( Error (..),
+    Limits (..),
     PreparedQuery (..),
     QueryResult (..),
     Warning (..),
@@ -174,7 +177,11 @@ data ReplOptions = ReplOptions
     -- | The files to compile; empty means an empty program.
     files :: [FilePath],
     -- | @--repl-backend@: where queries execute.
-    replBackend :: ReplBackend
+    replBackend :: ReplBackend,
+    -- | @--max-fires@ / @--max-calls@: step limits applied to every
+    -- interpreter query. @:trace@ can override them for one query. The
+    -- Chez backend has no counter to ask, so it ignores them.
+    limits :: Limits
   }
 
 -- | Run the interactive REPL. Compiles the inputs, prints any warnings
@@ -425,7 +432,7 @@ runOuterQueryWith timed opts backend prog line = do
             opts.hostCalls
             prep.extraProcs
             prep.extraCallables
-            (queryOutput opts.showStore prep.liftedGoals)
+            (queryOutput opts.limits opts.showStore prep.liftedGoals)
       end <- getCPUTime
       when timed (putStrLn (formatElapsed (end - start)))
       case execResult of
@@ -433,13 +440,14 @@ runOuterQueryWith timed opts backend prog line = do
         Right out -> putStr out
 
 -- | Run a prepared query and render what it prints: the bindings and,
--- with @--show-store@, the store after them.
-queryOutput :: Bool -> [D.BodyGoal] -> Chr String
-queryOutput showStore goals
-  | showStore = do
+-- with @--show-store@, the store after them. The 'Limits' wrap the
+-- execution, so they count what the tracing handler sees too.
+queryOutput :: Limits -> Bool -> [D.BodyGoal] -> Chr String
+queryOutput limits showStore goals
+  | showStore = withStepLimits limits $ do
       r <- executePreparedQueryWithStore goals
       pure (prettyQueryResult r.bindings ++ prettyStore showStoreLimit r.store)
-  | otherwise = prettyQueryResult <$> executePreparedQuery goals
+  | otherwise = withStepLimits limits $ prettyQueryResult <$> executePreparedQuery goals
 
 -- | Print a Chez backend failure. A runtime error goes to stdout like
 -- the interpreter's; a transport or startup error is a CLI error.
@@ -477,7 +485,7 @@ runTracedQuery :: ReplOptions -> Maybe Chez -> CompiledProgram -> String -> IO (
 runTracedQuery opts backend prog line = case backend of
   Just _ ->
     hPutStrLn stderr ":trace is not available with --repl-backend=chez"
-  Nothing -> case parseTraceArgs (libraryModuleNames opts.stdlib) line of
+  Nothing -> case parseTraceArgs opts.limits (libraryModuleNames opts.stdlib) line of
     Left err -> traceArgsError err
     Right req
       | all isSpace req.goal -> showTraceUsage
@@ -501,15 +509,16 @@ runTracedQuery opts backend prog line = case backend of
                       prep.extraProcs
                       prep.extraCallables
                       handler
-                      (queryOutput opts.showStore prep.liftedGoals)
+                      (queryOutput req.limits opts.showStore prep.liftedGoals)
                 case execResult of
                   Left exc -> reportQueryException exc
                   Right out -> putStr out
 
--- | A parsed @:trace@ line: the filter and the goal text after the
--- options.
+-- | A parsed @:trace@ line: the filter, the step limits and the goal
+-- text after the options.
 data TraceRequest = TraceRequest
   { traceFilter :: TraceFilter,
+    limits :: Limits,
     goal :: String
   }
 
@@ -519,8 +528,13 @@ libraryModuleNames (StdLib m) = Map.keysSet m
 
 -- | Parse @[OPTION...] [--] GOAL@. Options are the leading tokens that
 -- start with @-@; the goal is the rest of the line, as written.
-parseTraceArgs :: Set.Set Text -> String -> Either String TraceRequest
-parseTraceArgs libs = go emptyOpts
+--
+-- The limits are the REPL's own (@--max-fires@ / @--max-calls@ on the
+-- command line); the two limit options of a @:trace@ line override
+-- them field by field, so a session-wide call limit keeps applying to
+-- a query that sets only a fire limit.
+parseTraceArgs :: Limits -> Set.Set Text -> String -> Either String TraceRequest
+parseTraceArgs base libs = go emptyOpts
   where
     go o s = case dropWhile isSpace s of
       '-' : '-' : rest
@@ -531,7 +545,7 @@ parseTraceArgs libs = go emptyOpts
             case tok of
               "--all" -> go o {optAll = True, optGiven = True} rest
               _
-                | tok `elem` ["-c", "-r", "-e", "--depth"] -> do
+                | tok `elem` ["-c", "-r", "-e", "--depth", "--max-fires", "--max-calls"] -> do
                     (val, rest') <- argument tok rest
                     o' <- option o {optGiven = True} tok val
                     go o' rest'
@@ -560,6 +574,12 @@ parseTraceArgs libs = go emptyOpts
       "--depth" -> case reads val of
         [(n, "")] | n >= (0 :: Int) -> pure o {optDepth = Just n}
         _ -> Left ("--depth needs a number, got " ++ val)
+      "--max-fires" -> case reads val of
+        [(n, "")] | n >= (0 :: Int) -> pure o {optMaxFires = Just n}
+        _ -> Left ("--max-fires needs a number, got " ++ val)
+      "--max-calls" -> case reads val of
+        [(n, "")] | n >= (0 :: Int) -> pure o {optMaxCalls = Just n}
+        _ -> Left ("--max-calls needs a number, got " ++ val)
       _ -> Left ("unknown option " ++ tok)
     spec v = maybe (Left ("bad constraint " ++ T.unpack v)) Right (parseConstraintSpec v)
     kind v =
@@ -590,23 +610,41 @@ parseTraceArgs libs = go emptyOpts
                   maxDepth = o.optDepth,
                   showLibrary = o.optAll
                 },
+            limits =
+              Limits
+                { maxFires = o.optMaxFires <|> base.maxFires,
+                  maxCalls = o.optMaxCalls <|> base.maxCalls
+                },
             goal = rest
           }
 
--- | The options of a @:trace@ line, before they become a 'TraceFilter'.
+-- | The options of a @:trace@ line, before they become a 'TraceFilter'
+-- and 'Limits'.
 data TraceOpts = TraceOpts
   { optConstraints :: [ConstraintSpec],
     optRules :: [Text],
     optKinds :: Maybe [EventKind],
     optDepth :: Maybe Int,
     optAll :: Bool,
+    optMaxFires :: Maybe Int,
+    optMaxCalls :: Maybe Int,
     -- | Some option was given, so an empty goal is an error, not a
     -- request for the usage text.
     optGiven :: Bool
   }
 
 emptyOpts :: TraceOpts
-emptyOpts = TraceOpts [] [] Nothing Nothing False False
+emptyOpts =
+  TraceOpts
+    { optConstraints = [],
+      optRules = [],
+      optKinds = Nothing,
+      optDepth = Nothing,
+      optAll = False,
+      optMaxFires = Nothing,
+      optMaxCalls = Nothing,
+      optGiven = False
+    }
 
 -- | Warnings for @-c@ and @-r@ names the program does not have. A typo
 -- would otherwise just print an empty trace.
@@ -647,7 +685,10 @@ traceUsage =
       "  -e KIND[,K]  only these event kinds: "
         ++ unwords (map (T.unpack . eventKindName) [minBound .. maxBound]),
       "  --depth N    hide events nested N or more levels deep (hidden levels count)",
-      "  --all        also show library modules and host calls"
+      "  --all        also show library modules and host calls",
+      "  --max-fires N, --max-calls N",
+      "               stop the query after N rule fires or N function calls,",
+      "               and report them"
     ]
 
 showTimeUsage :: IO ()
@@ -684,7 +725,7 @@ runLiveSession opts liveInput backend cp = case backend of
       | stripped == ":end" = pure ()
       | T.null stripped = liveLoop
       | Just rest <- T.stripPrefix ":trace " stripped =
-          case parseTraceArgs (libraryModuleNames opts.stdlib) (T.unpack rest) of
+          case parseTraceArgs opts.limits (libraryModuleNames opts.stdlib) (T.unpack rest) of
             Left err -> liftIO (traceArgsError err) *> liveLoop
             Right req
               | all isSpace req.goal -> liftIO showTraceUsage *> liveLoop
@@ -695,12 +736,12 @@ runLiveSession opts liveInput backend cp = case backend of
                       (filteredTraceHandler req.traceFilter (defaultTraceHandler stdout))
                   outcome <-
                     withTraceHandler handler $
-                      handleLiveQuery opts cp (T.pack req.goal)
+                      handleLiveQuery req.limits opts cp (T.pack req.goal)
                   onOutcome outcome
       | stripped == ":trace" = do
           liftIO showTraceUsage
           liveLoop
-      | otherwise = handleLiveQuery opts cp (T.pack line') >>= onOutcome
+      | otherwise = handleLiveQuery opts.limits opts cp (T.pack line') >>= onOutcome
       where
         line' = stripCommentAndCR line
         stripped = T.strip (T.pack line')
@@ -798,13 +839,15 @@ lambdaInLiveQuery lam =
    in displayMsg (LambdasInLiveQuery loc origin)
 
 -- | Handle one query inside an existing interpreter live session and
--- print its bindings (and, with @--show-store@, the store).
+-- print its bindings (and, with @--show-store@, the store). The limits
+-- are the session's own unless the query is a @:trace@ that sets them.
 handleLiveQuery ::
+  Limits ->
   ReplOptions ->
   CompiledProgram ->
   Text ->
   Chr QueryOutcome
-handleLiveQuery opts cp src = do
+handleLiveQuery limits opts cp src = do
   prepResult <-
     liftIO (try @SomeException (prepareQueryWith opts.typeChecker cp src))
   case prepResult of
@@ -821,7 +864,7 @@ handleLiveQuery opts cp src = do
               liftIO $
                 try @SomeException $
                   runReaderT
-                    (queryOutput opts.showStore prep.liftedGoals)
+                    (queryOutput limits opts.showStore prep.liftedGoals)
                     env
             case execResult of
               Left exc -> pure (QueryFatal (renderLiveFatal exc))

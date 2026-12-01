@@ -28,6 +28,7 @@ import YCHR.Run
     PreparedGoal (..),
     Warning (..),
     compileFiles,
+    noLimits,
     prepareGoal,
     runPreparedGoal,
   )
@@ -311,6 +312,7 @@ prepareCaseGoal spec goalFile = do
   checkWarnings spec "goal" prepared.warnings
   pure $
     runPreparedGoal
+      noLimits
       typeCheckerProgram
       prog
       defaultHostCallRegistry

@@ -22,6 +22,7 @@ import YCHR.Internal.TypeCheck (typeCheckProgram)
 import YCHR.Run
   ( PreparedGoal (..),
     compileFiles,
+    noLimits,
     prepareGoalTerm,
     runGoalConstraint,
   )
@@ -119,7 +120,7 @@ benchHostCalls = defaultHostCallRegistry
 makeBench :: BenchCase -> Benchmark
 makeBench bc =
   bench bc.name $
-    whnfIO (runGoalConstraint bc.program benchHostCalls bc.goal)
+    whnfIO (runGoalConstraint noLimits bc.program benchHostCalls bc.goal)
 
 -- | The program the type-checker benchmark runs over: library-heavy, so
 -- the declaration environment (prelude + pairs) dominates, which is the
