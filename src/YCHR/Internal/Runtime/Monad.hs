@@ -66,7 +66,7 @@ import YCHR.Internal.Interpreter.Slots
 import YCHR.Internal.PExpr (OpTable)
 import YCHR.Internal.Parser (builtinOps)
 import YCHR.Internal.Runtime.Index (StoreIndex, emptyStoreIndex)
-import YCHR.Internal.Runtime.Trace (TraceHandler)
+import YCHR.Internal.Runtime.Trace (OccCtx, TraceHandler)
 import YCHR.Internal.Runtime.Types
   ( Suspension,
     SuspensionId,
@@ -289,7 +289,25 @@ data SessionEnv = SessionEnv
     -- entry to ωr procedures (activate / occurrence / reactivate
     -- dispatch) and on user-function / lambda entry, via @bracket@
     -- so an unwinding runtime error still pops it.
-    traceDepth :: !(IORef Int)
+    traceDepth :: !(IORef Int),
+    -- | The occurrence procedures the interpreter has entered,
+    -- innermost first. Only the tracer reads it, to label an event with
+    -- the rule it happened under; it stays empty unless tracing, since
+    -- the interpreter only pushes while a handler is installed.
+    traceOccurrences :: !(IORef [OccCtx]),
+    -- | Whether the guard being decided soft-failed on an unbound
+    -- operand. Written by the 'BSoftGuard' catch, read and cleared by
+    -- the 'TraceGuard' statement, which needs it to tell a rejected
+    -- guard from a delayed one.
+    --
+    -- The two halves pair up by construction: the only catch that sets
+    -- this flag is the one behind 'BSoftGuard', which the compiler
+    -- wraps around an occurrence's guard condition and nowhere else,
+    -- and the compiler puts that condition in an 'If' whose else branch
+    -- is exactly one 'TraceGuard'. So a write is always followed by a
+    -- read that clears it before the next guard is evaluated, and a
+    -- stale value cannot leak into another guard's decision.
+    traceGuardDelayed :: !(IORef Bool)
   }
 
 -- | What 'initSessionEnv' needs to build a session.
@@ -383,6 +401,8 @@ initSessionEnv cfg = do
   pmRef <- newIORef cfg.slotProgram.slotProcedures
   th <- newIORef Nothing
   td <- newIORef 0
+  toc <- newIORef []
+  tgd <- newIORef False
   pure
     SessionEnv
       { varCounter = vc,
@@ -410,7 +430,9 @@ initSessionEnv cfg = do
         exportedSet = cfg.exportedSet,
         trail = Nothing,
         traceHandler = th,
-        traceDepth = td
+        traceDepth = td,
+        traceOccurrences = toc,
+        traceGuardDelayed = tgd
       }
 
 -- | Where a search fork's store starts.

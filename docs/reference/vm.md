@@ -116,7 +116,9 @@ table:
   its `push-frame` fields were bare atoms, so a rule or user function did
   not round-trip. Version 2 is not read either: version 3 adds the
   `tellables-unqualified` entry, and a reader accepts only its own
-  version. The current version is 3.
+  version. Version 4 adds the `trace-fire` and `trace-guard` statements
+  and the rule head's location on an occurrence procedure's kind. The
+  current version is 4.
 - **`<program>`** — the VM program (see below).
 - **`exports`** — the CHR identifiers (name + arity) visible to
   external callers; backends should generate a public entry point
@@ -242,7 +244,7 @@ classify it without parsing its mangled name:
 |-----------|---------|
 | `(tell <type>)` | Tell procedure for constraint type `<type>`. |
 | `(activate <type>)` | Activate procedure for constraint type `<type>`. |
-| `(occurrence <type> <occ> <rule-id> "<rule-name>")` | Occurrence procedure: 1-based occurrence number `<occ>` of constraint type `<type>`, belonging to rule `<rule-id>` (the string is the rule's display name). |
+| `(occurrence <type> <occ> <rule-id> "<rule-name>" <loc>)` | Occurrence procedure: 1-based occurrence number `<occ>` of constraint type `<type>`, belonging to rule `<rule-id>` (the string is the rule's display name, and `<loc>` the source location of the rule's head, as `(loc <line> <col> "<file>")`). |
 | `(reactivate-dispatch)` | The reactivation dispatcher. |
 | `(function "<module>" "<name>" <arity>)` | A user-defined function, identified by its unmangled module, base name, and arity. |
 
@@ -343,10 +345,10 @@ instructions state explicitly.
 ## Statements
 
 `let` and `assign` each come in a value variant and a constraint-id
-variant. `store`, `kill` and `add-history` take an *id-expression*;
-the condition of `if` and the operand of `bool-expr-stmt` take a
-*bool-expression*; `return`, `expr-stmt` and `foreach` index
-conditions take a *value-expression*.
+variant. `store`, `kill`, `add-history` and `trace-fire` take an
+*id-expression* (the last one a list of them); the condition of `if`
+and the operand of `bool-expr-stmt` take a *bool-expression*; `return`,
+`expr-stmt` and `foreach` index conditions take a *value-expression*.
 
 ### let-val / let-id
 
@@ -553,6 +555,36 @@ loses stack traces in runtime errors and nothing else.
 The `<label>`, `<file>` and `<source>` fields are quoted strings; the
 `<line>` and `<col>` fields are integers. The quoted fields may contain
 spaces, commas and parentheses, so the frame survives re-parsing.
+
+### trace-fire
+
+```scheme
+(trace-fire <rule-id> <id-expr> ...)
+```
+
+The rule is firing on these head constraints. Only a tracer reads it:
+the statement changes nothing, and a backend that does not trace leaves
+it out of the code it generates. The compiler emits one at the head of
+every rule's firing block: inside the guard's `if`, and inside the
+history check when the rule keeps one, so a rejected guard or a
+combination the history already saw reports that decision instead. A
+simplification or simpagation therefore reports its firing as a
+propagation rule does, with or without an `add-history` behind it.
+
+### trace-guard
+
+```scheme
+(trace-guard)
+```
+
+The rule's guard was rejected. Emitted as the else branch of the
+guard's `if`, and it too changes nothing. That `if` tests what the user
+wrote as the guard, and the rule's aggregates. A head equality HNF made
+(a repeated variable, a constant) is tested by an `if` of its own around
+it, with an empty else: a head that does not match is no guard failure. Whether the rejection was a
+plain `false` or a soft failure on an unbound operand (a `soft-guard`
+that caught an insufficient-instantiation error) is the runtime's to
+know, so the statement carries no payload.
 
 
 ## Value Expressions
@@ -989,7 +1021,7 @@ procedure names follow `<prefix>_mymodule__leq2`:
 
 ```scheme
 (vm-program
-  (version 3)
+  (version 4)
   (program 1
     (type-names (qualified "mymodule" "leq"))
     1
@@ -1033,11 +1065,14 @@ procedure names follow `<prefix>_mymodule__leq2`:
     ; occurrence_mymodule__leq2_1: after HNF,
     ;   reflexivity @ leq(X, X1) <=> X == X1 | true.
     (procedure "occurrence_mymodule__leq2_1" ("active" "$X_0" "$X_1")
-               (occurrence 0 1 20 "reflexivity")
+               (occurrence 0 1 20 "reflexivity" (loc 4 15 "mymodule.chr"))
       (push-frame "rule reflexivity" 4 15 "mymodule.chr" "leq(X, X)")
       (if (bequal (var "$X_0") (var "$X_1"))
-        ((kill (id-var "active"))
-         (return true))
+        ((if btrue
+           ((trace-fire 20 (id-var "active"))
+            (kill (id-var "active"))
+            (return true))
+           ((trace-guard))))
         ())
       (return false))
 

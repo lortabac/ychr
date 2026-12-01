@@ -3,10 +3,10 @@
 -- | Trace filters: pick which 'TraceEvent's reach a handler.
 --
 -- A filter sits in front of a 'TraceHandler'. The runtime knows nothing
--- about it. Some events don't say which constraint, rule or module they
--- belong to (a @kill@ has only an id, a @partner@ no rule), so the
--- filter keeps a little state: the last event seen at each depth, and
--- the type of every constraint id it has seen.
+-- about it. It keeps a little state to do its job: the last event seen
+-- at each depth (for the module of an event that names none, and for
+-- the nesting an event is printed at), and the type of every constraint
+-- id it has seen (a @fire@ names its heads by id only).
 --
 -- An event is shown when:
 --
@@ -44,12 +44,12 @@ import Data.Char (isDigit)
 import Data.IORef (atomicModifyIORef', newIORef)
 import Data.IntMap.Strict (IntMap)
 import Data.IntMap.Strict qualified as IntMap
-import Data.Maybe (mapMaybe)
+import Data.Maybe (mapMaybe, maybeToList)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
-import YCHR.Internal.Runtime.Trace (TraceEvent (..), TraceHandler)
+import YCHR.Internal.Runtime.Trace (OccCtx (..), TraceEvent (..), TraceHandler)
 import YCHR.Internal.Runtime.Types (SuspensionId (..))
 
 -- | The kinds of event, as named by @-e@.
@@ -60,6 +60,8 @@ data EventKind
   | EKPartner
   | EKHistory
   | EKFire
+  | -- | A guard decision, failed or delayed.
+    EKGuard
   | EKStore
   | EKKill
   | EKReactivate
@@ -79,6 +81,7 @@ eventKindName k = case k of
   EKPartner -> "partner"
   EKHistory -> "history"
   EKFire -> "fire"
+  EKGuard -> "guard"
   EKStore -> "store"
   EKKill -> "kill"
   EKReactivate -> "reactivate"
@@ -98,6 +101,8 @@ eventKind ev = case ev of
   TEPartner {} -> EKPartner
   TEHistoryHit {} -> EKHistory
   TEFire {} -> EKFire
+  TEGuardFailed {} -> EKGuard
+  TEGuardDelayed {} -> EKGuard
   TEStore {} -> EKStore
   TEKill {} -> EKKill
   TEReactivate {} -> EKReactivate
@@ -192,18 +197,8 @@ data Frame = Frame
     shown :: !Bool,
     -- | Module the event belongs to. 'Nothing' is the query.
     frameModule :: !(Maybe Text),
-    -- | Innermost enclosing occurrence.
-    frameRule :: !(Maybe RuleCtx),
-    -- | Arity of the constraint, for an activate or reactivate.
-    frameArity :: !(Maybe Int)
-  }
-
--- | The rule an event belongs to.
-data RuleCtx = RuleCtx
-  { ruleName :: !Text,
-    -- | Module of the occurrence's constraint. The rule itself may live
-    -- elsewhere, but the events don't say.
-    ruleModule :: !(Maybe Text)
+    -- | Innermost enclosing occurrence, by rule name.
+    frameRule :: !(Maybe Text)
   }
 
 -- | A constraint id's type, as seen on an earlier event.
@@ -246,46 +241,54 @@ stepFilter flt st d ev = (st', if isShown then Just printed else Nothing)
     evConstraints = case ev of
       TETell ct as -> [(ct, Just (length as))]
       TEActivate ct _ as -> [(ct, Just (length as))]
-      TETryOccurrence ct _ _ -> [(ct, parent >>= (.frameArity))]
-      TEPartner ct _ as -> [(ct, Just (length as))]
-      TEStore _ ct as -> [(ct, Just (length as))]
+      TETryOccurrence ctx -> [ctxConstraint ctx]
+      TEPartner _ ct _ as -> [(ct, Just (length as))]
+      TEStore _ _ ct as -> [(ct, Just (length as))]
       TEReactivate _ ct as -> [(ct, Just (length as))]
-      TEKill s -> maybe [] pure (lookupSid s)
-      TEFire _ ss -> mapMaybe lookupSid ss
-      TEHistoryHit _ ss -> mapMaybe lookupSid ss
+      TEKill _ _ ct as -> [(ct, Just (length as))]
+      TEFire _ _ ss -> mapMaybe lookupSid ss
+      TEHistoryHit _ _ ss -> mapMaybe lookupSid ss
+      -- A guard decision is about the occurrence's constraint.
+      TEGuardFailed ctx -> map ctxConstraint (maybeToList ctx)
+      TEGuardDelayed ctx -> map ctxConstraint (maybeToList ctx)
       _ -> []
+    ctxConstraint ctx = (ctx.occConstraint, Just ctx.occArity)
 
-    occModule = parentRule >>= (.ruleModule)
+    -- An event that carries its own occurrence says where it is; one
+    -- that does not (a hand-built program can run these statements
+    -- outside any occurrence) belongs to the innermost enclosing frame.
+    ctxModule = maybe parentModule (\ctx -> ctModule ctx.occConstraint)
+    ctxRule = maybe parentRule (\ctx -> Just ctx.occRule)
     evRule = case ev of
-      TETryOccurrence ct _ r -> Just (RuleCtx r (ctModule ct))
-      TEFire r _ -> Just (RuleCtx r occModule)
-      TEHistoryHit r _ -> Just (RuleCtx r occModule)
+      TETryOccurrence ctx -> Just ctx.occRule
+      TEPartner ctx _ _ _ -> ctxRule ctx
+      TEFire r _ _ -> Just r
+      TEHistoryHit r _ _ -> Just r
+      TEGuardFailed ctx -> ctxRule ctx
+      TEGuardDelayed ctx -> ctxRule ctx
+      TEStore ctx _ _ _ -> ctxRule ctx
+      TEKill ctx _ _ _ -> ctxRule ctx
       _ -> parentRule
 
     ctModule ct = fst (splitQualified ct)
     evModule = case ev of
       TETell ct _ -> ctModule ct
       TEActivate ct _ _ -> ctModule ct
-      TETryOccurrence ct _ _ -> ctModule ct
-      TEPartner ct _ _ -> ctModule ct
-      TEStore _ ct _ -> ctModule ct
+      TETryOccurrence ctx -> ctModule ctx.occConstraint
+      TEPartner _ ct _ _ -> ctModule ct
+      TEStore _ _ ct _ -> ctModule ct
       TEReactivate _ ct _ -> ctModule ct
-      TEKill _ -> case evConstraints of
-        ((ct, _) : _) -> ctModule ct
-        [] -> parentModule
-      TEFire {} -> occModule
-      TEHistoryHit {} -> occModule
+      TEKill _ _ ct _ -> ctModule ct
+      TEFire _ ctx _ -> ctxModule ctx
+      TEHistoryHit _ ctx _ -> ctxModule ctx
+      TEGuardFailed ctx -> ctxModule ctx
+      TEGuardDelayed ctx -> ctxModule ctx
       TECallFunction f _ -> fst (splitQualified f)
       TEReturn {} -> maybe parentModule (.frameModule) sameDepth
       -- A search is started from a library call (@solve@, @findall@)
       -- but it is the user's search, so its events always show.
       _ | eventKind ev == EKSearch -> Nothing
       _ -> parentModule
-
-    evArity = case ev of
-      TEActivate _ _ as -> Just (length as)
-      TEReactivate _ _ as -> Just (length as)
-      _ -> Nothing
 
     kindOk = eventKind ev `Set.member` flt.kinds
     depthOk = maybe True (d <) flt.maxDepth
@@ -295,7 +298,7 @@ stepFilter flt st d ev = (st', if isShown then Just printed else Nothing)
         || any (\c -> any (`matchesSpec` c) flt.constraints) evConstraints
     ruleOk =
       Set.null flt.rules
-        || maybe False (\r -> r.ruleName `Set.member` flt.rules) evRule
+        || maybe False (`Set.member` flt.rules) evRule
     moduleOk =
       flt.showLibrary
         || maybe True (`Set.notMember` flt.libraryModules) evModule
@@ -310,8 +313,7 @@ stepFilter flt st d ev = (st', if isShown then Just printed else Nothing)
         { depth = d,
           shown = isShown,
           frameModule = evModule,
-          frameRule = evRule,
-          frameArity = evArity
+          frameRule = evRule
         }
     st' = FilterState {frames = frame : above, suspTypes = types}
 
@@ -319,8 +321,8 @@ stepFilter flt st d ev = (st', if isShown then Just printed else Nothing)
 recordTypes :: TraceEvent -> IntMap SuspType -> IntMap SuspType
 recordTypes ev m = case ev of
   TEActivate ct s as -> ins s ct as
-  TEPartner ct s as -> ins s ct as
-  TEStore s ct as -> ins s ct as
+  TEPartner _ ct s as -> ins s ct as
+  TEStore _ s ct as -> ins s ct as
   TEReactivate s ct as -> ins s ct as
   _ -> m
   where

@@ -91,6 +91,7 @@ import YCHR.Internal.Interpreter.Slots
     SlotStmt (..),
     SlotValExpr (..),
   )
+import YCHR.Internal.Loc (SourceLoc)
 import YCHR.Internal.Meta
   ( FunRefLookup (..),
     decodeMangled,
@@ -150,7 +151,7 @@ import YCHR.Internal.Runtime.Store
     storeConstraint,
     suspArg,
   )
-import YCHR.Internal.Runtime.Trace (TraceEvent (..))
+import YCHR.Internal.Runtime.Trace (OccCtx (..), TraceEvent (..))
 import YCHR.Internal.Runtime.Types (CallVal (..), SuspensionId, Value (..))
 import YCHR.Internal.Runtime.Var
   ( deref,
@@ -365,7 +366,7 @@ withSavedCallStack action = do
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 'catchInstantiation' turns an instantiation failure raised anywhere
 inside a rule-occurrence guard into 'False'. Swallowing an exception is
-only sound because of three properties of that position:
+only sound because of four properties of that position:
 
   * Guard residuals do not tell (see dev-docs/INVARIANTS.md §4). No
     'BUnify', 'Store', 'Kill' or 'AddHistory' is reachable from a
@@ -391,6 +392,16 @@ only sound because of three properties of that position:
     inside the fire block, after the guard, so a soft-failed guard
     leaves nothing that would block the retry after reactivation.
 
+  * It writes exactly one thing of its own: 'traceGuardDelayed', so the
+    tracer can report the decision as delayed rather than rejected. The
+    compiler puts a single 'TraceGuard' in the same guard's else
+    branch, and that statement reads the flag and clears it in one
+    step. The read sits inside 'emitTrace', though, so it does not
+    happen while tracing is off: an untraced soft failure leaves the
+    flag set until the next traced guard, which is why every site that
+    installs a handler clears it first (see 'withTraceHandler'). With
+    that reset the flag describes one decision and outlives nothing.
+
 'run_chr_session' keeps its own, wider boundary: it runs an isolated
 sub-session and maps every failure to 'False', rolling the sub-session
 back as it does. That is unrelated to this catch and unaffected by it.
@@ -414,7 +425,12 @@ catchInstantiation m = do
     Right b -> pure b
     Left e@(RuntimeErrorThrown kind _ _)
       | kind == InstantiationError -> do
-          liftIO (writeIORef env.callStack saved)
+          liftIO $ do
+            writeIORef env.callStack saved
+            -- For the tracer: this guard is delayed, not rejected. The
+            -- 'TraceGuard' that follows the enclosing 'If' reads and
+            -- clears it.
+            writeIORef env.traceGuardDelayed True
           pure False
       | otherwise -> liftIO (throwIO e)
 
@@ -467,6 +483,46 @@ snapshotValue = valueToTerm Map.empty
 -- | 'snapshotValue' over a list of values, in order.
 snapshotValues :: [Value] -> Chr [Term]
 snapshotValues = traverse snapshotValue
+
+-- | The occurrence procedure being executed, for labelling an event
+-- with the rule it happened under. 'Nothing' outside one, and when
+-- nothing is tracing (the stack is only maintained while a handler is
+-- installed).
+currentOccurrence :: Chr (Maybe OccCtx)
+currentOccurrence = do
+  env <- ask
+  ctxs <- liftIO (readIORef env.traceOccurrences)
+  pure (case ctxs of c : _ -> Just c; [] -> Nothing)
+
+-- | The context of an occurrence procedure called with @args@. The
+-- arity is the active constraint's, read from its suspension: a goal
+-- occurrence takes one parameter more than the constraint has
+-- arguments, so the parameter count is not it.
+occurrenceCtx :: ConstraintType -> Int -> Text -> SourceLoc -> [CallVal] -> Chr OccCtx
+occurrenceCtx ct n rule loc args = do
+  ctName <- constraintTypeLabel ct
+  arity <- case args of
+    CId sid : _ -> (\susp -> length susp.args) <$> lookupSusp sid
+    _ -> pure (max 0 (length args - 1))
+  pure (OccCtx rule ctName arity n loc)
+
+-- | Run @action@ as the given occurrence. A no-op when nothing is
+-- tracing, so an untraced run pays one 'IORef' read here and nothing
+-- else.
+withOccurrence :: Chr OccCtx -> Chr a -> Chr a
+withOccurrence mkCtx action = do
+  env <- ask
+  mh <- liftIO (readIORef env.traceHandler)
+  case mh of
+    Nothing -> action
+    Just _ -> do
+      ctx <- mkCtx
+      let ref = env.traceOccurrences
+      liftIO $
+        bracket
+          (atomicModifyIORef' ref (\cs -> (ctx : cs, ())))
+          (\() -> atomicModifyIORef' ref (\cs -> (drop 1 cs, ())))
+          (\() -> runChr action env)
 
 -- | Look up a rule's display name from the session-cached
 -- 'ruleNames' table. Falls back to @__rule_N@ on miss.
@@ -537,10 +593,18 @@ callProcEntry proc args = do
           SFall -> pure (VBool False)
           SRet v -> pure v
           _ -> uncaughtSignal "callProc" sig
+      -- The occurrence's own context is what labels every event of the
+      -- body with its rule, so it is installed around the body and only
+      -- for occurrences. A body that tells, activates and runs another
+      -- occurrence nests over this one and pops back onto it.
+      runKind = case proc.slotProcKind of
+        PKOccurrence ct n _ rule loc ->
+          withOccurrence (occurrenceCtx ct n rule loc args) runBody
+        _ -> runBody
   result <-
     if bumpDepthFor proc.slotProcKind
-      then withTraceDepth runBody
-      else runBody
+      then withTraceDepth runKind
+      else runKind
   traceExit proc.slotProcKind result
   pure result
 
@@ -591,9 +655,8 @@ traceEntry proc args = case proc.slotProcKind of
     ctName <- constraintTypeLabel susp.suspType
     ts <- snapshotValues susp.args
     pure (TEActivate ctName sid ts)
-  PKOccurrence ct n _ display -> emitTrace $ do
-    ctName <- constraintTypeLabel ct
-    pure (TETryOccurrence ctName n display)
+  PKOccurrence ct n _ rule loc ->
+    emitTrace (TETryOccurrence <$> occurrenceCtx ct n rule loc args)
   PKReactivateDispatch -> pure ()
   PKFunction qn _ -> emitTrace $ do
     let fname = Types.flattenName (Types.qualifiedToName qn)
@@ -721,22 +784,46 @@ execStmt (SStore expr) = do
       susp <- lookupSusp sid
       ctName <- constraintTypeLabel susp.suspType
       ts <- snapshotValues susp.args
-      pure (TEStore sid ctName ts)
+      ctx <- currentOccurrence
+      pure (TEStore ctx sid ctName ts)
   pure SFall
 execStmt (SKill expr) = do
   sid <- evalIdExpr expr
   liftChr $ do
-    killConstraint sid
-    emitTrace (pure (TEKill sid))
+    wasAlive <- killConstraint sid
+    -- 'Kill' is idempotent too: the compiler can emit two for the same
+    -- suspension, and only the one that took effect is an event.
+    when wasAlive $ emitTrace $ do
+      -- The suspension outlives its death in the id map, so the event
+      -- can still say what it was that went away.
+      susp <- lookupSusp sid
+      ctName <- constraintTypeLabel susp.suspType
+      ts <- snapshotValues susp.args
+      ctx <- currentOccurrence
+      pure (TEKill ctx sid ctName ts)
   pure SFall
 execStmt (SAddHistory ruleId exprs) = do
   sids <- traverse evalIdExpr exprs
-  liftChr $ do
-    emitTrace $ do
-      env <- ask
-      let rn = lookupRuleName env ruleId
-      pure (TEFire rn sids)
-    addHistory ruleId sids
+  liftChr (addHistory ruleId sids)
+  pure SFall
+execStmt (STraceFire ruleId exprs) = do
+  cells <- interpEnv
+  liftChr $ emitTrace $ do
+    -- Reading the ids is inside the thunk, so a run without a handler
+    -- does not read them at all.
+    sids <- runInterpM (traverse evalIdExpr exprs) cells
+    env <- ask
+    ctx <- currentOccurrence
+    pure (TEFire (lookupRuleName env ruleId) ctx sids)
+  pure SFall
+execStmt STraceGuard = do
+  liftChr $ emitTrace $ do
+    env <- ask
+    -- Read and clear: the flag only ever describes the decision that
+    -- led to this statement (see 'catchInstantiation').
+    delayed <- liftIO (atomicModifyIORef' env.traceGuardDelayed (\b -> (False, b)))
+    ctx <- currentOccurrence
+    pure (if delayed then TEGuardDelayed ctx else TEGuardFailed ctx)
   pure SFall
 execStmt (SDrainReactivationQueue suspSlot body) = do
   cells <- interpEnv
@@ -885,7 +972,8 @@ execForeach lbl suspSlot conditions body (susp : rest) = do
           liftChr $ emitTrace $ do
             ctName <- constraintTypeLabel susp.suspType
             ts <- snapshotValues susp.args
-            pure (TEPartner ctName susp.suspId ts)
+            ctx <- currentOccurrence
+            pure (TEPartner ctx ctName susp.suspId ts)
           writeCell suspSlot (CellId susp.suspId)
           cells <- interpEnv
           sig <- liftChr (withTraceDepth (runInterpM (execStmts body) cells))
@@ -1028,8 +1116,8 @@ evalBoolExpr (SBNotInHistory ruleId args) = do
     liftChr $
       emitTrace $ do
         env <- ask
-        let rn = lookupRuleName env ruleId
-        pure (TEHistoryHit rn sids)
+        ctx <- currentOccurrence
+        pure (TEHistoryHit (lookupRuleName env ruleId) ctx sids)
   pure ok
 evalBoolExpr (SBUnify e1 e2) = do
   v1 <- evalValExpr e1

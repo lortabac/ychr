@@ -604,7 +604,7 @@ compileProcedure proc =
 -- and the @lambda@ form 'generateQuery' uses for query-time lifted lambdas.
 procedureBody :: Procedure -> SExpr
 procedureBody proc =
-  let body = dropAfterReturn proc.body
+  let body = dropAfterReturn (withoutTrace proc.body)
       -- 'compileTailStmts' is only sound when no 'Return' is trapped in a
       -- nested body; 'needsEscape' is exactly that condition, and the
       -- node-count guard keeps a pathological 'If' split out of the
@@ -857,42 +857,59 @@ dropAfterReturn = go
 -- 'DrainReactivationQueue' bodies it delegates to 'compileStmt' can
 -- therefore contain no 'Return'.
 compileTailStmts :: [Stmt] -> SExpr
-compileTailStmts [] = SAtom "#f"
-compileTailStmts (Return e : _) = compileValExpr e
-compileTailStmts (LetVal n e : rest) =
-  SList
-    [ SAtom "let",
-      SList [SList [SAtom (mangleName n), compileValExpr e]],
-      compileTailStmts rest
-    ]
-compileTailStmts (LetId n e : rest) =
-  SList
-    [ SAtom "let",
-      SList [SList [SAtom (mangleName n), compileIdExpr e]],
-      compileTailStmts rest
-    ]
-compileTailStmts (If c thn els : rest)
-  -- When neither arm can return, both fall through to 'rest'; share it
-  -- in one place instead of emitting it once per arm.
-  | not (containsReturn thn) && not (containsReturn els) =
+compileTailStmts = go
+  where
+    go [] = SAtom "#f"
+    go (Return e : _) = compileValExpr e
+    go (LetVal n e : rest) =
       SList
-        [ SAtom "begin",
-          SList [SAtom "if", compileBoolExpr c, compileStmts thn, compileStmts els],
+        [ SAtom "let",
+          SList [SList [SAtom (mangleName n), compileValExpr e]],
           compileTailStmts rest
         ]
-  | otherwise =
+    go (LetId n e : rest) =
       SList
-        [ SAtom "if",
-          compileBoolExpr c,
-          compileTailStmts (thn ++ rest),
-          compileTailStmts (els ++ rest)
+        [ SAtom "let",
+          SList [SList [SAtom (mangleName n), compileIdExpr e]],
+          compileTailStmts rest
         ]
-compileTailStmts (s : rest) =
-  SList [SAtom "begin", compileStmt s, compileTailStmts rest]
+    go (If c thn els : rest)
+      -- When neither arm can return, both fall through to 'rest'; share it
+      -- in one place instead of emitting it once per arm.
+      | not (containsReturn thn) && not (containsReturn els) =
+          SList
+            [ SAtom "begin",
+              SList [SAtom "if", compileBoolExpr c, compileStmts thn, compileStmts els],
+              compileTailStmts rest
+            ]
+      | otherwise =
+          SList
+            [ SAtom "if",
+              compileBoolExpr c,
+              compileTailStmts (thn ++ rest),
+              compileTailStmts (els ++ rest)
+            ]
+    go (s : rest) =
+      SList [SAtom "begin", compileStmt s, compileTailStmts rest]
 
 -- ---------------------------------------------------------------------------
 -- Statement compilation
 -- ---------------------------------------------------------------------------
+
+-- | Drop the trace markers from a procedure body, nested ones too.
+--
+-- They exist for the interpreter's tracer, which this backend does not
+-- have. 'procedureBody' strips them once, before anything else looks at
+-- the body, so the generated code is what it was before they existed.
+withoutTrace :: [Stmt] -> [Stmt]
+withoutTrace = concatMap go
+  where
+    go (TraceFire _ _) = []
+    go TraceGuard = []
+    go (If c thn els) = [If c (withoutTrace thn) (withoutTrace els)]
+    go (Foreach lbl ct sv conds body) = [Foreach lbl ct sv conds (withoutTrace body)]
+    go (DrainReactivationQueue sv body) = [DrainReactivationQueue sv (withoutTrace body)]
+    go s = [s]
 
 -- | Compile a list of statements into a single SExpr.
 -- Let statements thread as nested let bindings wrapping the rest.
@@ -968,6 +985,11 @@ compileStmt (AddHistory (RuleId rid) ids) =
     ]
 compileStmt (PushFrame _) =
   SList [SAtom "values"]
+-- 'procedureBody' strips the markers, so these are only reached by a
+-- statement list compiled some other way (a query's). A no-op, like
+-- 'PushFrame'.
+compileStmt (TraceFire _ _) = SList [SAtom "values"]
+compileStmt TraceGuard = SList [SAtom "values"]
 compileStmt (TellTerm sc g extras) =
   -- Resolve the goal through the session's tellables table and call the
   -- tell procedure it maps to. Mirrors 'tellTerm' in the Haskell

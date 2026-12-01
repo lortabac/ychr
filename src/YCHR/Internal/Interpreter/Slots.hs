@@ -314,6 +314,8 @@ data SlotStmt
   | SDrainReactivationQueue Slot [SlotStmt]
   | STellTerm Text SlotValExpr [SlotValExpr]
   | SPushFrame StackFrame
+  | STraceFire RuleId [SlotIdExpr]
+  | STraceGuard
   deriving (Show, Eq)
 
 -- | The slot phase's 'YCHR.Internal.VM.Types.IndexCondition'.
@@ -580,6 +582,8 @@ lowerStmt = \case
   TellTerm sc goal extras ->
     STellTerm sc <$> lowerValExpr goal <*> traverse lowerValExpr extras
   PushFrame frame -> pure (SPushFrame frame)
+  TraceFire ruleId ids -> STraceFire ruleId <$> traverse lowerIdExpr ids
+  TraceGuard -> pure STraceGuard
 
 lowerCondition :: IndexCondition -> Walk SIndexCondition
 lowerCondition (IndexCondition idx expr) = SIndexCondition idx <$> lowerValExpr expr

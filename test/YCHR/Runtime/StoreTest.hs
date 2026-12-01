@@ -111,14 +111,21 @@ killTests =
         runStoreEnv $ do
           sid <- createConstraint (ConstraintType 0) [VInt 1, VInt 2]
           _ <- storeConstraint sid
-          killConstraint sid
+          first <- killConstraint sid
           alive <- aliveConstraint sid
-          liftIO $ alive @?= False,
+          liftIO $ (first, alive) @?= (True, False),
+      testCase "a second kill reports the constraint was already gone" $ do
+        runStoreEnv $ do
+          sid <- createConstraint (ConstraintType 0) [VInt 1, VInt 2]
+          _ <- storeConstraint sid
+          _ <- killConstraint sid
+          again <- killConstraint sid
+          liftIO $ again @?= False,
       testCase "still in snapshot after kill" $ do
         runStoreEnv $ do
           sid <- createConstraint (ConstraintType 0) [VInt 1, VInt 2]
           _ <- storeConstraint sid
-          killConstraint sid
+          _ <- killConstraint sid
           snap <- getStoreSnapshot (ConstraintType 0)
           liftIO $ length snap @?= 1,
       testCase "doesn't affect other constraints" $ do
@@ -127,7 +134,7 @@ killTests =
           s2 <- createConstraint (ConstraintType 0) [VInt 3, VInt 4]
           _ <- storeConstraint s1
           _ <- storeConstraint s2
-          killConstraint s1
+          _ <- killConstraint s1
           a1 <- aliveConstraint s1
           a2 <- aliveConstraint s2
           liftIO $ a1 @?= False
@@ -167,7 +174,7 @@ iterationTests =
           s2 <- createConstraint (ConstraintType 0) [VInt 3, VInt 4]
           _ <- storeConstraint s1
           _ <- storeConstraint s2
-          killConstraint s1
+          _ <- killConstraint s1
           snap <- getStoreSnapshot (ConstraintType 0)
           alive <- countAliveIn (toList snap)
           liftIO $ alive @?= 1,
@@ -188,7 +195,7 @@ iterationTests =
           _ <- storeConstraint s1
           _ <- storeConstraint s2
           snap <- getStoreSnapshot (ConstraintType 0)
-          killConstraint s1
+          _ <- killConstraint s1
           (susp1, susp2) <- liftIO $ case toList snap of
             (s1' : s2' : _) -> pure (s1', s2')
             _ -> assertFailure "expected at least 2 suspensions in store"

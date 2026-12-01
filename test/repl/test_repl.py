@@ -366,6 +366,117 @@ def test_trace_chr_program(ychr_bin, tmp_path):
     assert result.stdout == expected
 
 
+def test_trace_guard_events(ychr_bin, tmp_path):
+    """A guard that rejects the match says so, and one that needs an
+    unbound variable says it is waiting, instead of leaving the reader
+    to guess why the rule did not fire."""
+    (tmp_path / "guard.chr").write_text(
+        ":- module(guard, [p/1, q/1]).\n"
+        ":- chr_constraint p/1, q/1.\n"
+        "pos @ p(X) ==> X > 0 | q(X).\n"
+    )
+    result = subprocess.run(
+        [ychr_bin, "repl", "--quiet", str(tmp_path / "guard.chr")],
+        input=":trace guard:p(Y).\n:trace guard:p(-1).\n",
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, f"repl failed:\n{result.stdout}\n{result.stderr}"
+    expected = (
+        "tell guard:p(_)\n"
+        "  activate c#0: guard:p(_)\n"
+        "    try occurrence guard:p #1 (rule pos)\n"
+        "      guard delayed (unbound)\n"
+        "    store c#0: guard:p(_)\n"
+        "Y = _.\n"
+        "tell guard:p((-1))\n"
+        "  activate c#0: guard:p((-1))\n"
+        "    try occurrence guard:p #1 (rule pos)\n"
+        "      guard failed\n"
+        "    store c#0: guard:p((-1))\n"
+    )
+    assert result.stdout == expected
+
+
+def test_trace_guard_delay_is_not_carried(ychr_bin, tmp_path):
+    """A delayed guard consumes its own flag: the next occurrence, whose
+    guard fails plainly, does not inherit the delay."""
+    (tmp_path / "flag.chr").write_text(
+        ":- module(flag, [p/1, q/1]).\n"
+        ":- chr_constraint p/1, q/1.\n"
+        "delayed @ p(X) ==> X > 0 | q(X).\n"
+        "plain   @ p(X) ==> X == 1 | q(X).\n"
+    )
+    result = subprocess.run(
+        [ychr_bin, "repl", "--quiet", str(tmp_path / "flag.chr")],
+        input=":trace -e try,guard flag:p(Y).\n",
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, f"repl failed:\n{result.stdout}\n{result.stderr}"
+    assert result.stdout == (
+        "try occurrence flag:p #1 (rule delayed)\n"
+        "  guard delayed (unbound)\n"
+        "try occurrence flag:p #2 (rule plain)\n"
+        "  guard failed\n"
+        "Y = _.\n"
+    ), result.stdout
+
+
+def test_trace_history_hit_reports_no_fire(ychr_bin, tmp_path):
+    """A combination the propagation history rejects does not fire, so it
+    must not print a `fire` of its own before the `history hit`."""
+    (tmp_path / "hist.chr").write_text(
+        ":- module(hist, [p/1, q/1]).\n"
+        ":- chr_constraint p/1, q/1.\n"
+        "r @ p(X), q(Y) ==> X = Y.\n"
+    )
+    result = subprocess.run(
+        [ychr_bin, "repl", "--quiet", str(tmp_path / "hist.chr")],
+        input=":trace -e fire,history hist:p(A), hist:q(1).\n",
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, f"repl failed:\n{result.stdout}\n{result.stderr}"
+    # The one fire is the q activation's; the reactivated p is blocked by
+    # the history and reports that instead.
+    assert result.stdout == (
+        "fire r [c#1, c#0]\nhistory hit r [c#1, c#0]\nA = 1.\n"
+    ), result.stdout
+
+
+def test_trace_guard_delay_is_not_carried_across_queries(ychr_bin, tmp_path):
+    """An untraced queried guard can soft-fail without anything reading
+    its flag; the next traced guard must not inherit the delay."""
+    (tmp_path / "flag2.chr").write_text(
+        ":- module(flag2, [p/1, q/1]).\n"
+        ":- chr_constraint p/1, q/1.\n"
+        "delayed @ p(X) ==> X > 0 | q(X).\n"
+        "plain   @ p(X) ==> X == 1 | q(X).\n"
+    )
+    result = subprocess.run(
+        [ychr_bin, "repl", "--quiet", str(tmp_path / "flag2.chr")],
+        input=":begin\nflag2:p(Y).\n:trace -e guard flag2:p(-1).\n:end\n",
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, f"repl failed:\n{result.stdout}\n{result.stderr}"
+    assert result.stdout == (
+        "Y = _.\nguard failed\nguard failed\n"
+    ), result.stdout
+
+
+def test_trace_fire_and_kill_on_simpagation(ychr_bin, tmp_path):
+    """A simpagation reports `fire` like a propagation rule does, and the
+    `kill` that follows says which constraint it removed."""
+    out = _run_leq(
+        ychr_bin, tmp_path, ":trace -e fire,kill leq(1, 2), leq(1, 2).\n"
+    ).stdout
+    assert out == (
+        "fire idempotence [c#1, c#0]\nkill c#1: order:leq(1, 2)\n"
+    ), out
+
+
 def test_trace_nested_foreach(ychr_bin, tmp_path):
     """`:trace` on a multi-head rule shows nested `Foreach` iterations
     indented: each inner partner sits one level deeper than the outer.
@@ -444,6 +555,7 @@ def test_trace_aggregate_goal_occurrence(ychr_bin, tmp_path):
         "        unify _ = 0\n"
         "      return true\n"
         "      host call >(0, 0) = false\n"
+        "      guard failed\n"
         "tell aggt2:d(1)\n"
         "  activate c#1: aggt2:d(1)\n"
         "    try occurrence aggt2:d #1 (rule step)\n"
@@ -938,12 +1050,73 @@ def test_trace_filter_event_kind(ychr_bin, tmp_path):
 
 
 def test_trace_filter_constraint_kill(ychr_bin, tmp_path):
-    """A `kill` names only an id; the filter knows its type from the
-    earlier `activate`, so `-c` still matches it."""
+    """A `kill` names the constraint it removed, so `-c` matches it."""
     out = _run_leq(
         ychr_bin, tmp_path, ":trace -c leq/2 -e kill leq(A, B), leq(B, A).\n"
     ).stdout
-    assert out == "kill c#0\nkill c#1\nA = B,\nB = A.\n", out
+    assert out == (
+        "kill c#0: order:leq(_, _)\nkill c#1: order:leq(_, _)\nA = B,\nB = A.\n"
+    ), out
+
+
+def test_trace_filter_constraint_guard(ychr_bin, tmp_path):
+    """A guard decision belongs to the occurrence's constraint, so `-c`
+    matches it even though the event names no constraint of its own — and
+    it keeps the arity, so a `-c` that states the wrong one matches
+    nothing."""
+    (tmp_path / "ga.chr").write_text(
+        ":- module(ga, [p/1, q/1]).\n"
+        ":- chr_constraint p/1, q/1.\n"
+        "big @ p(X) <=> X > 5 | true.\n"
+        "pq @ p(X), q(Y) ==> X < Y | true.\n"
+    )
+
+    def run(query):
+        result = subprocess.run(
+            [ychr_bin, "repl", "--quiet", str(tmp_path / "ga.chr")],
+            input=query,
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, result.stderr
+        return result.stdout
+
+    assert run(":trace -c ga:p/1 -e guard p(3).\n") == "guard failed\n"
+    assert run(":trace -c ga:p/2 -e guard p(3).\n") == ""
+    # Inside a partner loop too, where the enclosing frame is the partner.
+    assert run(":trace -c q/1 -e guard p(3), q(1).\n") == "guard failed\n"
+    assert run(":trace -c q/2 -e guard p(3), q(1).\n") == ""
+
+
+def test_trace_head_mismatch_is_no_guard_failure(ychr_bin, tmp_path):
+    """A head that does not match (a constant, a repeated variable) is
+    not a guard failure; only the guard the user wrote reports one."""
+    (tmp_path / "hm.chr").write_text(
+        ":- module(hm, [f/2, e/2]).\n"
+        ":- chr_constraint f/2, e/2.\n"
+        "zero @ f(0, M) <=> M = 1.\n"
+        "two @ f(2, M) <=> M > 3 | true.\n"
+        "same @ e(X, X) <=> true.\n"
+    )
+    result = subprocess.run(
+        [ychr_bin, "repl", "--quiet", str(tmp_path / "hm.chr")],
+        input=(
+            ":trace -e try,guard f(5, 1).\n"
+            ":trace -e try,guard f(2, 1).\n"
+            ":trace -e try,guard e(1, 2).\n"
+        ),
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == (
+        "try occurrence hm:f #1 (rule zero)\n"
+        "try occurrence hm:f #2 (rule two)\n"
+        "try occurrence hm:f #1 (rule zero)\n"
+        "try occurrence hm:f #2 (rule two)\n"
+        "  guard failed\n"
+        "try occurrence hm:e #1 (rule same)\n"
+    ), result.stdout
 
 
 def test_trace_filter_rule(ychr_bin, tmp_path):
@@ -1038,4 +1211,6 @@ def test_trace_live_session(ychr_bin, tmp_path):
         tmp_path,
         ":begin\n:trace -e kill leq(A, B), leq(B, A).\n:end\n",
     ).stdout
-    assert out == "kill c#0\nkill c#1\nA = B,\nB = A.\n", out
+    assert out == (
+        "kill c#0: order:leq(_, _)\nkill c#1: order:leq(_, _)\nA = B,\nB = A.\n"
+    ), out

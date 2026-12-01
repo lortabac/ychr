@@ -100,7 +100,7 @@ observerTests =
         (ids, n) <- runReactStoreEnv $ do
           dead <- createConstraint (ConstraintType 0) [VInt 1]
           live <- createConstraint (ConstraintType 0) [VInt 2]
-          killConstraint dead
+          _ <- killConstraint dead
           n <- enqueueObservers [dead, live]
           ids <- drainCollect
           pure (ids, n)

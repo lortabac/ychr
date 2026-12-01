@@ -12,7 +12,7 @@
 -- @tell_list@ constraints and 20 anonymous rules.
 --
 -- @
--- (vm-program (version 3)
+-- (vm-program (version 4)
 --   (program 11 (type-names (qualified "leq" "leq") ...)
 --     24 (rule-names "__rule_0" ... "__rule_19"
 --                    "reflexivity" "antisymmetry" "idempotence" "transitivity")
@@ -92,9 +92,11 @@ data VMProgram = VMProgram
 -- containing a rule or a user function did not round-trip, and version
 -- 2 quotes those fields instead.  Version 3 adds the
 -- @(tellables-unqualified ...)@ header entry, the origin-less tier of
--- the dynamic @tell\/N@ dispatch.
+-- the dynamic @tell\/N@ dispatch.  Version 4 adds the two trace
+-- markers (@trace-fire@ and @trace-guard@) and the rule head's source
+-- location on an occurrence procedure's kind.
 vmVersion :: Int
-vmVersion = 3
+vmVersion = 4
 
 -- ---------------------------------------------------------------------------
 -- High-level API
@@ -254,13 +256,14 @@ procedureToSExpr proc =
 procKindToSExpr :: ProcKind -> SExpr
 procKindToSExpr (PKTell ct) = SList [SAtom "tell", constraintTypeToSExpr ct]
 procKindToSExpr (PKActivate ct) = SList [SAtom "activate", constraintTypeToSExpr ct]
-procKindToSExpr (PKOccurrence ct n rid display) =
+procKindToSExpr (PKOccurrence ct n rid display loc) =
   SList
     [ SAtom "occurrence",
       constraintTypeToSExpr ct,
       SInt (fromIntegral n),
       ruleIdToSExpr rid,
-      SString display
+      SString display,
+      locToSExpr loc
     ]
 procKindToSExpr PKReactivateDispatch = SList [SAtom "reactivate-dispatch"]
 procKindToSExpr (PKFunction qn arity) =
@@ -317,6 +320,9 @@ stmtToSExpr (PushFrame frame) =
       SString (T.pack frame.sourceLoc.file),
       SString frame.sourceCode
     ]
+stmtToSExpr (TraceFire rid es) =
+  SList (SAtom "trace-fire" : ruleIdToSExpr rid : map idExprToSExpr es)
+stmtToSExpr TraceGuard = SList [SAtom "trace-guard"]
 
 valExprToSExpr :: ValExpr -> SExpr
 valExprToSExpr (Var n) = SList [SAtom "var", nameToSExpr n]
@@ -404,6 +410,16 @@ ruleIdToSExpr (RuleId n) = SInt (fromIntegral n)
 
 constraintTypeToSExpr :: ConstraintType -> SExpr
 constraintTypeToSExpr (ConstraintType n) = SInt (fromIntegral n)
+
+-- | A source location as @(loc <line> <col> "<file>")@.
+locToSExpr :: SourceLoc -> SExpr
+locToSExpr loc =
+  SList
+    [ SAtom "loc",
+      SInt (fromIntegral loc.line),
+      SInt (fromIntegral loc.col),
+      SString (T.pack loc.file)
+    ]
 
 -- ---------------------------------------------------------------------------
 -- Deserialization (SExpr → VM)
@@ -771,12 +787,13 @@ procKindFromSExpr (SList [SAtom "tell", ct]) =
   PKTell <$> constraintTypeFromSExpr ct
 procKindFromSExpr (SList [SAtom "activate", ct]) =
   PKActivate <$> constraintTypeFromSExpr ct
-procKindFromSExpr (SList [SAtom "occurrence", ct, SInt n, rid, SString display]) =
+procKindFromSExpr (SList [SAtom "occurrence", ct, SInt n, rid, SString display, loc]) =
   PKOccurrence
     <$> constraintTypeFromSExpr ct
     <*> pure (fromInteger n)
     <*> ruleIdFromSExpr rid
     <*> pure display
+    <*> locFromSExpr loc
 procKindFromSExpr (SList [SAtom "reactivate-dispatch"]) = pure PKReactivateDispatch
 procKindFromSExpr (SList [SAtom "function", SString m, SString b, SInt arity]) =
   pure (PKFunction (Types.QualifiedName m b) (fromInteger arity))
@@ -837,6 +854,9 @@ stmtFromSExpr s@(SList (SAtom "push-frame" : _)) =
         <> " label, file and source, got: "
         <> printSExpr s
     )
+stmtFromSExpr (SList (SAtom "trace-fire" : rid : es)) =
+  TraceFire <$> ruleIdFromSExpr rid <*> traverse idExprFromSExpr es
+stmtFromSExpr (SList [SAtom "trace-guard"]) = pure TraceGuard
 stmtFromSExpr s = err ("expected statement, got: " <> printSExpr s)
 
 valExprFromSExpr :: SExpr -> Err ValExpr
@@ -926,3 +946,8 @@ ruleIdFromSExpr s = err ("expected int (rule id), got: " <> printSExpr s)
 constraintTypeFromSExpr :: SExpr -> Err ConstraintType
 constraintTypeFromSExpr (SInt n) = pure (ConstraintType (fromInteger n))
 constraintTypeFromSExpr s = err ("expected int (constraint type), got: " <> printSExpr s)
+
+locFromSExpr :: SExpr -> Err SourceLoc
+locFromSExpr (SList [SAtom "loc", SInt lineN, SInt colN, SString file]) =
+  pure (SourceLoc (T.unpack file) (fromInteger lineN) (fromInteger colN))
+locFromSExpr s = err ("expected (loc <line> <col> <file>), got: " <> printSExpr s)

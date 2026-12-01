@@ -397,7 +397,7 @@ tryAlternatives ctx choice altNum (goal : rest) = do
     -- rediscover its own choice point and recurse forever. The kill is
     -- trailed like any other flag write, so the constraint is alive
     -- again if this alternative is abandoned.
-    killConstraint choice.sid
+    _ <- killConstraint choice.sid
     -- Resolved here, inside the branch, and without the export check:
     -- a lifted disjunct is a module-internal constraint, so the check
     -- that guards a caller-supplied goal would reject exactly the

@@ -114,6 +114,8 @@ danglingCalls known = dedup . concatMap procedureCalls
       DrainReactivationQueue _ body -> concatMap stmtCalls body
       TellTerm _ g es -> valCalls g ++ concatMap valCalls es
       PushFrame _ -> []
+      TraceFire _ ids -> concatMap idCalls ids
+      TraceGuard -> []
 
     valCalls = \case
       Var _ -> []

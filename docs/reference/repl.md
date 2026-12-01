@@ -188,7 +188,7 @@ a comma-separated list with no spaces, and may repeat.
 |--------|-------|
 | `-c C[,C]` | Only events about these constraints: `name`, `name/N`, `mod:name` or `mod:name/N`. |
 | `-r R[,R]` | Only events of these rules: their occurrences and what happens inside them, the body included, but not an occurrence of another rule nested in it. A name matches a rule of that name in any module. |
-| `-e KIND[,KIND]` | Only these kinds: `tell`, `activate`, `try`, `partner`, `history`, `fire`, `store`, `kill`, `reactivate`, `unify`, `call` (call and return), `host`, `search` (all six search events). |
+| `-e KIND[,KIND]` | Only these kinds: `tell`, `activate`, `try`, `partner`, `history`, `fire`, `guard`, `store`, `kill`, `reactivate`, `unify`, `call` (call and return), `host`, `search` (all six search events). |
 | `--depth N` | Only events nested less than `N` levels deep. Every level counts, shown or not, so a cut hides a whole subtree. |
 | `--all` | Library modules and host calls too. |
 
@@ -213,15 +213,15 @@ store c#1: order:leq(2, 3)
 store c#2: order:leq(1, 3)
 ```
 
-Only rules with a propagation history print `fire`; a plain
-simplification or simpagation fires without one. A bad option or kind
-prints an error and runs nothing; a `-c` or `-r` name the program does
-not have prints a warning and runs the goal anyway.
+Every rule prints `fire` when it fires, whatever its kind. A bad option
+or kind prints an error and runs nothing; a `-c` or `-r` name the
+program does not have prints a warning and runs the goal anyway.
 
 The next transcript shows tell, activate, try-occurrence, partner,
 fire, store and recursive activation. The first `leq(1, 2)` finds no
 partner (the store is empty); the second finds `c#0` and transitivity
-fires:
+fires. Reflexivity's head `leq(X, X)` matches neither, and a head that
+does not match prints nothing:
 
 ```ychr-repl
 ychr> :trace order:leq(1, 2), order:leq(2, 3).
@@ -274,8 +274,10 @@ Events:
 | `try occurrence T #J (rule R)` | Entering the `J`-th occurrence of constraint `T` (in rule `R`). |
 | `partner c#N: C(...)` | A partner constraint matched in a head loop. |
 | `history hit R [c#…]` | Propagation history blocked the rule firing again. |
-| `fire R [c#…]` | The rule `R` is firing with the listed constraints. |
-| `kill c#N` | The constraint has been removed from the store. |
+| `fire R [c#…]` | The rule `R` is firing, with the constraints the firing is keyed on — the ordinary heads, so an aggregate or a goal occurrence lists fewer than the rule matched. |
+| `guard failed` | The heads matched and the rule's guard said no. The guard is what the rule has between the arrow and `\|`, plus its aggregates; a head that does not match (`fib(0, M)` against `fib(5, _)`, or `leq(X, X)` against `leq(1, 2)`) prints nothing. It may still be decided the other way once a variable is bound. |
+| `guard delayed (unbound)` | The guard's evaluation reached a variable nothing has bound yet, so the rule waits: binding it reactivates the constraint and retries the occurrence. A guard built only from equality tests answers `false` in that situation instead of raising, so it shows `guard failed`, not this. |
+| `kill c#N: C(...)` | The constraint is dead — removed from the store, or dropped before it was ever stored — with the contents it had. A second `kill` of the same constraint prints nothing. |
 | `reactivate c#N: C(...)` | A stored constraint is being re-activated because a variable it observes was bound. |
 | `unify L = R (K constraints reactivated)` | A tell-side unification succeeded, enqueueing `K` constraints for reactivation. |
 | `call F(...)` / `return V` | A user-defined function or lambda was called and returned. |

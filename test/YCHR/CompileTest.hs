@@ -14,6 +14,7 @@ import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertEqual, assertFailure, testCase, (@?=))
 import YCHR.Internal.Compile.Pipeline (CompiledProgram (..))
 import YCHR.Internal.Desugared qualified as D
+import YCHR.Internal.Loc (SourceLoc (..))
 import YCHR.Internal.Types qualified as Types
 import YCHR.Internal.VM qualified as VM
 import YCHR.TestHelpers (compileOrFail, funRefKey, leqSource)
@@ -28,6 +29,7 @@ tests =
       distinctnessElisionTests,
       boolPatternTests,
       softGuardWrapTests,
+      traceMarkerTests,
       callablesDispatchTests,
       aggregateFoldTests,
       aggregateResultTests,
@@ -403,6 +405,93 @@ softGuardWrapTests =
         Just p -> any isSoftGuard (ifConditions p.body)
 
 -- ---------------------------------------------------------------------------
+-- Trace markers
+-- ---------------------------------------------------------------------------
+
+-- | The two statements the tracer hangs its events on. Every occurrence's
+-- guard decision is one 'If' whose branches are the firing and the
+-- 'TraceGuard', and the firing starts with a 'TraceFire' — for every
+-- rule, not only the ones that keep a propagation history.
+traceMarkerTests :: TestTree
+traceMarkerTests =
+  testGroup
+    "trace markers"
+    [ testCase "every occurrence reports its firing" $ do
+        prog <- compileOrFail [("m.chr", leqSource)]
+        let occs =
+              [ p
+              | p <- prog.program.procedures,
+                case p.procKind of
+                  VM.PKOccurrence {} -> True
+                  _ -> False
+              ]
+        assertBool "expected the leq program's occurrences" (not (null occs))
+        mapM_
+          ( \p ->
+              assertBool
+                ("no TraceFire in " ++ T.unpack p.name.unName)
+                (any isTraceFire (nestedStmts p.body))
+          )
+          occs,
+      testCase "every occurrence reports a rejected guard" $ do
+        prog <- compileOrFail [("m.chr", leqSource)]
+        let occs =
+              [ p
+              | p <- prog.program.procedures,
+                case p.procKind of
+                  VM.PKOccurrence {} -> True
+                  _ -> False
+              ]
+        mapM_
+          ( \p ->
+              assertBool
+                ("no TraceGuard in " ++ T.unpack p.name.unName)
+                (any hasTraceGuardElse (nestedStmts p.body))
+          )
+          occs,
+      testCase "a rule with a history reports its fire after the check" $ do
+        prog <- compileOrFail [("m.chr", leqSource)]
+        case findProcedure prog "occurrence_order__leq2_6" of
+          Nothing -> assertFailure "no transitivity occurrence procedure"
+          Just p ->
+            assertBool
+              "transitivity reports a fire before the history check"
+              (not (fireOutsideHistory p.body)),
+      testCase "the occurrence kind carries the rule's head location" $ do
+        prog <- compileOrFail [("m.chr", leqSource)]
+        case findProcedure prog "occurrence_order__leq2_1" of
+          Nothing -> assertFailure "no reflexivity occurrence procedure"
+          Just p -> case p.procKind of
+            VM.PKOccurrence _ _ _ display (SourceLoc file _ _) -> do
+              display @?= "reflexivity"
+              assertBool
+                ("expected the rule's file, got " ++ show file)
+                ("m.chr" `T.isSuffixOf` T.pack file)
+            other -> assertFailure ("unexpected proc kind: " ++ show other)
+    ]
+  where
+    isTraceFire (VM.TraceFire _ _) = True
+    isTraceFire _ = False
+    hasTraceGuardElse (VM.If _ _ els) = any isTraceGuard els
+    hasTraceGuardElse _ = False
+    isTraceGuard VM.TraceGuard = True
+    isTraceGuard _ = False
+    -- \| Does a firing get reported that the propagation history would
+    -- have rejected? The marker has to sit inside the history check, or
+    -- a repeated combination prints a @fire@ it did not perform.
+    fireOutsideHistory :: [VM.Stmt] -> Bool
+    fireOutsideHistory = go False
+      where
+        go protected stmts = any (stmt protected) stmts
+        stmt protected (VM.TraceFire _ _) = not protected
+        stmt protected (VM.If cond thn els) =
+          go (protected || notInHistory cond) thn || go protected els
+        stmt protected (VM.Foreach _ _ _ _ body) = go protected body
+        stmt _ _ = False
+        notInHistory (VM.BNotInHistory _ _) = True
+        notInHistory _ = False
+
+-- ---------------------------------------------------------------------------
 -- Callables dispatch table
 -- ---------------------------------------------------------------------------
 
@@ -514,6 +603,8 @@ hasApplyClosure = any goStmt
       VM.DrainReactivationQueue _ body -> any goStmt body
       VM.TellTerm _ g es -> goVal g || any goVal es
       VM.PushFrame _ -> False
+      VM.TraceFire _ ids -> any goId ids
+      VM.TraceGuard -> False
     goVal e = case e of
       VM.ApplyClosure {} -> True
       VM.Var _ -> False

@@ -5,9 +5,17 @@
 -- The interpreter emits a 'TraceEvent' at each canonical point of the
 -- refined operational semantics (ωr): activation of a constraint,
 -- entry into an occurrence procedure, partner match, history hit,
--- rule fire, store, kill, reactivation, unification. It also emits
--- events for function calls, lambda calls, and host calls so the
--- whole picture — not just the CHR scheduling — is visible.
+-- rule fire, guard decision, store, kill, reactivation, unification.
+-- It also emits events for function calls, lambda calls, and host
+-- calls so the whole picture — not just the CHR scheduling — is
+-- visible.
+--
+-- Several of those are statements that exist only to be reported:
+-- 'YCHR.Internal.VM.Types.TraceFire' (a rule firing, which a
+-- propagation rule would otherwise be the only kind to report, through
+-- its history entry) and 'YCHR.Internal.VM.Types.TraceGuard' (the
+-- guard of an occurrence was rejected). Both are no-ops, and a backend
+-- that does not trace compiles them away.
 --
 -- The search driver ("YCHR.Internal.Runtime.Search") emits its own
 -- six: entering and leaving a search, selecting a choice point,
@@ -18,13 +26,18 @@
 --
 -- 'YCHR.Internal.Runtime.Monad.SessionEnv' holds an optional
 -- 'TraceHandler'; when there is none, the cost of tracing is one
--- 'Data.IORef.IORef' read and a branch in the interpreter's emission
--- helper. The REPL's @:trace@ command installs 'defaultTraceHandler'
--- for the duration of one query, behind the filter in
+-- 'Data.IORef.IORef' read and a branch at each emission site, plus one
+-- more read when an occurrence procedure is entered — that is where the
+-- context stack is maintained — and one write when a guard soft-fails.
+-- None of that is on the Scheme backend's path: it leaves the markers
+-- out of the code it generates, so it runs what it ran before. The
+-- REPL's @:trace@ command installs 'defaultTraceHandler' for the
+-- duration of one query, behind the filter in
 -- "YCHR.Internal.Runtime.TraceFilter".
 module YCHR.Internal.Runtime.Trace
   ( -- * Events
     TraceEvent (..),
+    OccCtx (..),
     BacktrackReason (..),
     SearchOutcome (..),
 
@@ -41,6 +54,7 @@ import Data.List (intercalate)
 import Data.Text (Text)
 import Data.Text qualified as T
 import System.IO (Handle, hPutStrLn)
+import YCHR.Internal.Loc (SourceLoc (..))
 import YCHR.Internal.Pretty (prettyTerm)
 import YCHR.Internal.Runtime.Types (SuspensionId (..))
 import YCHR.Internal.Types (Term)
@@ -51,6 +65,32 @@ import YCHR.Internal.Types (Term)
 -- a handle, but tests can capture events instead).
 type TraceHandler = Int -> TraceEvent -> IO ()
 
+-- | The rule occurrence an event happened inside: which rule, which of
+-- its occurrences, and where the rule's head is in the source.
+--
+-- Carried by every event that happens inside an occurrence procedure,
+-- so a consumer — the text trace, the filter, or a tool reading a JSON
+-- trace — does not have to reconstruct it from the enclosing events.
+-- An event outside any occurrence carries 'Nothing'.
+data OccCtx = OccCtx
+  { -- | The rule's display name, as written in the source.
+    occRule :: !Text,
+    -- | The name of the constraint type the occurrence belongs to,
+    -- qualified as the module system writes it. An event that carries
+    -- an occurrence can therefore still be matched by @:trace -c@.
+    occConstraint :: !Text,
+    -- | That constraint's arity.
+    occArity :: !Int,
+    -- | The occurrence's number within the constraint type, counting
+    -- the passive ones the compiler emits no procedure for.
+    occNumber :: !Int,
+    -- | Source location of the rule's head. Nothing in the text trace
+    -- reads it: it is here for a consumer outside it, which wants to
+    -- point at the rule without resolving the id itself.
+    occLoc :: !SourceLoc
+  }
+  deriving (Show, Eq)
+
 -- | A single observable event during interpretation. The interpreter
 -- constructs these only when tracing is on; pretty-printing lives in
 -- the handler so different consumers can render differently.
@@ -60,25 +100,34 @@ data TraceEvent
     TETell !Text ![Term]
   | -- | Entering @activate_c@: type name, suspension, arguments.
     TEActivate !Text !SuspensionId ![Term]
-  | -- | Entering @occurrence_c_j@: type name, occurrence number, rule
-    -- name.
-    TETryOccurrence !Text !Int !Text
-  | -- | Partner constraint matched in a 'Foreach': type name,
-    -- suspension, arguments.
-    TEPartner !Text !SuspensionId ![Term]
+  | -- | Entering @occurrence_c_j@: the occurrence, with the type name
+    -- the occurrence belongs to in the context.
+    TETryOccurrence !OccCtx
+  | -- | Partner constraint matched in a 'Foreach': the occurrence the
+    -- loop belongs to, the type name, the suspension, its arguments.
+    TEPartner !(Maybe OccCtx) !Text !SuspensionId ![Term]
   | -- | Propagation history rejected the candidate combination: rule
-    -- name and the matched suspensions.
-    TEHistoryHit !Text ![SuspensionId]
-  | -- | Rule fires: rule name and the matched suspensions. Emitted at
-    -- 'AddHistory' for propagation rules; simplification rules without
-    -- history also reach a unique @kill@/@store@ sequence so the
-    -- absence is visible via depth.
-    TEFire !Text ![SuspensionId]
-  | -- | A constraint is added to the store: suspension, type name,
-    -- arguments.
-    TEStore !SuspensionId !Text ![Term]
-  | -- | A constraint is removed from the store.
-    TEKill !SuspensionId
+    -- name, the occurrence and the matched suspensions.
+    TEHistoryHit !Text !(Maybe OccCtx) ![SuspensionId]
+  | -- | Rule fires: rule name, the occurrence and the matched
+    -- suspensions.
+    TEFire !Text !(Maybe OccCtx) ![SuspensionId]
+  | -- | The rule's guard (what the user wrote after the head, and the
+    -- rule's aggregates) was decided and rejected. A head that does not
+    -- match is no guard failure and reports nothing. (A guard built
+    -- only from equality tests answers @false@ on an unbound operand
+    -- instead of raising, so it is reported as a rejection; see
+    -- @:trace@'s documentation.)
+    TEGuardFailed !(Maybe OccCtx)
+  | -- | The guard of the occurrence soft-failed: an operand was
+    -- unbound, so the decision waits for a binding.
+    TEGuardDelayed !(Maybe OccCtx)
+  | -- | A constraint is added to the store: the occurrence ('Nothing'
+    -- for a tell outside a rule), suspension, type name, arguments.
+    TEStore !(Maybe OccCtx) !SuspensionId !Text ![Term]
+  | -- | A constraint is removed from the store: the occurrence that
+    -- removed it, the suspension and its contents.
+    TEKill !(Maybe OccCtx) !SuspensionId !Text ![Term]
   | -- | A constraint is being reactivated from the queue: suspension,
     -- type name, arguments.
     TEReactivate !SuspensionId !Text ![Term]
@@ -170,18 +219,28 @@ formatEvent depth ev = indent ++ body
         "tell " ++ T.unpack ct ++ argList as
       TEActivate ct s as ->
         "activate " ++ showSid s ++ ": " ++ T.unpack ct ++ argList as
-      TETryOccurrence ct n r ->
-        concat ["try occurrence ", T.unpack ct, " #", show n, " (rule ", T.unpack r, ")"]
-      TEPartner ct s as ->
+      TETryOccurrence ctx ->
+        concat
+          [ "try occurrence ",
+            T.unpack ctx.occConstraint,
+            " #",
+            show ctx.occNumber,
+            " (rule ",
+            T.unpack ctx.occRule,
+            ")"
+          ]
+      TEPartner _ ct s as ->
         "partner " ++ showSid s ++ ": " ++ T.unpack ct ++ argList as
-      TEHistoryHit r ss ->
+      TEHistoryHit r _ ss ->
         "history hit " ++ T.unpack r ++ " " ++ sidList ss
-      TEFire r ss ->
+      TEFire r _ ss ->
         "fire " ++ T.unpack r ++ " " ++ sidList ss
-      TEStore s ct as ->
+      TEGuardFailed _ -> "guard failed"
+      TEGuardDelayed _ -> "guard delayed (unbound)"
+      TEStore _ s ct as ->
         "store " ++ showSid s ++ ": " ++ T.unpack ct ++ argList as
-      TEKill s ->
-        "kill " ++ showSid s
+      TEKill _ s ct as ->
+        "kill " ++ showSid s ++ ": " ++ T.unpack ct ++ argList as
       TEReactivate s ct as ->
         "reactivate " ++ showSid s ++ ": " ++ T.unpack ct ++ argList as
       TEUnify l r n ->

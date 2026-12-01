@@ -542,7 +542,12 @@ genOccurrence symTab occMap ident cType occ = do
         params = params,
         body = body,
         procKind =
-          PKOccurrence cType occ.number.unOccurrenceNumber occ.ruleId occ.ruleDisplay
+          PKOccurrence
+            cType
+            occ.number.unOccurrenceNumber
+            occ.ruleId
+            occ.ruleDisplay
+            occ.rule.head.sourceLoc
       }
 
 -- | Map every user-written head variable in an 'Occurrence' to the
@@ -705,11 +710,22 @@ genGuardedFire symTab occMap varMap occ = do
   aggTests <-
     traverse (aggregateTest headSi compiled.extendedVarMap) occ.aggregates
   fire <- genFireStmts symTab occMap compiled.extendedVarMap occ
-  let residual = fromMaybe (BLit True) compiled.residualCheck
+  let residual = fromMaybe (BLit True) compiled.userCheck
       -- Aggregates are computed left to right, before the rule's own guard,
       -- and 'BAnd' short-circuits in the same order.
       condition = List.foldr BAnd residual aggTests
-      guarded stmts = [If (softenGuard condition) stmts []]
+      -- A head equality that stayed off the partner loops is tested on
+      -- its own, around everything else. It is part of matching, not of
+      -- the guard, so a mismatch reports no 'TraceGuard'. It is pure and
+      -- cannot raise, so moving it out front changes no result.
+      headMatched stmts = case compiled.headCheck of
+        Nothing -> stmts
+        Just h -> [If h stmts []]
+      -- The marker that reports the firing is the first statement of
+      -- the firing itself, whatever the rule keeps in the history.
+      fireMark = TraceFire occ.ruleId (historyIdsList (buildHistoryIds occ))
+      firing stmts = fireMark : stmts
+      guarded stmts = [If (softenGuard condition) stmts [TraceGuard]]
       -- Late Storage, moved: a rule with aggregates stores its active
       -- constraint before computing them, so a fold sees the constraint
       -- being activated in its true store position and counts it once.
@@ -731,30 +747,33 @@ genGuardedFire symTab occMap varMap occ = do
       -- Both checks are pure, so their order is unobservable; putting the
       -- history in front keeps a combination that already fired from
       -- refolding. Without aggregates the history check goes inside the
-      -- guard.
+      -- guard. Either way the fire marker travels with 'firing', so a
+      -- combination the history rejects reports a 'history hit' and no
+      -- fire, as it did not fire, and one the guard rejects reports the
+      -- guard decision instead.
       body = case (null occ.aggregates, fire.history) of
-        (True, Nothing) -> guarded fire.stmts
+        (True, Nothing) -> guarded (firing fire.stmts)
         (True, Just h) ->
           guarded
             [ If
                 (BNotInHistory h.rule h.ids)
-                (AddHistory h.rule h.ids : fire.stmts)
+                (firing (AddHistory h.rule h.ids : fire.stmts))
                 []
             ]
         (False, Nothing) ->
-          aggregateStoreStmts ++ cellStmts ++ guarded fire.stmts
+          aggregateStoreStmts ++ cellStmts ++ guarded (firing fire.stmts)
         (False, Just h) ->
           [ If
               (BNotInHistory h.rule h.ids)
               ( aggregateStoreStmts
                   ++ cellStmts
-                  ++ guarded (AddHistory h.rule h.ids : fire.stmts)
+                  ++ guarded (firing (AddHistory h.rule h.ids : fire.stmts))
               )
               []
           ]
   pure
     GuardedFire
-      { stmts = compiled.matchWrapper body,
+      { stmts = compiled.matchWrapper (headMatched body),
         indexConditions = compiled.indexConditions
       }
 
@@ -2152,6 +2171,8 @@ compileGuards mOcc mEq varMap si guards = do
       { matchWrapper = acc.wrapper,
         indexConditions = checks.indexConditions,
         residualCheck = checks.residualCheck,
+        headCheck = checks.headCheck,
+        userCheck = checks.userCheck,
         extendedVarMap = acc.varMap
       }
   where
@@ -2343,14 +2364,21 @@ compileCheckGuards ::
   Writer [Diagnostic CompileError] CheckGuards
 compileCheckGuards mOcc varMap si guards = do
   checks <- concat <$> traverse check guards
-  let residual = case [r | Residual r <- checks] of
+  let conj rs = case rs of
         [] -> Nothing
         r : rest -> Just (foldl BAnd r rest)
+      residual = conj [r | Residual _ r <- checks]
       condMap =
         Map.fromListWith
           (flip (++))
           [(l.partner, [l.condition]) | Lifted l <- checks]
-  pure CheckGuards {indexConditions = condMap, residualCheck = residual}
+  pure
+    CheckGuards
+      { indexConditions = condMap,
+        residualCheck = residual,
+        headCheck = conj [r | Residual FromHead r <- checks],
+        userCheck = conj [r | Residual FromUser r <- checks]
+      }
   where
     classify e1 e2 = case mOcc of
       Just occ -> classifyEqual occ e1 e2
@@ -2358,10 +2386,10 @@ compileCheckGuards mOcc varMap si guards = do
     check (D.GuardEqual t1 t2) = do
       e1 <- compileExpr varMap si t1
       e2 <- compileExpr varMap si t2
-      pure [maybe (Residual (BEqual e1 e2)) Lifted (classify e1 e2)]
+      pure [maybe (Residual FromHead (BEqual e1 e2)) Lifted (classify e1 e2)]
     check (D.GuardExpr expr) = do
       e <- BFromVal . EvalDeep <$> compileExpr varMap si expr
-      pure [Residual e]
+      pure [Residual FromUser e]
     check _ = pure []
 
 -- | Where one check guard goes.
@@ -2369,7 +2397,11 @@ data CheckedGuard
   = -- | Onto a partner loop.
     Lifted LiftedCondition
   | -- | Into the residual check.
-    Residual BoolExpr
+    Residual GuardOrigin BoolExpr
+
+-- | Who wrote a check guard: HNF, from the head, or the user.
+data GuardOrigin = FromHead | FromUser
+  deriving (Eq)
 
 -- ---------------------------------------------------------------------------
 -- Compile body goals

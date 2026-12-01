@@ -69,9 +69,10 @@ removable when closed.
   producing) and `IdExpr` (constraint-id-producing) ADTs, with a
   `CallArg = AVal ValExpr | AId IdExpr` wrapper at procedure-call
   boundaries. `Stmt` operands narrow accordingly: `Store`/`Kill`/
-  `AddHistory` take `IdExpr`; `If`/`Foreach` conditions and `Return`/
-  `ExprStmt` take `ValExpr`; `Let`/`Assign` split into `LetVal`/`LetId`
-  and `AssignVal`/`AssignId`. The interpreter splits `evalExpr` into
+  `AddHistory`/`TraceFire` take `IdExpr`; `If`/`Foreach` conditions and
+  `Return`/`ExprStmt` take `ValExpr`; `Let`/`Assign` split into
+  `LetVal`/`LetId` and `AssignVal`/`AssignId`. The interpreter splits
+  `evalExpr` into
   `evalValExpr :: ValExpr -> Eff es Value` and `evalIdExpr :: IdExpr ->
   Eff es SuspensionId`, and the local environment is one cell per local
   slot, holding either kind, since the interpreter moved to its own slot

@@ -494,7 +494,7 @@ storeAndKill :: Int -> Int -> Chr [SuspensionId]
 storeAndKill n keep = do
   sids <- mapM (\i -> createConstraint (ConstraintType 0) [VInt (fromIntegral i)]) [0 .. n - 1]
   mapM_ storeConstraint sids
-  mapM_ killConstraint (drop keep sids)
+  mapM_ (\s -> () <$ killConstraint s) (drop keep sids)
   pure (take keep sids)
 
 snapshotIds :: Chr [SuspensionId]
