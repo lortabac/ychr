@@ -27,6 +27,7 @@ module YCHR.Internal.Runtime.Session
     withCHRExtra,
     withCHRExtraTraced,
     withTraceHandler,
+    withStepLimits,
 
     -- * Telling constraints
     tellConstraint,
@@ -47,6 +48,7 @@ import Data.IntSet (IntSet)
 import Data.List (intercalate)
 import Data.Map.Strict (Map)
 import Data.Map.Strict qualified as Map
+import Data.Maybe (fromMaybe)
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text qualified as T
@@ -63,6 +65,7 @@ import YCHR.Internal.Runtime.Interpreter
     emitTrace,
     snapshotValues,
   )
+import YCHR.Internal.Runtime.Limits (Limits, limitedHandler, limitsEnabled)
 import YCHR.Internal.Runtime.Monad
   ( Chr,
     SessionEnv (..),
@@ -289,6 +292,29 @@ withTraceHandler handler action = do
           writeIORef env.traceDepth prevDepth
       )
       (runChr action env)
+
+-- | Install step limits around a 'Chr' action: from here on every rule
+-- fire and function call is counted, and the run stops by throwing
+-- 'YCHR.Internal.Runtime.Error.LimitsReached' once a limit is passed —
+-- a caller that drives its own session catches that to report the run.
+-- With no limit set the action runs untouched.
+--
+-- The counters live in a handler in front of the tracing one, so a
+-- @:trace@ query keeps its output and gains the counting, and a query
+-- without tracing still stops. Counting is per installation: a live
+-- session starts each query from zero.
+withStepLimits :: Limits -> Chr a -> Chr a
+withStepLimits limits action
+  | not (limitsEnabled limits) = action
+  | otherwise = do
+      env <- ask
+      previous <- liftIO (readIORef env.traceHandler)
+      counting <- liftIO (limitedHandler limits (fromMaybe quietHandler previous))
+      withTraceHandler counting action
+
+-- | What a limited query counts under when nothing is tracing it.
+quietHandler :: TraceHandler
+quietHandler _ _ = pure ()
 
 -- | Drain the reactivation queue, dispatching each live constraint to
 -- @reactivate_dispatch@ and emitting the per-suspension

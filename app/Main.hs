@@ -34,6 +34,7 @@ import YCHR.Internal.SourceFile (ioExceptionReason)
 import YCHR.Internal.VM.SExpr (VMProgram (..), serialize)
 import YCHR.Run
   ( Error (..),
+    Limits (..),
     PreparedGoal (..),
     QueryResult (..),
     QueryTell (..),
@@ -57,7 +58,9 @@ data RunOpts = RunOpts
     showStore :: Bool,
     werror :: Bool,
     noCheck :: Bool,
-    dumpSplices :: Bool
+    dumpSplices :: Bool,
+    maxFires :: Maybe Int,
+    maxCalls :: Maybe Int
   }
 
 data Target = TargetVM | TargetScheme
@@ -99,7 +102,9 @@ data ReplOpts = ReplOpts
     werror :: Bool,
     noCheck :: Bool,
     dumpSplices :: Bool,
-    replBackend :: Repl.ReplBackend
+    replBackend :: Repl.ReplBackend,
+    maxFires :: Maybe Int,
+    maxCalls :: Maybe Int
   }
 
 data CheckOpts = CheckOpts
@@ -126,6 +131,31 @@ werrorFlag = switch (long "Werror" <> help "Treat warnings as errors")
 showStoreFlag :: Parser Bool
 showStoreFlag =
   switch (long "show-store" <> help "Print the constraints left in the store")
+
+-- | @--max-fires N@: stop a query after N rule fires. A propagation
+-- rule that loops is the common CHR bug, and without a limit the run
+-- just hangs.
+maxFiresFlag :: Parser (Maybe Int)
+maxFiresFlag =
+  limitFlag "max-fires" "Stop a query after N rule fires and report them"
+
+-- | @--max-calls N@: the same for function calls, so a recursive
+-- function that never bottoms out is caught too.
+maxCallsFlag :: Parser (Maybe Int)
+maxCallsFlag =
+  limitFlag "max-calls" "Stop a query after N function calls and report them"
+
+limitFlag :: String -> String -> Parser (Maybe Int)
+limitFlag name desc =
+  optional
+    ( option
+        nonNegative
+        (long name <> metavar "N" <> help desc)
+    )
+  where
+    nonNegative = eitherReader $ \s -> case reads s of
+      [(n, "")] | n >= (0 :: Int) -> Right n
+      _ -> Left ("expected a number >= 0, got " ++ show s)
 
 -- | @--no-check@: skip the optional type checker entirely, both the
 -- whole-program check and the per-goal \/ per-query check. Compilation
@@ -214,6 +244,8 @@ replParser =
                   <> help "REPL backend (interpreter, chez)"
                   <> value Repl.ReplBackendInterpreter
               )
+            <*> maxFiresFlag
+            <*> maxCallsFlag
         )
     <*> filesArg
 
@@ -229,6 +261,8 @@ runParser =
             <*> werrorFlag
             <*> noCheckFlag
             <*> dumpSplicesFlag
+            <*> maxFiresFlag
+            <*> maxCallsFlag
         )
     <*> filesArg
 
@@ -343,7 +377,9 @@ defaultCommandParser = Repl defaultReplOpts <$> filesArg
           werror = False,
           noCheck = False,
           dumpSplices = False,
-          replBackend = Repl.ReplBackendInterpreter
+          replBackend = Repl.ReplBackendInterpreter,
+          maxFires = Nothing,
+          maxCalls = Nothing
         }
 
 commandParser :: Parser Command
@@ -415,7 +451,8 @@ main = do
             werror = opts.werror,
             dumpSplices = opts.dumpSplices,
             files = files,
-            replBackend = opts.replBackend
+            replBackend = opts.replBackend,
+            limits = Limits {maxFires = opts.maxFires, maxCalls = opts.maxCalls}
           }
     Run opts files -> runGoal resources opts files
     Compile opts files -> runCompile resources opts files
@@ -461,11 +498,12 @@ runGoal resources opts files = withCompiled resources files $ \prog warnings -> 
       outcome <-
         try @SomeException $
           let tc = resources.typeCheckerProgram
+              lim = Limits {maxFires = opts.maxFires, maxCalls = opts.maxCalls}
            in case (opts.noCheck, opts.showStore) of
-                (True, True) -> runGoalConstraintWithStore prog hostCalls constraint
-                (True, False) -> noStore <$> runGoalConstraint prog hostCalls constraint
-                (False, True) -> runPreparedGoalWithStore tc prog hostCalls constraint
-                (False, False) -> noStore <$> runPreparedGoal tc prog hostCalls constraint
+                (True, True) -> runGoalConstraintWithStore lim prog hostCalls constraint
+                (True, False) -> noStore <$> runGoalConstraint lim prog hostCalls constraint
+                (False, True) -> runPreparedGoalWithStore lim tc prog hostCalls constraint
+                (False, False) -> noStore <$> runPreparedGoal lim tc prog hostCalls constraint
       case outcome of
         Left exc -> reportErrorAndExit exc
         Right result -> do

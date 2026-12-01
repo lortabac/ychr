@@ -37,6 +37,12 @@ module YCHR.Run
     withTraceHandler,
     tellConstraint,
 
+    -- * Step limits
+    Limits (..),
+    noLimits,
+    LimitsReached (..),
+    withStepLimits,
+
     -- * Runtime values
     Value (..),
     newVar,
@@ -74,6 +80,7 @@ where
 import Control.Exception
   ( SomeException,
     displayException,
+    fromException,
     handle,
     throwIO,
     try,
@@ -132,7 +139,8 @@ import YCHR.Internal.Rename
 import YCHR.Internal.Resolve (ResolveError, termToExpr)
 import YCHR.Internal.Resolved qualified as R
 import YCHR.Internal.Runtime.Error
-  ( RuntimeErrorThrown (..),
+  ( LimitsReached (..),
+    RuntimeErrorThrown (..),
     isControlException,
     runtimeErrorS,
   )
@@ -147,6 +155,7 @@ import YCHR.Internal.Runtime.Interpreter
     snapshotValue,
     snapshotValues,
   )
+import YCHR.Internal.Runtime.Limits (Limits (..), noLimits)
 import YCHR.Internal.Runtime.Monad (Chr, SessionEnv (..))
 import YCHR.Internal.Runtime.Reactivation (enqueueObservers)
 import YCHR.Internal.Runtime.Session
@@ -157,6 +166,7 @@ import YCHR.Internal.Runtime.Session
     withCHR,
     withCHRExtra,
     withCHRExtraTraced,
+    withStepLimits,
     withTraceHandler,
   )
 import YCHR.Internal.Runtime.Trace (TraceEvent (..))
@@ -243,7 +253,7 @@ runProgramWithGoalDSLWithWarnings ::
   IO (Map Text Term, [Warning])
 runProgramWithGoalDSLWithWarnings cp hostCalls constraint = do
   prepared <- prepareGoalTerm cp constraint
-  bindings <- runGoalConstraint cp hostCalls prepared.constraint
+  bindings <- runGoalConstraint noLimits cp hostCalls prepared.constraint
   pure (bindings, prepared.warnings)
 
 -- | Run a goal with no renaming and no type checking. The goal /must/ come
@@ -251,6 +261,7 @@ runProgramWithGoalDSLWithWarnings cp hostCalls constraint = do
 -- keeps its constructor references unqualified, so rules silently never
 -- fire. Use 'runProgramWithGoalDSL' unless staging the work yourself.
 runGoalConstraint ::
+  Limits ->
   CompiledProgram ->
   HostCallRegistry ->
   Constraint ->
@@ -260,6 +271,7 @@ runGoalConstraint = runGoalConstraintWith executePreparedQuery
 -- | 'runGoalConstraint', also returning the store the goal leaves
 -- behind (see 'QueryResult').
 runGoalConstraintWithStore ::
+  Limits ->
   CompiledProgram ->
   HostCallRegistry ->
   Constraint ->
@@ -268,11 +280,12 @@ runGoalConstraintWithStore = runGoalConstraintWith executePreparedQueryWithStore
 
 runGoalConstraintWith ::
   ([D.BodyGoal] -> Chr a) ->
+  Limits ->
   CompiledProgram ->
   HostCallRegistry ->
   Constraint ->
   IO a
-runGoalConstraintWith execute cp hostCalls constraint = convertRuntimeError $ do
+runGoalConstraintWith execute limits cp hostCalls constraint = convertRuntimeError $ do
   qt <- resolveQueryTellOrThrow cp constraint
   lifted <-
     either
@@ -282,7 +295,7 @@ runGoalConstraintWith execute cp hostCalls constraint = convertRuntimeError $ do
   let extraProcs = compileQueryLambdas lifted.lambdas
       extraCallables = [(c.key, c.procName) | c <- buildCallables lifted.lambdas]
   withCHRExtra (toSessionInput cp) hostCalls extraProcs extraCallables $
-    execute lifted.goals
+    withStepLimits limits (execute lifted.goals)
 
 -- | Resolve a goal's name and arguments, throwing. A name that does not
 -- resolve, or resolves to a function, is 'GoalNotAConstraint'
@@ -332,11 +345,25 @@ displayError = displayMsg
 displayWarning :: Warning -> String
 displayWarning = displayMsg
 
--- | Re-throw the runtime's 'RuntimeErrorThrown' as the 'RuntimeError'
--- constructor of 'Error', so callers match one exception type.
+-- | Re-throw what the runtime raises as the 'RuntimeError' constructor
+-- of 'Error', so callers match one exception type. Two exceptions
+-- qualify: 'RuntimeErrorThrown' (the program failed) and
+-- 'LimitsReached' (a step limit stopped it — its report becomes the
+-- message, and it carries no stack, because a limit is not a place in
+-- the program).
 convertRuntimeError :: IO a -> IO a
-convertRuntimeError = handle $ \(RuntimeErrorThrown _kind msg stack) ->
-  throwIO (RuntimeError msg stack)
+convertRuntimeError action = handle rethrow action
+  where
+    rethrow exc = maybe (throwIO exc) throwIO (runtimeErrorOf exc)
+
+-- | The 'RuntimeError' a caught exception stands for, if the runtime
+-- raised it.
+runtimeErrorOf :: SomeException -> Maybe Error
+runtimeErrorOf exc = case fromException exc of
+  Just (RuntimeErrorThrown _kind msg stack) -> Just (RuntimeError msg stack)
+  Nothing -> case fromException exc of
+    Just (LimitsReached rep) -> Just (RuntimeError rep [])
+    Nothing -> Nothing
 
 -- | 'convertRuntimeError' in 'Chr', at the 'executePreparedQuery'
 -- boundary. Also restores the session call stack on failure, which
@@ -346,13 +373,13 @@ convertRuntimeErrorChr :: Chr a -> Chr a
 convertRuntimeErrorChr m = do
   env <- ask
   saved <- liftIO (readIORef env.callStack)
-  liftIO
-    $ handle
-      ( \(RuntimeErrorThrown _kind msg stack) -> do
-          writeIORef env.callStack saved
-          throwIO (RuntimeError msg stack)
-      )
-    $ runReaderT m env
+  liftIO (handle (rethrowFrom env saved) (runReaderT m env))
+  where
+    rethrowFrom env saved exc = do
+      writeIORef env.callStack saved
+      case runtimeErrorOf exc of
+        Just err -> throwIO err
+        Nothing -> throwIO exc
 
 -- | A canonicalized goal and its rename warnings.
 data PreparedGoal = PreparedGoal
@@ -411,7 +438,12 @@ goalShapeConstraint other = Left other
 -- The 'SessionInput' is the compiled type-checker, an explicit input
 -- because the @ychr@ library embeds nothing at compile time; build it
 -- once and reuse it across goals.
+--
+-- The 'Limits' are the debugger's: 'noLimits' runs the goal to
+-- completion, and anything else stops it after that many rule fires or
+-- function calls ('YCHR.Internal.Runtime.Limits').
 runPreparedGoal ::
+  Limits ->
   SessionInput ->
   CompiledProgram ->
   HostCallRegistry ->
@@ -422,6 +454,7 @@ runPreparedGoal = runPreparedGoalWith runGoalConstraint
 -- | 'runPreparedGoal', also returning the store the goal leaves behind
 -- (see 'QueryResult').
 runPreparedGoalWithStore ::
+  Limits ->
   SessionInput ->
   CompiledProgram ->
   HostCallRegistry ->
@@ -430,13 +463,14 @@ runPreparedGoalWithStore ::
 runPreparedGoalWithStore = runPreparedGoalWith runGoalConstraintWithStore
 
 runPreparedGoalWith ::
-  (CompiledProgram -> HostCallRegistry -> Constraint -> IO a) ->
+  (Limits -> CompiledProgram -> HostCallRegistry -> Constraint -> IO a) ->
+  Limits ->
   SessionInput ->
   CompiledProgram ->
   HostCallRegistry ->
   Constraint ->
   IO a
-runPreparedGoalWith run typeChecker cp hostCalls original = do
+runPreparedGoalWith run limits typeChecker cp hostCalls original = do
   tcErrs <- case resolveQueryTell cp original of
     Right resolved
       | null resolved.errors -> do
@@ -455,9 +489,10 @@ runPreparedGoalWith run typeChecker cp hostCalls original = do
     _ -> pure []
   unless (null tcErrs) (throwIO (TypeErrors tcErrs))
   -- Already canonicalized by 'prepareGoal'; do not rename again.
-  run cp hostCalls original
+  run limits cp hostCalls original
 
 -- | 'runProgramWithGoalDSL' for a goal given as surface-language 'Text'.
+-- Runs without step limits: use 'runPreparedGoal' to set them.
 runProgramWithGoal ::
   SessionInput ->
   CompiledProgram ->
@@ -466,7 +501,7 @@ runProgramWithGoal ::
   IO (Map Text Term)
 runProgramWithGoal typeChecker cp hostCalls src = do
   prepared <- prepareGoal cp src
-  runPreparedGoal typeChecker cp hostCalls prepared.constraint
+  runPreparedGoal noLimits typeChecker cp hostCalls prepared.constraint
 
 -- ---------------------------------------------------------------------------
 -- Multi-goal query API
@@ -678,6 +713,8 @@ perKeyAliases classes k = Map.mapMaybe pick classes
 
 -- | Run a multi-goal query against a compiled program. The
 -- 'SessionInput' is the compiled type-checker; see 'runPreparedGoal'.
+-- Runs without step limits: for those, drive 'PreparedQuery' yourself
+-- under 'withStepLimits'.
 runProgramWithQuery ::
   SessionInput -> CompiledProgram -> HostCallRegistry -> Text -> IO (Map Text Term)
 runProgramWithQuery typeChecker cp hostCalls src = do

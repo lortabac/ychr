@@ -28,6 +28,7 @@ import YCHR.RunTest qualified
 import YCHR.Runtime.HistoryTest qualified
 import YCHR.Runtime.IndexTest qualified
 import YCHR.Runtime.InterpreterTest qualified
+import YCHR.Runtime.LimitsTest qualified
 import YCHR.Runtime.ReactivationTest qualified
 import YCHR.Runtime.StoreTest qualified
 import YCHR.Runtime.VarTest qualified
@@ -87,6 +88,7 @@ main = do
           YCHR.Runtime.HistoryTest.tests,
           YCHR.Runtime.ReactivationTest.tests,
           YCHR.Runtime.InterpreterTest.tests,
+          YCHR.Runtime.LimitsTest.tests,
           YCHR.Interpreter.SlotsTest.tests,
           YCHR.VM.SExprTest.tests,
           YCHR.VM.ClosureTest.tests

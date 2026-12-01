@@ -156,3 +156,64 @@ def test_run_show_store(ychr_bin, tmp_path, flags, expected):
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout == expected
+
+
+# A propagation rule with no history entry to stop it: every fire tells a
+# constraint that is not the one it matched, so it fires for ever.
+GROW_PROGRAM = (
+    ":- module(grow).\n"
+    ":- chr_constraint grow/1.\n"
+    "grow @ grow(X) ==> grow(f(X)).\n"
+)
+
+
+def test_run_max_fires_stops_a_loop(ychr_bin, tmp_path):
+    """`ychr run --max-fires` reports the loop on stderr and exits 1,
+    instead of hanging."""
+    program = tmp_path / "grow.chr"
+    program.write_text(GROW_PROGRAM)
+    result = subprocess.run(
+        [ychr_bin, "run", "--max-fires", "3", "-g", "grow(0)", str(program)],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "YCHR-60001" in result.stderr, result.stderr
+    assert "rule fire limit reached (--max-fires 3)" in result.stderr, result.stderr
+    assert "fires by rule (most first):" in result.stderr, result.stderr
+    assert "grow" in result.stderr, result.stderr
+
+
+def test_run_max_fires_rejects_a_bad_value(ychr_bin, tmp_path):
+    """The flag takes a non-negative number; anything else is a usage
+    error, and no goal runs."""
+    program = tmp_path / "grow.chr"
+    program.write_text(GROW_PROGRAM)
+    result = subprocess.run(
+        [ychr_bin, "run", "--max-fires", "x", "-g", "grow(0)", str(program)],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode != 0
+    assert "expected a number >= 0" in result.stderr, result.stderr
+    assert "YCHR-60001" not in result.stderr, result.stderr
+
+
+def test_run_max_calls_stops_a_recursion(ychr_bin, tmp_path):
+    """`--max-calls` on `ychr run` catches a function that recurses for
+    ever, which makes no rule fires at all."""
+    program = tmp_path / "spin.chr"
+    program.write_text(
+        ":- module(spin).\n"
+        ":- chr_constraint go/0.\n"
+        ":- function spin(int) -> int.\n"
+        "spin(N) -> spin(N + 1) + 0.\n"
+        "run @ go <=> _ is spin(0).\n"
+    )
+    result = subprocess.run(
+        [ychr_bin, "run", "--max-calls", "4", "-g", "go", str(program)],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "function call limit reached (--max-calls 4)" in result.stderr, result.stderr

@@ -3,7 +3,7 @@
 ## Starting the REPL
 
 ```sh
-ychr repl [--repl-backend BACKEND] [--quiet] [--show-store] [--no-check] [--Werror] [--dump-splices] [FILES...]
+ychr repl [--repl-backend BACKEND] [--quiet] [--show-store] [--no-check] [--Werror] [--dump-splices] [--max-fires N] [--max-calls N] [FILES...]
 ```
 
 `ychr FILES...` (no subcommand) is short for `ychr repl FILES...` with
@@ -64,6 +64,9 @@ query; see [Showing the store](#showing-the-store).
 macros spliced, to stderr, on startup and on `:recompile`. It is an
 explicit debugging request, so `--quiet` does not suppress it. See
 [macros.md](macros.md#dumping-the-splices).
+
+`--max-fires N` and `--max-calls N` stop a query that runs away and
+report what it was doing; see [Step limits](#step-limits).
 
 ## REPL backends
 
@@ -191,6 +194,8 @@ a comma-separated list with no spaces, and may repeat.
 | `-e KIND[,KIND]` | Only these kinds: `tell`, `activate`, `try`, `partner`, `history`, `fire`, `guard`, `store`, `kill`, `reactivate`, `unify`, `call` (call and return), `host`, `search` (all six search events). |
 | `--depth N` | Only events nested less than `N` levels deep. Every level counts, shown or not, so a cut hides a whole subtree. |
 | `--all` | Library modules and host calls too. |
+| `--max-fires N` | Stop the query after `N` rule fires, and report them (see [Step limits](#step-limits)). Overrides the session-wide `--max-fires`. |
+| `--max-calls N` | The same for function calls. Overrides `--max-calls`. |
 
 An event is shown if its kind is selected, it is above the depth
 limit, and it matches `-c` and `-r` when they are given. A name given
@@ -305,6 +310,62 @@ at run time prints the timing line before the diagnostic — after
 whatever the query itself printed. Available at the outer prompt only:
 inside a live session `:time GOAL` is not a meta-command and is read as
 a query.
+
+## Step limits
+
+`--max-fires N` and `--max-calls N` turn a hang into one error: the run
+stops after `N` rule fires or `N` function calls and reports what it was
+doing. You may set one without the other, but they catch different
+loops — a rule that loops makes no function calls, so `--max-calls`
+alone does not stop it. `0` stops at the first step.
+
+The report is the part that names the loop — the last 20 events, and the
+rules that fired most. Here `grow/1` tells a constraint its own rule can
+match again, so it never stops:
+
+```prolog
+:- module(grow).
+:- chr_type n ---> f(n).
+:- chr_constraint grow/1.
+grow @ grow(X) ==> grow(f(X)).
+```
+
+```ychr-repl
+ychr> grow(0).
+=== runtime error ===
+<generated>:1:1: YCHR-60001
+CHR runtime error: rule fire limit reached (--max-fires 1)
+last 9 events:
+  tell grow:grow(0)
+    activate c#0: grow:grow(0)
+      try occurrence grow:grow #1 (rule grow)
+        fire grow [c#0]
+        store c#0: grow:grow(0)
+        tell grow:grow(grow:f(0))
+          activate c#1: grow:grow(grow:f(0))
+            try occurrence grow:grow #1 (rule grow)
+              fire grow [c#1]
+fires by rule (most first):
+      2  grow
+ychr>
+```
+
+The events are the ones `:trace` prints, without its filters — library
+modules and host calls are in — and with the leading indentation of a
+deep run taken off. Fires are counted per rule, so a rule with several
+occurrences is one line; `2` rather than `1` above because the fire that
+goes over the limit is the one that reports it.
+
+Both limits apply to every interpreter query: one-shot, `:time`,
+`:trace`, and live sessions, where a limit reached aborts the session
+like any other runtime error. `:trace` overrides them for one query with
+its own `--max-fires` and `--max-calls` options, and `ychr run` takes
+both flags. The Chez backend counts nothing and ignores them. There is
+no `:set` yet, so a command-line flag and a `:trace` option are the only
+switches.
+
+Counting costs one event object per step of the query — the same price
+as `:trace` — so it is off unless asked for.
 
 ## One-shot queries
 

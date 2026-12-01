@@ -1214,3 +1214,121 @@ def test_trace_live_session(ychr_bin, tmp_path):
     assert out == (
         "kill c#0: order:leq(_, _)\nkill c#1: order:leq(_, _)\nA = B,\nB = A.\n"
     ), out
+
+
+# ---------------------------------------------------------------------------
+# Step limits
+# ---------------------------------------------------------------------------
+
+# A propagation rule with no history entry to stop it: every fire tells a
+# constraint that is not the one it matched, so it fires for ever.
+GROW_PROGRAM = (
+    ":- module(grow).\n"
+    ":- chr_constraint grow/1.\n"
+    "grow @ grow(X) ==> grow(f(X)).\n"
+)
+
+# A recursive function that never bottoms out.
+SPIN_PROGRAM = (
+    ":- module(spin).\n"
+    ":- chr_constraint go/0.\n"
+    ":- function spin(int) -> int.\n"
+    "spin(N) -> spin(N + 1) + 0.\n"
+    "run @ go <=> _ is spin(0).\n"
+)
+
+
+def _run_with_limits(ychr_bin, tmp_path, program_text, query, *flags):
+    program = tmp_path / "limits.chr"
+    program.write_text(program_text)
+    return subprocess.run(
+        [ychr_bin, "repl", "--quiet", *flags, str(program)],
+        input=query,
+        capture_output=True,
+        text=True,
+    )
+
+
+def test_max_fires_stops_a_loop(ychr_bin, tmp_path):
+    """`--max-fires N` turns a looping propagation rule into one error:
+    the limit, the last events, and the rule that keeps firing."""
+    result = _run_with_limits(
+        ychr_bin, tmp_path, GROW_PROGRAM, "grow(0).\n", "--max-fires", "3"
+    )
+    assert result.returncode == 0, f"repl failed:\n{result.stdout}\n{result.stderr}"
+    assert "YCHR-60001" in result.stdout, result.stdout
+    assert "rule fire limit reached (--max-fires 3)" in result.stdout, result.stdout
+    # The event that repeats, then the rule that produced it.
+    assert re.search(r"^last \d+ events:$", result.stdout, re.MULTILINE), result.stdout
+    assert re.search(r"^ +fire grow \[c#\d+\]$", result.stdout, re.MULTILINE), result.stdout
+    assert re.search(r"^ +4 +grow$", result.stdout, re.MULTILINE), result.stdout
+
+
+def test_max_calls_stops_a_recursion(ychr_bin, tmp_path):
+    """`--max-calls N` catches a loop that only recurses through a
+    function, which no rule fire would show."""
+    result = _run_with_limits(
+        ychr_bin, tmp_path, SPIN_PROGRAM, "go.\n", "--max-calls", "2"
+    )
+    assert result.returncode == 0, f"repl failed:\n{result.stdout}\n{result.stderr}"
+    assert "function call limit reached (--max-calls 2)" in result.stdout, result.stdout
+    assert re.search(r"^ +1 +run$", result.stdout, re.MULTILINE), result.stdout
+
+
+def test_trace_max_fires_option(ychr_bin, tmp_path):
+    """`:trace --max-fires` counts and reports without the flag: the
+    trace comes first, then the error with its report."""
+    result = _run_with_limits(
+        ychr_bin, tmp_path, GROW_PROGRAM, ":trace --max-fires 2 grow(0).\n"
+    )
+    assert result.returncode == 0, f"repl failed:\n{result.stdout}\n{result.stderr}"
+    trace_part, _, error_part = result.stdout.partition("=== runtime error ===")
+    assert "fire grow [c#0]" in trace_part, trace_part
+    assert "rule fire limit reached (--max-fires 2)" in error_part, error_part
+
+
+def test_max_fires_live_session_aborts(ychr_bin, tmp_path):
+    """A limit reached inside a live session aborts it, like any other
+    runtime error: the store may be inconsistent."""
+    result = _run_with_limits(
+        ychr_bin, tmp_path, GROW_PROGRAM, ":begin\ngrow(0).\n", "--max-fires", "2"
+    )
+    assert result.returncode == 0, f"repl failed:\n{result.stdout}\n{result.stderr}"
+    assert "rule fire limit reached (--max-fires 2)" in result.stderr, result.stderr
+    assert "live session aborted due to runtime error." in result.stderr, result.stderr
+
+
+def test_trace_max_fires_overrides_the_flag_in_a_live_session(ychr_bin, tmp_path):
+    """`:trace --max-fires` wins over the session's own limit, in a live
+    session too: the override is what a stuck query needs there."""
+    result = _run_with_limits(
+        ychr_bin,
+        tmp_path,
+        GROW_PROGRAM,
+        ":begin\n:trace --max-fires 2 grow(0).\n",
+        "--max-fires",
+        "10",
+    )
+    assert result.returncode == 0, f"repl failed:\n{result.stdout}\n{result.stderr}"
+    assert "rule fire limit reached (--max-fires 2)" in result.stderr, result.stderr
+    assert "--max-fires 10" not in result.stderr, result.stderr
+
+
+def test_time_runs_under_a_limit(ychr_bin, tmp_path):
+    """`:time` measures the query and then reports the limit, like any
+    other runtime failure."""
+    result = _run_with_limits(
+        ychr_bin, tmp_path, GROW_PROGRAM, ":time grow(0).\n", "--max-fires", "1"
+    )
+    assert result.returncode == 0, f"repl failed:\n{result.stdout}\n{result.stderr}"
+    assert re.match(r"Time: \d+\.\d{6}s\n", result.stdout), result.stdout
+    assert "rule fire limit reached (--max-fires 1)" in result.stdout, result.stdout
+
+
+def test_max_fires_needs_a_number(ychr_bin, tmp_path):
+    """A limit option with a bad value runs nothing."""
+    result = _run_with_limits(
+        ychr_bin, tmp_path, GROW_PROGRAM, ":trace --max-fires x grow(0).\n"
+    )
+    assert "Error: --max-fires needs a number, got x" in result.stderr, result.stderr
+    assert "grow:grow" not in result.stdout, result.stdout

@@ -22,6 +22,28 @@ MicroHs `ychr` is faster, by about 20% on the long runs: `check typechecker/*.ch
 stack (`MHS_STACK`), which this version needs to compile the library,
 and the playground is linked with a 16 MB WASM stack.
 
+- `--max-fires N` and `--max-calls N` stop a query that runs away — a
+  propagation rule that loops, or a function that recurses for ever —
+  with one `YCHR-60001` error instead of a hang. The error carries the
+  report that names the loop: the last 20 events and the rules that
+  fired most. Both flags exist on `ychr run` and `ychr repl`, where they
+  apply to every interpreter query (one-shot, `:time`, `:trace` and live
+  sessions, which the error aborts), and `:trace` takes the same two
+  options to override them for one query. The counting rides the trace
+  hook, so it costs a query nothing until a limit is asked for, and the
+  Scheme backend is unaffected. See
+  [docs/reference/repl.md](docs/reference/repl.md#step-limits).
+
+- **Breaking:** the library's goal runners — `runGoalConstraint`,
+  `runGoalConstraintWithStore`, `runPreparedGoal` and
+  `runPreparedGoalWithStore` — take the `Limits` first, where `noLimits`
+  is the old behaviour. `YCHR.Run` re-exports `Limits`, `noLimits`,
+  `LimitsReached` and `withStepLimits`, which installs a limit on a
+  session a caller drives itself. The exit is a `LimitsReached`
+  exception, deliberately not a `RuntimeErrorThrown`:
+  `run_chr_session/1` catches those and answers `false`, which would
+  swallow the report.
+
 - `:trace` reports the two missing steps of a rule's life. Every rule
   now prints `fire` when it fires, not only a propagation rule: a
   simplification or simpagation has no history entry, and its firing

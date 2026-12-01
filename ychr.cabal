@@ -323,6 +323,7 @@ test-suite ychr-tests
                     , YCHR.Runtime.HistoryTest
                     , YCHR.Runtime.ReactivationTest
                     , YCHR.Runtime.InterpreterTest
+                    , YCHR.Runtime.LimitsTest
                     , YCHR.VM.SExprTest
                     , YCHR.VM.ClosureTest
                     , YCHR.Embedded
@@ -464,6 +465,7 @@ library
                     , YCHR.Internal.Runtime.Index
                     , YCHR.Internal.Runtime.Reactivation
                     , YCHR.Internal.Runtime.Error
+                    , YCHR.Internal.Runtime.Limits
                     , YCHR.Internal.Runtime.Trace
                     , YCHR.Internal.Runtime.TraceFilter
 

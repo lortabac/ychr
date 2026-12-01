@@ -32,6 +32,9 @@ module YCHR.Internal.Runtime.Error
     -- * Control-flow exceptions
     SearchFailure (..),
     isControlException,
+
+    -- * Step limits
+    LimitsReached (..),
   )
 where
 
@@ -39,6 +42,7 @@ import Control.Exception
   ( Exception,
     SomeAsyncException,
     SomeException,
+    displayException,
     fromException,
     throwIO,
   )
@@ -206,18 +210,40 @@ data SearchFailure = SearchFailure
 
 instance Exception SearchFailure
 
+-- | Thrown by a step limit: the run made one more rule fire or
+-- function call than it was allowed
+-- ('YCHR.Internal.Runtime.Limits.limitedHandler'). Carries the rendered
+-- report — what limit, which rules fired, the last events — because
+-- the throw site is the only place that has the counters.
+--
+-- Deliberately /not/ a 'RuntimeErrorThrown', for two reasons.
+-- @run_chr_session\/1@ catches those and answers @false@, which would
+-- swallow a limit into a mystery; and a limit is a request from the
+-- debugger, not a fact about the program. The drivers behind the goal
+-- entry points catch it and render the report as the same @YCHR-60001@
+-- block a runtime error gets ("YCHR.Run").
+newtype LimitsReached = LimitsReached {report :: String}
+  deriving (Show)
+
+instance Exception LimitsReached where
+  -- Nothing converts it in practice, but an uncaught one should read
+  -- as the report and not as a record dump.
+  displayException (LimitsReached rep) = rep
+
 -- | Does this exception carry control flow that a host-call boundary
 -- must let through untouched, rather than wrapping into a
 -- @host call X: …@ runtime error?
 --
--- Three kinds qualify: asynchronous exceptions (the computation is
+-- Four kinds qualify: asynchronous exceptions (the computation is
 -- being killed), runtime errors (already carrying their own message
--- and captured stack — rewrapping would bury both), and search branch
--- failures (whose whole point is to reach the enclosing driver).
--- Everything else is a genuine host-side exception that the boundary
--- should turn into a runtime error naming the host call.
+-- and captured stack — rewrapping would bury both), search branch
+-- failures (whose whole point is to reach the enclosing driver), and
+-- step limits (whose report must reach the user, not the nearest host
+-- call). Everything else is a genuine host-side exception that the
+-- boundary should turn into a runtime error naming the host call.
 isControlException :: SomeException -> Bool
 isControlException e =
   isJust (fromException e :: Maybe SomeAsyncException)
     || isJust (fromException e :: Maybe RuntimeErrorThrown)
     || isJust (fromException e :: Maybe SearchFailure)
+    || isJust (fromException e :: Maybe LimitsReached)
