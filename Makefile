@@ -22,7 +22,8 @@ JOBS ?= $(shell nproc 2>/dev/null || echo 1)
 # interpreter PYTEST uses.
 PYTEST_XDIST ?= $(shell $(PYTEST_PY) -c 'import xdist' 2>/dev/null && printf '%s' '-n auto')
 
-.PHONY: test test-haskell test-scheme test-scheme-runtime test-repl test-stlc
+.PHONY: test test-haskell test-scheme test-scheme-all test-scheme-runtime
+.PHONY: test-repl test-stlc test-cli test-static
 .PHONY: test-typecheck test-docs test-style test-playground playground-check
 .PHONY: bench bench-haskell bench-scheme bench-scheme-chez bench-scheme-all
 .PHONY: bench-mhs
@@ -160,8 +161,17 @@ mhs-build: resources
 	$(MCABAL) "--options=+RTS -H$(MHS_HEAP) -K$(MHS_STACK) -RTS" build
 
 test:
-	$(MAKE) -j$(or $(JOBS),1) test-haskell test-scheme-runtime test-scheme test-repl \
-	  test-stlc test-typecheck test-docs test-style test-playground
+	$(MAKE) -j$(or $(JOBS),1) test-haskell test-scheme-all test-cli test-static
+
+# The suites grouped by the toolchain they need. CI runs one group per job —
+# the Scheme suites want Guile, the CLI ones only the built binary, the static
+# ones neither a compiler nor a build — so a red CI step has a one-word
+# equivalent here. `test` is still every suite.
+test-scheme-all: test-scheme-runtime test-scheme
+
+test-cli: test-repl test-stlc test-typecheck test-playground
+
+test-static: test-docs test-style
 
 test-haskell: build
 	cabal test

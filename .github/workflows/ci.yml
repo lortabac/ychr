@@ -5,15 +5,61 @@ on:
     branches: [master]
   pull_request:
 
+# A push to a pull request supersedes the run it replaces: the superseded one
+# stops, and the runner pool stays free for branches whose result still
+# matters. Pushes to master are left alone — each one is a result worth having.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Each job below is gated on one output of the `changes` job, so a change runs
+# the checks it can break and no others: a docs edit runs the docs suite, a
+# Scheme runtime edit runs the Scheme suites, and only a Haskell source change
+# runs everything. `tools/ci-changed-paths.sh` holds the mapping from changed
+# paths to those outputs, and falls back to "everything" whenever it cannot
+# tell.
 jobs:
-  format:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      format: ${{ steps.classify.outputs.format }}
+      build: ${{ steps.classify.outputs.build }}
+      package: ${{ steps.classify.outputs.package }}
+      haskell: ${{ steps.classify.outputs.haskell }}
+      scheme: ${{ steps.classify.outputs.scheme }}
+      cli: ${{ steps.classify.outputs.cli }}
+      static: ${{ steps.classify.outputs.static }}
+      bench: ${{ steps.classify.outputs.bench }}
+      microhs: ${{ steps.classify.outputs.microhs }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The classifier diffs against the base of the change, which a
+          # single-commit clone does not have.
+          fetch-depth: 0
+
+      - name: Classify the changed paths
+        id: classify
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.sha }}
+        run: tools/ci-changed-paths.sh >> "$GITHUB_OUTPUT"
+
+  # The two checks that need no compiler and no build: ormolu, and the pytest
+  # suites that read the tree as text (link checking over the markdown, the
+  # line-length rule over the Haskell).
+  lint:
+    needs: changes
+    if: needs.changes.outputs.format == 'true' || needs.changes.outputs.static == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       # Keep this list in sync with the 'format' target in the Makefile
       # and with the reminder in AGENTS.md.
-      - uses: haskell-actions/run-ormolu@v17
+      - name: ormolu
+        if: needs.changes.outputs.format == 'true'
+        uses: haskell-actions/run-ormolu@v17
         with:
           pattern: |
             src/**/*.hs
@@ -25,11 +71,26 @@ jobs:
             examples/**/*.hs
             playground/**/*.hs
 
+      - uses: actions/setup-python@v5
+        if: needs.changes.outputs.static == 'true'
+        with:
+          python-version: "3.x"
+
+      - name: Install pytest
+        if: needs.changes.outputs.static == 'true'
+        run: python3 -m pip install pytest pytest-xdist
+
+      - name: make test-static
+        if: needs.changes.outputs.static == 'true'
+        run: make test-static
+
   # Compile-only check across the whole supported GHC range. The full test
-  # suite needs Guile and pytest, so it runs once (in 'test') on the primary
-  # compiler; this job exists to catch base-API drift on older and newer
-  # releases. Keep this matrix in sync with 'tested-with' in ychr.cabal.
+  # suite needs Guile and pytest, so it runs once (in 'test-*' below) on the
+  # primary compiler; this job exists to catch base-API drift on older and
+  # newer releases. Keep this matrix in sync with 'tested-with' in ychr.cabal.
   build:
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -38,37 +99,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: haskell-actions/setup@v2
-        id: setup-haskell
+      - uses: ./.github/actions/setup-toolchain
         with:
-          ghc-version: ${{ matrix.ghc }}
-          cabal-version: "latest"
+          ghc: ${{ matrix.ghc }}
+          dist-newstyle: "true"
 
-      - name: Cache cabal store
-        uses: actions/cache@v4
-        with:
-          path: ${{ steps.setup-haskell.outputs.cabal-store }}
-          key: ${{ runner.os }}-build-ghc-${{ matrix.ghc }}-${{ hashFiles('ychr.cabal') }}
-          restore-keys: |
-            ${{ runner.os }}-build-ghc-${{ matrix.ghc }}-
-
-      - run: cabal update
       - run: cabal build all --enable-tests --enable-benchmarks
 
   # Packaging gate: the package must be acceptable to Hackage, and the
   # sdist must be self-contained enough to build and test on its own.
   # 'test/golden/' is test data, so it has to be in extra-source-files.
   package:
+    needs: changes
+    if: needs.changes.outputs.package == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: haskell-actions/setup@v2
+      # The dependencies the sdist build needs come from the store cache; its
+      # own build tree lives in /tmp, one per released version, so there is
+      # nothing to keep there.
+      - uses: ./.github/actions/setup-toolchain
         with:
-          ghc-version: "9.12.2"
-          cabal-version: "latest"
+          ghc: "9.12.2"
 
-      - run: cabal update
       - run: cabal check
 
       - name: Build and test from the sdist tarball
@@ -85,47 +139,20 @@ jobs:
           cd /tmp/sdist-check/ychr-*
           cabal haddock --haddock-for-hackage
 
-  test:
-    # Pinned for Guile 3.0.9. ubuntu-latest now ships 3.0.11, whose
-    # compiler segfaults on the Scheme store's index loop.
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        ghc: ["9.12.2"]
+  # The Haskell suite, on the primary compiler. It gets a job of its own
+  # because it is the longest single check here and Tasty already threads it
+  # over every core: on a four-core runner there is nothing left for another
+  # suite to overlap with it.
+  test-haskell:
+    needs: changes
+    if: needs.changes.outputs.haskell == 'true'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - uses: haskell-actions/setup@v2
-        id: setup-haskell
+      - uses: ./.github/actions/setup-toolchain
         with:
-          ghc-version: ${{ matrix.ghc }}
-          cabal-version: "latest"
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.x"
-
-      - name: Install Guile and pytest
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y guile-3.0
-          guile-3.0 --version | head -1 | grep -F ' 3.0.9' || { echo "want Guile 3.0.9"; exit 1; }
-          python3 -m pip install --upgrade pip
-          python3 -m pip install pytest pytest-xdist
-
-      - name: Cache cabal store
-        uses: actions/cache@v4
-        with:
-          path: |
-            ${{ steps.setup-haskell.outputs.cabal-store }}
-            dist-newstyle
-          key: ${{ runner.os }}-ghc-${{ matrix.ghc }}-${{ hashFiles('ychr.cabal') }}
-          restore-keys: |
-            ${{ runner.os }}-ghc-${{ matrix.ghc }}-
-
-      - name: cabal update
-        run: cabal update
+          dist-newstyle: "true"
 
       # Exercises ychr-codegen end to end: it compiles the generator,
       # runs it on the real libraries/ and typechecker/ sources, and
@@ -139,11 +166,84 @@ jobs:
       - name: make resources-check
         run: make resources-check
 
-      - name: make test
-        run: make test GUILE=guile-3.0
+      - name: make test-haskell
+        run: make test-haskell
+
+  # The Scheme backend: the runtime's own tests plus the golden programs,
+  # compiled by ychr and run on Guile.
+  test-scheme:
+    needs: changes
+    if: needs.changes.outputs.scheme == 'true'
+    # Pinned for Guile 3.0.9. ubuntu-latest now ships 3.0.11, whose
+    # compiler segfaults on the Scheme store's index loop.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          dist-newstyle: "true"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install Guile and pytest
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y guile-3.0
+          guile-3.0 --version | head -1 | grep -F ' 3.0.9' || { echo "want Guile 3.0.9"; exit 1; }
+          python3 -m pip install pytest pytest-xdist
+
+      - name: make test-scheme-all
+        run: make test-scheme-all GUILE=guile-3.0
+
+  # The suites that drive the built binary: the REPL, the stlc example, the
+  # type checker, the playground harness. Nothing here needs Guile.
+  test-cli:
+    needs: changes
+    if: needs.changes.outputs.cli == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          dist-newstyle: "true"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install pytest
+        run: python3 -m pip install pytest pytest-xdist
+
+      - name: make test-cli
+        run: make test-cli
+
+  # Both benchmark halves. Criterion and the Scheme harness take minutes and
+  # nothing downstream waits on them, so they run beside the tests rather than
+  # after them.
+  bench:
+    needs: changes
+    if: needs.changes.outputs.bench == 'true'
+    # Guile 3.0.9 for the same reason as 'test-scheme'.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          dist-newstyle: "true"
+
+      - name: Install Guile
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y guile-3.0
+          guile-3.0 --version | head -1 | grep -F ' 3.0.9' || { echo "want Guile 3.0.9"; exit 1; }
 
       - name: make bench
-        run: make bench
+        run: make bench GUILE=guile-3.0
 
   # Compile-only check under MicroHs, the second consumer of the resources
   # `make resources` generates and the only check that the tree still
@@ -163,8 +263,10 @@ jobs:
   #
   # The environment is not the job's own: `make mhs-install` builds the
   # same pinned one a developer gets, from tools/mhs-install.sh and
-  # tools/mhs-packages.txt, and the steps below only add a cache for it.
+  # tools/mhs-packages.txt, and the step below only adds a cache for it.
   microhs:
+    needs: changes
+    if: needs.changes.outputs.microhs == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -173,21 +275,10 @@ jobs:
       # ychr-codegen decodes libraries/*.chr and typechecker/*.chr into the
       # literal modules under generated/ that the MicroHs executable
       # compiles (dev-docs/MICROHS_PERFORMANCE.md, option B).
-      - uses: haskell-actions/setup@v2
-        id: setup-haskell
+      - uses: ./.github/actions/setup-toolchain
         with:
-          ghc-version: "9.12.2"
-          cabal-version: "latest"
-
-      - name: Cache cabal store
-        uses: actions/cache@v4
-        with:
-          path: |
-            ${{ steps.setup-haskell.outputs.cabal-store }}
-            dist-newstyle
-          key: ${{ runner.os }}-microhs-ghc-9.12.2-${{ hashFiles('ychr.cabal') }}
-          restore-keys: |
-            ${{ runner.os }}-microhs-ghc-9.12.2-
+          ghc: "9.12.2"
+          dist-newstyle: "true"
 
       # Keyed on the two files that carry the pins, so bumping one starts
       # from a clean package set. No restore-keys: the compiled packages
@@ -200,14 +291,23 @@ jobs:
           path: ~/.mcabal
           key: ${{ runner.os }}-mcabal-${{ hashFiles('tools/mhs-install.sh', 'tools/mhs-packages.txt') }}
 
+      # The compiled MicroHs package and its own build tree, keyed like the
+      # GHC one: a run restores whichever it saved last and saves what it
+      # ends with, and mcabal recompiles only what the commit changed.
+      - name: Cache the MicroHs build tree
+        uses: actions/cache@v4
+        with:
+          path: dist-mcabal
+          key: dist-mcabal-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            dist-mcabal-${{ runner.os }}-
+
       # The pinned toolchain and package set, from the same command the
       # "MicroHs environment" section of the Makefile documents.
       - name: make mhs-install
         run: |
           make mhs-install
           echo "$HOME/.mcabal/bin" >> "$GITHUB_PATH"
-
-      - run: cabal update
 
       # The documented MicroHs build order — regenerate the resources with
       # GHC, then compile with mcabal — and the end of the gate. The
