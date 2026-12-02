@@ -1,8 +1,8 @@
-:- module(strings_test, [t/2, type(tags/0)]).
+:- module(strings_test, [t/2, split/3, type(tags/0)]).
 :- use_module(prelude).
 :- use_module(library(strings)).
-:- chr_constraint t/2.
-:- chr_type tags ---> concat_basic ; concat_empty_l ; concat_empty_r ; concat_both ; len_zero ; len_short ; len_basic ; len_unicode ; upper_basic ; upper_already ; upper_empty ; upper_unicode ; lower_basic ; lower_mixed ; lower_empty.
+:- chr_constraint t/2, split/3.
+:- chr_type tags ---> concat_basic ; concat_empty_l ; concat_empty_r ; concat_both ; len_zero ; len_short ; len_basic ; len_unicode ; split_basic ; split_no_sep ; split_empty ; split_adjacent ; split_leading ; split_trailing ; split_multi_char ; split_whole ; split_unicode ; split_unicode_sep ; upper_basic ; upper_already ; upper_empty ; upper_unicode ; lower_basic ; lower_mixed ; lower_empty.
 
 t(concat_basic, R)    <=> R is string_concat("foo", "bar").
 t(concat_empty_l, R)  <=> R is string_concat("", "abc").
@@ -13,6 +13,21 @@ t(len_zero, R)        <=> R is string_length("").
 t(len_short, R)       <=> R is string_length("a").
 t(len_basic, R)       <=> R is string_length("hello").
 t(len_unicode, R)     <=> R is string_length("café").
+
+t(split_basic, R)       <=> R is string_split("foo,bar,baz", ",").
+t(split_no_sep, R)      <=> R is string_split("abc", ",").
+t(split_empty, R)       <=> R is string_split("", ",").
+t(split_adjacent, R)    <=> R is string_split("a,,b", ",").
+t(split_leading, R)     <=> R is string_split(",a", ",").
+t(split_trailing, R)    <=> R is string_split("a,", ",").
+t(split_multi_char, R)  <=> R is string_split("a::b::c", "::").
+t(split_whole, R)       <=> R is string_split("abc", "abc").
+t(split_unicode, R)     <=> R is string_split("café::ok", "::").
+t(split_unicode_sep, R) <=> R is string_split("a→b", "→").
+
+% The separator and the string both come from the goal, so a case can
+% hand over an unbound one.
+split(S, Sep, R) <=> R is string_split(S, Sep).
 
 t(upper_basic, R)     <=> R is string_upper("Hello").
 t(upper_already, R)   <=> R is string_upper("ABC").

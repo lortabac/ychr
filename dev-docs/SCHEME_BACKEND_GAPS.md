@@ -376,8 +376,8 @@ contracts from the invariant side.
   `boolFromValueS` and `equalS` (`Backend/Scheme.hs`), which leave the
   call out when it cannot change the result:
   - `(deref e)` is `e` when `e` is a literal, another `deref`, or a call
-    of a runtime procedure that returns a number, a string or a boolean
-    (`plainResultProcs`, `booleanProcs`).
+    of a runtime procedure that returns a number, a string or a fresh
+    list (`plainResultProcs`, `booleanProcs`).
   - `(%bool-from-value e)` is `e` when `e` is `#t`, `#f` or a call in
     `booleanProcs`.
   - `(equal?/chr a LIT)` is `(eqv? (deref a) LIT)` for a number, boolean

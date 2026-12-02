@@ -93,6 +93,8 @@
                           (lambda () (%str-concat 1 "b")))
    (list "string_length"  (lambda () (%str-length (fresh-var)))
                           (lambda () (%str-length 1)))
+   (list "string_split"   (lambda () (%str-split (fresh-var) ","))
+                          (lambda () (%str-split 1 ",")))
    (list "string_upper"   (lambda () (%str-upper (fresh-var)))
                           (lambda () (%str-upper 1)))
    (list "string_lower"   (lambda () (%str-lower (fresh-var)))
@@ -190,6 +192,27 @@
   (test-equal "string_length" 3 (%str-length "abc"))
   (test-equal "string_upper" "AB" (%str-upper "ab"))
   (test-equal "string_lower" "ab" (%str-lower "AB")))
+
+;;; `string_split` splits on every occurrence of the separator and keeps
+;;; the empty pieces, like `T.splitOn` does on the interpreter; the
+;;; `strings/split_*` golden cases pin the same answers there.
+(test-group "%str-split"
+  (test-equal "basic" (list "foo" "bar" "baz")
+              (%str-split "foo,bar,baz" ","))
+  (test-equal "no separator" (list "abc") (%str-split "abc" ","))
+  (test-equal "empty input" (list "") (%str-split "" ","))
+  (test-equal "adjacent separators" (list "a" "" "b") (%str-split "a,,b" ","))
+  (test-equal "leading" (list "" "a") (%str-split ",a" ","))
+  (test-equal "trailing" (list "a" "") (%str-split "a," ","))
+  (test-equal "multi-char separator" (list "a" "b" "c")
+              (%str-split "a::b::c" "::"))
+  (test-equal "separator is the whole string" (list "" "")
+              (%str-split "abc" "abc"))
+  ;; Non-ASCII, where a byte-indexed implementation would go wrong.
+  (test-equal "unicode pieces" (list "café" "ok") (%str-split "café::ok" "::"))
+  (test-equal "unicode separator" (list "a" "b") (%str-split "a→b" "→"))
+  (test-equal "empty separator is a general failure" 'general
+              (failure-kind (lambda () (%str-split "abc" "")))))
 
 ;;; library(files). The scratch file lives next to the tests, which run
 ;;; from scheme/test, and is removed at the end.

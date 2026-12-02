@@ -1,10 +1,11 @@
 % Thin wrappers over host primitives. Ordering needs nothing from here:
-% `<`, `>`, `=<`, `>=` accept strings. No splitting, slicing, search, or
-% conversion to atoms and numbers yet.
+% `<`, `>`, `=<`, `>=` accept strings. No slicing, search, or conversion
+% to atoms and numbers yet.
 
 :- module(strings, [
     fun string_concat/2,
     fun string_length/1,
+    fun string_split/2,
     fun string_upper/1,
     fun string_lower/1
 ]).
@@ -12,12 +13,19 @@
 :- function
     (string_concat(string, string) -> string),
     (string_length(string) -> int),
+    (string_split(string, string) -> list(string)),
     (string_upper(string) -> string),
     (string_lower(string) -> string).
 
 string_concat(X, Y) -> host:string_concat(X, Y).
 
 string_length(S) -> host:string_length(S).
+
+% Split on every occurrence of the separator. Empty pieces are kept:
+% `string_split("a,,b", ",")` is `["a", "", "b"]`, and a separator at
+% either end gives an empty first or last piece. An empty separator is
+% a runtime error.
+string_split(S, Sep) -> host:string_split(S, Sep).
 
 string_upper(S) -> host:string_upper(S).
 
