@@ -9,7 +9,8 @@ See @dev-docs/PROJECT.md
 
 - `dev-docs/` contains contributor-oriented documentation:
   `PROJECT.md` (architecture and design), `STYLE.md`
-  (Haskell style conventions), and the paper this compiler
+  (Haskell style conventions), `CI.md` (what each CI job runs,
+  what gates it and what it caches), and the paper this compiler
   is based on.
 - `docs/` contains user-facing documentation: language
   reference, VM specification, type system specification,

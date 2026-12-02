@@ -1,0 +1,111 @@
+# Toolchain and caches shared by the CI jobs.
+#
+# Every job that compiles something needs GHC, cabal and four caches, so the
+# steps live here instead of being repeated (and drifting) in each job:
+#
+# - `~/.ghcup` — the compiler and cabal binaries. `ghcup install` does
+#   nothing for a version that is already in place, so an exact-key hit skips
+#   downloading and unpacking a GHC installation. The key is the version and
+#   nothing else: if a half-installed tree ever gets cached, the way out is to
+#   delete the entry, not to wait for a source change.
+# - the cabal store — compiled dependencies, keyed by the cabal files, so an
+#   unchanged dependency set is not rebuilt and a changed one is. The store is
+#   content-addressed: an entry restored under a matching key holds exactly
+#   the units this build asks for.
+# - the Hackage index — what `cabal update` downloads. The index only grows,
+#   so a restored index satisfies every constraint it satisfied when it was
+#   saved. `cabal update` is skipped only on an exact key hit, i.e. only while
+#   `cabal.project` and `ychr.cabal` are unchanged; a partial restore still
+#   updates.
+# - `dist-newstyle` (opt-in) — this package's own compiled modules. The key
+#   carries the job name and the commit and the restore-keys prefix is open,
+#   so a run restores the tree its own last run saved and saves the one it
+#   ends with. Cabal decides what to rebuild from content hashes, not from
+#   timestamps, so a restored tree of unchanged sources costs nothing (a
+#   checkout that re-stamps every file still gets "Up to date"), and only the
+#   components the commit touched reach the compiler at all. Inside one of
+#   those, GHC's own recompilation check is timestamp-based and the restored
+#   objects are older than the checkout, so that component rebuilds whole.
+#
+# All of these are caches, never sources of truth. A wrong, stale or missing
+# entry costs time; cabal reconfigures, re-checks and recompiles whatever does
+# not match the working tree.
+
+name: Set up the toolchain
+
+description: >-
+  Install GHC and cabal and restore the caches that make a warm build quick.
+
+inputs:
+  ghc:
+    description: GHC version to install.
+    required: false
+    default: "9.12.2"
+  dist-newstyle:
+    description: Restore and save dist-newstyle as well ("true"/"false").
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Cache the GHC installation
+      uses: actions/cache@v4
+      with:
+        path: ~/.ghcup
+        key: ghcup-${{ runner.os }}-${{ inputs.ghc }}
+
+    - uses: haskell-actions/setup@v2
+      with:
+        ghc-version: ${{ inputs.ghc }}
+        cabal-version: "latest"
+
+    # `cabal path` is where the store and the package cache actually are: with
+    # no `CABAL_DIR` they sit under XDG directories, not `~/.cabal`. Fail here
+    # rather than hand an empty path to the cache steps below.
+    - name: Locate the store and the package cache
+      id: paths
+      shell: bash
+      run: |
+        cabal path > "$RUNNER_TEMP/cabal-path"
+        store=$(sed -n 's/^store-dir: //p' "$RUNNER_TEMP/cabal-path")
+        index=$(sed -n 's/^remote-repo-cache: //p' "$RUNNER_TEMP/cabal-path")
+        if [ -z "$store" ] || [ -z "$index" ]; then
+          echo "cannot read the store and package directories from 'cabal path'" >&2
+          cat "$RUNNER_TEMP/cabal-path" >&2
+          exit 1
+        fi
+        echo "store=$store" >> "$GITHUB_OUTPUT"
+        echo "index=$index" >> "$GITHUB_OUTPUT"
+
+    - name: Cache the cabal store
+      uses: actions/cache@v4
+      with:
+        path: ${{ steps.paths.outputs.store }}
+        key: cabal-store-${{ runner.os }}-ghc-${{ inputs.ghc }}-${{ hashFiles('cabal.project', 'ychr.cabal') }}
+        restore-keys: |
+          cabal-store-${{ runner.os }}-ghc-${{ inputs.ghc }}-
+
+    - name: Cache the Hackage index
+      id: index
+      uses: actions/cache@v4
+      with:
+        path: ${{ steps.paths.outputs.index }}
+        key: hackage-index-${{ runner.os }}-${{ hashFiles('cabal.project', 'ychr.cabal') }}
+        restore-keys: |
+          hackage-index-${{ runner.os }}-
+
+    - name: cabal update
+      if: steps.index.outputs.cache-hit != 'true'
+      shell: bash
+      run: cabal update
+
+    - name: Cache dist-newstyle
+      if: inputs.dist-newstyle == 'true'
+      uses: actions/cache@v4
+      with:
+        path: dist-newstyle
+        key: dist-newstyle-${{ runner.os }}-ghc-${{ inputs.ghc }}-${{ github.job }}-${{ github.sha }}
+        restore-keys: |
+          dist-newstyle-${{ runner.os }}-ghc-${{ inputs.ghc }}-${{ github.job }}-
+          dist-newstyle-${{ runner.os }}-ghc-${{ inputs.ghc }}-
