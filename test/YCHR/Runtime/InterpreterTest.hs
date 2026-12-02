@@ -344,6 +344,8 @@ errorKindTests =
             assertInstantiation ">" [Var "v", Lit (IntLit 0)],
           testCase "numeric conversion" $
             assertInstantiation "int_to_float" [Var "v"],
+          testCase "string to number" $
+            assertInstantiation "string_to_int" [Var "v"],
           testCase "string operation" $
             assertInstantiation "string_length" [Var "v"],
           testCase "write" $
@@ -369,6 +371,12 @@ errorKindTests =
             assertGeneral
               "string_split"
               [Lit (TextLit "abc"), Lit (TextLit "")],
+          testCase "not a number" $
+            assertGeneral "string_to_int" [Lit (TextLit "abc")],
+          testCase "a float where an int is expected" $
+            assertGeneral "string_to_int" [Lit (TextLit "3.7")],
+          testCase "an int where a float is expected" $
+            assertGeneral "string_to_float" [Lit (TextLit "42")],
           testCase "no matching equation" $
             assertGeneral "__chr_error" [Lit (AtomLit "no matching equation in f/1")]
         ],

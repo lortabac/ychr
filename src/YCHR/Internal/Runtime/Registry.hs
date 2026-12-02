@@ -46,6 +46,7 @@ import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.State.Strict (StateT, evalStateT, gets, modify')
 import Data.ByteString qualified as BS
+import Data.Char (isDigit)
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
@@ -94,6 +95,8 @@ baseHostCallRegistry =
       (Name "float_to_int", toIntFn),
       (Name "unifiable", unifiableHost),
       (Name "unifiable_with_occurs_check", unifiableOcHost),
+      (Name "string_to_int", stringToInt),
+      (Name "string_to_float", stringToFloat),
       (Name "string_concat", stringConcat),
       (Name "string_length", stringLength),
       (Name "string_split", stringSplit),
@@ -181,6 +184,39 @@ baseHostCallRegistry =
       args ->
         runtimeErrorS $
           "== host call: expected 2 arguments, got " ++ show (length args)
+    -- Both read exactly what a number literal spells in source: an
+    -- optional @-@, then digits (int), or digits, a dot and digits
+    -- (float). Nothing else -- no surrounding whitespace, no @+@, no
+    -- exponent -- so the two backends agree. Scheme's @string->number@
+    -- is far wider than this and not portable between implementations,
+    -- so it validates the shape first too.
+    stringToInt = HostCallFn $ \case
+      [VText s] -> maybe (notANumber "string_to_int" s) (pure . VInt) (intLiteral s)
+      args ->
+        argError "string_to_int" args "string_to_int: expected 1 Text argument"
+    stringToFloat = HostCallFn $ \case
+      [VText s] ->
+        maybe (notANumber "string_to_float" s) (pure . VFloat) (floatLiteral s)
+      args ->
+        argError "string_to_float" args "string_to_float: expected 1 Text argument"
+    notANumber label s =
+      runtimeErrorS (label ++ ": \"" ++ T.unpack s ++ "\" is not a number")
+    -- 'read' does the arithmetic, on Integer and Double, so digits of
+    -- any length are fine.
+    intLiteral t = signed t $ \body ->
+      if allDigits body then Just (read (T.unpack t)) else Nothing
+    floatLiteral t = signed t $ \body -> case T.breakOn "." body of
+      (whole, dotAndFrac) -> do
+        frac <- T.stripPrefix "." dotAndFrac
+        if allDigits whole && allDigits frac
+          then Just (read (T.unpack t))
+          else Nothing
+    -- Hand the digits (the text past an optional leading @-@) to @k@.
+    -- The whole text is what 'read' gets, sign included.
+    signed t k = case T.uncons t of
+      Just ('-', body) -> k body
+      _ -> k t
+    allDigits t = not (T.null t) && T.all isDigit t
     stringConcat = HostCallFn $ \case
       [VText a, VText b] -> pure (VText (a <> b))
       args -> argError "string_concat" args "string_concat: expected 2 Text arguments"

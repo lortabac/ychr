@@ -95,6 +95,10 @@
                           (lambda () (%str-length 1)))
    (list "string_split"   (lambda () (%str-split (fresh-var) ","))
                           (lambda () (%str-split 1 ",")))
+   (list "string_to_int"  (lambda () (%str-to-int (fresh-var)))
+                          (lambda () (%str-to-int 1)))
+   (list "string_to_float" (lambda () (%str-to-float (fresh-var)))
+                           (lambda () (%str-to-float 1)))
    (list "string_upper"   (lambda () (%str-upper (fresh-var)))
                           (lambda () (%str-upper 1)))
    (list "string_lower"   (lambda () (%str-lower (fresh-var)))
@@ -213,6 +217,56 @@
   (test-equal "unicode separator" (list "a" "b") (%str-split "a→b" "→"))
   (test-equal "empty separator is a general failure" 'general
               (failure-kind (lambda () (%str-split "abc" "")))))
+
+;;; Number parsing. The accepted text is a literal's shape and nothing
+;;; else, like `stringToInt`/`stringToFloat` on the interpreter; the
+;;; `string_to_number/` golden cases pin the same answers there.
+(test-group "%str-to-int / %str-to-float"
+  (test-equal "zero" 0 (%str-to-int "0"))
+  (test-equal "positive" 42 (%str-to-int "42"))
+  (test-equal "negative" -7 (%str-to-int "-7"))
+  (test-equal "leading zeros" 7 (%str-to-int "007"))
+  ;; Beyond the fixnum range, so this pins bignums on both backends.
+  (test-equal "big" 123456789012345678901234567890
+              (%str-to-int "123456789012345678901234567890"))
+  (test-equal "float" 3.7 (%str-to-float "3.7"))
+  (test-equal "negative float" -3.7 (%str-to-float "-3.7"))
+  (test-equal "whole float keeps its type" 5.0 (%str-to-float "5.0"))
+  ;; `equal?` cannot tell -0.0 from 0.0, so pin the printed sign, which
+  ;; is what the `f_neg_zero` golden case pins on the interpreter.
+  (test-assert "negative zero keeps its sign"
+               (string=? (number->string (%str-to-float "-0.0")) "-0.0"))
+  (test-equal "trailing zeros" 1.5 (%str-to-float "1.500"))
+  ;; Everything else is a general failure, never a wrong answer.
+  (for-each
+   (lambda (bad)
+     (test-equal (string-append "not an int: " bad) 'general
+                 (failure-kind (lambda () (%str-to-int bad)))))
+   (list "" " " "abc" "3.7" "+1" "1 " " 1" "1e5" "-" "--1" "0x10"
+         "1,000" "1/2" "inf.0" "café" "١٢٣"))
+  (for-each
+   (lambda (bad)
+     (test-equal (string-append "not a float: " bad) 'general
+                 (failure-kind (lambda () (%str-to-float bad)))))
+   (list "" " " "abc" "42" "+1.5" "1.5 " " 1.5" "1e5" "1." ".5" "-" "1.2.3"
+         "-.5" "#x1.8" "nan.0" "١.٥"))
+  ;; The messages, not just the kinds: the interpreter's golden `.error`
+  ;; cases pin the same text. `error-message` below would do, but it is
+  ;; defined further down the file.
+  (test-equal "not a number names the call and the text"
+              "string_to_int: \"abc\" is not a number"
+              (guard (c ((error? c) (condition-message c)))
+                (%str-to-int "abc")))
+  (test-equal "a float is not an int" "string_to_int: \"3.7\" is not a number"
+              (guard (c ((error? c) (condition-message c)))
+                (%str-to-int "3.7")))
+  (test-equal "an int is not a float" "string_to_float: \"42\" is not a number"
+              (guard (c ((error? c) (condition-message c)))
+                (%str-to-float "42")))
+  (test-equal "a non-string is a type error"
+              "string_to_int: expected 1 Text argument"
+              (guard (c ((error? c) (condition-message c)))
+                (%str-to-int 1))))
 
 ;;; library(files). The scratch file lives next to the tests, which run
 ;;; from scheme/test, and is removed at the end.

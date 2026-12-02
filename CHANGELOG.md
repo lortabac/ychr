@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- New prelude functions: `string_to_int/1` and `string_to_float/1` read a
+  number back out of a string. The accepted text is a literal's shape
+  (`-?<digits>`, or `-?<digits>.<digits>`) and nothing else; anything
+  else is a runtime error. The interpreter and the Scheme backend accept
+  the same set. See
+  [docs/reference/language.md](docs/reference/language.md#numbers-from-strings).
+
 - New function in `library(strings)`: `string_split/2` cuts a string at
   every occurrence of a separator and returns the pieces, keeping the
   empty ones. An empty separator is a runtime error. The interpreter and
