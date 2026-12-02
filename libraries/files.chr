@@ -1,0 +1,19 @@
+% Read and write whole files as strings. Thin wrappers over host
+% primitives. Files are UTF-8. `write_file/2` creates the file or
+% truncates it. A failure (missing file, no permission, bad UTF-8) is a
+% runtime error.
+
+:- module(files, [
+    fun read_file/1,
+    fun write_file/2
+]).
+
+:- function
+    (read_file(string) -> string),
+    (write_file(string, string) -> any).
+
+:- inline read_file/1, write_file/2.
+
+read_file(Path) -> host:read_file(Path).
+
+write_file(Path, S) -> host:write_file(Path, S).

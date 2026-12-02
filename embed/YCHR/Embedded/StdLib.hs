@@ -55,6 +55,7 @@ librarySources :: [FilePath]
 librarySources =
   [ "aggregates.chr",
     "chr.chr",
+    "files.chr",
     "lists.chr",
     "maybe.chr",
     "meta.chr",

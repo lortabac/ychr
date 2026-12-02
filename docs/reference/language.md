@@ -133,8 +133,8 @@ supplied to the compiler, or `prelude`. It is not looked up on any
 search path. Any other name, including a bundled library or `host`,
 is rejected (`YCHR-10005`). `:- use_module` directives
 come before everything else in the file (`YCHR-20007`). The bundled
-libraries `aggregates`, `chr`, `lists`, `maybe`, `meta`, `pairs`,
-`search`, `state` and `strings`
+libraries `aggregates`, `chr`, `files`, `lists`, `maybe`, `meta`,
+`pairs`, `search`, `state` and `strings`
 ([`libraries/`](../../libraries/)) need an explicit `library(...)`
 import outside the REPL. The prelude is always imported, in full; an
 import list on it is rejected (`YCHR-20019`). `host` and `prelude` are
@@ -704,6 +704,7 @@ arguments, so for them "an unbound argument on the failure path" means
 | `<`, `>`, `=<`, `>=` | instantiation failure |
 | `int_to_float`, `float_to_int` | instantiation failure |
 | `string_concat`, `string_length`, `string_upper`, `string_lower` | instantiation failure |
+| `read_file`, `write_file` | instantiation failure |
 | `write`, `writeln`, `panic` | instantiation failure |
 | `compound_to_list`, `list_to_compound` | instantiation failure |
 | `name_base` | instantiation failure |
@@ -1304,6 +1305,31 @@ R is call(F, 1, 1).                        % R = 2
 A name that resolves to no function, or to several functions at that
 arity, is not a callable and reports the ordinary `call: no matching
 closure`.
+
+## Files: `library(files)`
+
+```prolog
+:- use_module(library(files)).
+
+read_file(string) -> string.            % whole file
+write_file(string, string) -> any.      % path, contents
+```
+
+`read_file(Path)` returns the whole file as a string.
+`write_file(Path, S)` creates the file, or truncates it, and writes
+`S`; it returns the unit atom, like `write/1`. Both read and write
+UTF-8, whatever the locale, and leave line endings and a BOM alone. A
+relative path is relative to the process's working directory.
+
+A failure — missing file, missing directory, no permission, or a file
+that is not valid UTF-8 — is a runtime error (`YCHR-60001`) naming the
+call and the path, e.g. `read_file: data.txt: No such file or
+directory`. Both work the same on the Scheme backend. Only the reason
+text can differ: the interpreter gives the OS's text (or, built with
+MicroHs, a shorter category like `Does not exist`), while the Scheme
+runtime knows "No such file or directory", "Permission denied",
+"Read-only file system" and "Not valid UTF-8", and says "I/O error"
+for the rest.
 
 ## Host calls
 

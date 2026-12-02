@@ -356,8 +356,8 @@ data ExportResolution
 -- (@embed\/YCHR\/Embedded.hs@) does exactly that.
 --
 -- The 'Bool' is @includeStdlib@: pass 'True' to make the bundled
--- libraries (@prelude@, @aggregates@, @chr@, @lists@, @maybe@, @meta@,
--- @pairs@, @search@, @state@, @strings@) available for
+-- libraries (@prelude@, @aggregates@, @chr@, @files@, @lists@, @maybe@,
+-- @meta@, @pairs@, @search@, @state@, @strings@) available for
 -- @:- use_module(library(…))@, which is what you almost always want —
 -- the prelude supplies arithmetic and comparison. 'False' compiles
 -- against nothing but the given modules; the CLI uses it so that a

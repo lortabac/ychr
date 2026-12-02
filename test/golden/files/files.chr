@@ -1,0 +1,7 @@
+:- module(files_test, [read/2]).
+:- use_module(prelude).
+:- use_module(library(files)).
+:- chr_constraint read/2.
+
+% Paths are relative to the repo root, where both harnesses run.
+read(P, R) <=> R is read_file(P).
