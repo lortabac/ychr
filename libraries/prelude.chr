@@ -31,6 +31,8 @@
     fun ground/1,
     fun int_to_float/1,
     fun float_to_int/1,
+    fun string_to_int/1,
+    fun string_to_float/1,
     fun unifiable/2,
     fun unifiable_with_occurs_check/2,
     fun term_variables/1,
@@ -158,6 +160,8 @@
     (ground(any) -> bool),
     (int_to_float(int) -> float),
     (float_to_int(float) -> int),
+    (string_to_int(string) -> int),
+    (string_to_float(string) -> float),
     (copy_term(A) -> A),
     (unifiable(any, any) -> bool),
     (unifiable_with_occurs_check(any, any) -> bool),
@@ -261,6 +265,16 @@ float(X) -> host:float(X).
 int_to_float(X) -> host:int_to_float(X).
 
 float_to_int(X) -> host:float_to_int(X).
+
+% Reading numbers back out of strings. The accepted text is exactly what
+% a literal spells: `-?<digits>` for `string_to_int/1`, and
+% `-?<digits>.<digits>` for `string_to_float/1`. No whitespace, no `+`,
+% no exponent, so `string_to_int("3.7")` and `string_to_float("42")`
+% both raise a runtime error, as does anything else that is not a
+% number. Both backends read the same set.
+string_to_int(S) -> host:string_to_int(S).
+
+string_to_float(S) -> host:string_to_float(S).
 
 atom(X) -> host:atom(X).
 

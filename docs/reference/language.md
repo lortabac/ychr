@@ -703,6 +703,7 @@ arguments, so for them "an unbound argument on the failure path" means
 | `/` | instantiation failure |
 | `<`, `>`, `=<`, `>=` | instantiation failure |
 | `int_to_float`, `float_to_int` | instantiation failure |
+| `string_to_int`, `string_to_float` | instantiation failure |
 | `string_concat`, `string_length`, `string_split`, `string_upper`, `string_lower` | instantiation failure |
 | `read_file`, `write_file` | instantiation failure |
 | `write`, `writeln`, `panic` | instantiation failure |
@@ -1334,6 +1335,39 @@ Each of these is a thin wrapper over a host primitive, so they share the
 demand behaviour of the others: an unbound argument is an instantiation
 failure, a rule guard delays on it, and a wrong-typed one is a general
 error.
+
+## Numbers from strings
+
+The prelude reads numbers back out of strings:
+
+```prolog
+string_to_int(string) -> int.
+string_to_float(string) -> float.
+```
+
+The accepted text is exactly what a numeric literal spells, and nothing
+else:
+
+| Call | Result |
+|---|---|
+| `string_to_int("42")` | `42` |
+| `string_to_int("-7")` | `-7` |
+| `string_to_int("007")` | `7` |
+| `string_to_float("3.7")` | `3.7` |
+| `string_to_float("-0.0")` | `-0.0` |
+
+So there is no surrounding whitespace, no leading `+`, no exponent
+(`"1e5"` is not a number), and only ASCII digits count. `string_to_int`
+wants an integer and `string_to_float` wants digits on both sides of
+the `.`: `string_to_int("3.7")`, `string_to_float("42")` and
+`string_to_float(".5")` all raise. Digits are arbitrary precision, as
+in source: a 30-digit string is that integer.
+
+Anything that is not a number is a runtime error (`YCHR-60001`) naming
+the call and the text, e.g. `string_to_int: "abc" is not a number`. An
+unbound argument is an instantiation failure like every other strict
+primitive, so a rule guard delays on it. Both backends accept and
+reject the same set.
 
 ## Files: `library(files)`
 

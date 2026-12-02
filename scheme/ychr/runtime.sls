@@ -45,6 +45,7 @@
     %lt %gt %le %ge
     %idiv %imod %irem
     %str-concat %str-length %str-split %str-upper %str-lower
+    %str-to-int %str-to-float
     %read-file %write-file
     %copy-term
     %nil %cons deep-deref
@@ -818,6 +819,8 @@
       (h 'string_concat 2 (lambda (s a b) (%str-concat a b)))
       (h 'string_length 1 (lambda (s v) (%str-length v)))
       (h 'string_split 2 (lambda (s a b) (%str-split a b)))
+      (h 'string_to_int 1 (lambda (s v) (%str-to-int v)))
+      (h 'string_to_float 1 (lambda (s v) (%str-to-float v)))
       (h 'string_upper 1 (lambda (s v) (%str-upper v)))
       (h 'string_lower 1 (lambda (s v) (%str-lower v)))
       ;; Files
@@ -1090,6 +1093,54 @@
         (string-downcase v)
         (%arg-error "string_lower" (list v)
                     "string_lower: expected 1 Text argument")))
+
+  ;;; Number parsing, mirroring `stringToInt`/`stringToFloat` in
+  ;;; `src/YCHR/Internal/Runtime/Registry.hs`: the accepted text is what
+  ;;; a literal spells, `-?<digits>` or `-?<digits>.<digits>`, and
+  ;;; nothing else.
+  ;;;
+  ;;; `string->number` is much wider and differs between Schemes (Chez
+  ;;; reads `#x10`, Guile reads `1/2`, both read `1e5`), so validate the
+  ;;; shape by hand and pass only the verified text on. Same as the
+  ;;; Haskell side, a digit string of any length is fine.
+  (define (%digits? s)
+    (let ((n (string-length s)))
+      (let loop ((i 0))
+        (cond ((= i n) (> n 0))
+              ((char<=? #\0 (string-ref s i) #\9) (loop (+ i 1)))
+              (else #f)))))
+  (define (%dot-index s)
+    (let ((n (string-length s)))
+      (let loop ((i 0))
+        (cond ((= i n) #f)
+              ((char=? (string-ref s i) #\.) i)
+              (else (loop (+ i 1)))))))
+  ;; The text past an optional leading `-`. The whole text is what
+  ;; `string->number` gets, sign included.
+  (define (%unsigned s)
+    (if (and (> (string-length s) 0) (char=? (string-ref s 0) #\-))
+        (substring s 1 (string-length s))
+        s))
+  (define (%int-literal s)
+    (and (%digits? (%unsigned s)) (string->number s)))
+  (define (%float-literal s)
+    (let* ((body (%unsigned s)) (i (%dot-index body)))
+      (and i
+           (%digits? (substring body 0 i))
+           (%digits? (substring body (+ i 1) (string-length body)))
+           (string->number s))))
+  (define (%not-a-number label v)
+    (%chr-error (string-append label ": \"" v "\" is not a number")))
+  (define (%str-to-int v)
+    (if (string? v)
+        (or (%int-literal v) (%not-a-number "string_to_int" v))
+        (%arg-error "string_to_int" (list v)
+                    "string_to_int: expected 1 Text argument")))
+  (define (%str-to-float v)
+    (if (string? v)
+        (or (%float-literal v) (%not-a-number "string_to_float" v))
+        (%arg-error "string_to_float" (list v)
+                    "string_to_float: expected 1 Text argument")))
 
   ;;; library(files), mirroring `readFileHost`/`writeFileHost` in
   ;;; `src/YCHR/Internal/Runtime/Registry.hs`: UTF-8 both ways, through

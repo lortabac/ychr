@@ -1567,6 +1567,8 @@ hostCallMap =
       ("string_concat", "%str-concat"),
       ("string_length", "%str-length"),
       ("string_split", "%str-split"),
+      ("string_to_int", "%str-to-int"),
+      ("string_to_float", "%str-to-float"),
       ("string_upper", "%str-upper"),
       ("string_lower", "%str-lower"),
       ("read_file", "%read-file"),
@@ -1843,6 +1845,8 @@ plainResultProcs =
       "%str-concat",
       "%str-length",
       "%str-split",
+      "%str-to-int",
+      "%str-to-float",
       "%str-upper",
       "%str-lower"
     ]
