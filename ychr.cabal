@@ -113,6 +113,7 @@ extra-source-files:   libraries/*.chr
                     , test/golden/**/*.expected
                     , test/golden/**/*.error
                     , test/golden/**/*.md
+                    , test/golden/**/*.txt
 
 source-repository head
     type:     git

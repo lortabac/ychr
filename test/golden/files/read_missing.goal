@@ -1,0 +1,1 @@
+files_test:read("test/golden/files/missing.txt", R)

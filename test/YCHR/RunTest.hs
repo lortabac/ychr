@@ -2,11 +2,14 @@
 
 module YCHR.RunTest (tests) where
 
-import Control.Exception (SomeException, fromException, try)
+import Control.Exception (SomeException, bracket, fromException, try)
 import Data.Either (isLeft)
 import Data.List (isInfixOf)
 import Data.Map.Strict qualified as Map
 import Data.Text (Text)
+import Data.Text qualified as T
+import System.Directory (getTemporaryDirectory, removeFile)
+import System.IO (hClose, openTempFile)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
 import YCHR.DSL
@@ -31,6 +34,7 @@ import YCHR.Internal.Parsed (AnnP (..))
 import YCHR.Internal.Rename (RenameError (..))
 import YCHR.Internal.Resolve (ResolveError (..))
 import YCHR.Internal.Runtime.Interpreter (HostCallFn (..), HostCallRegistry)
+import YCHR.Internal.Runtime.Search (defaultHostCallRegistry)
 import YCHR.Internal.Types
   ( Constraint (..),
     ConstraintType,
@@ -82,7 +86,8 @@ tests =
       reservedModuleNameTests,
       unknownModuleImportTests,
       classTypeExtensionTests,
-      fileReadTests
+      fileReadTests,
+      filesLibraryTests
     ]
 
 -- | The constraint type of a declared constraint. Errors if absent.
@@ -995,3 +1000,50 @@ fileReadTests =
         result <- compileFiles stdlib False ["test"]
         assertBool "expected compilation to fail" (isLeft result)
     ]
+
+-- ---------------------------------------------------------------------------
+-- library(files)
+-- ---------------------------------------------------------------------------
+
+-- | Writes then reads a scratch file. Reading alone is a golden test
+-- (@test\/golden\/files@); writing needs a path outside the tree.
+filesSource :: Text
+filesSource =
+  ":- module(ft, [round_trip/3]).\n\
+  \:- use_module(library(files)).\n\
+  \:- chr_constraint round_trip/3.\n\
+  \round_trip(P, S, R) <=>\n\
+  \    write_file(P, \"old contents, longer\"),\n\
+  \    write_file(P, S),\n\
+  \    R is read_file(P).\n"
+
+filesLibraryTests :: TestTree
+filesLibraryTests =
+  testGroup
+    "library(files)"
+    [ testCase "write_file then read_file gives the string back" $
+        roundTrip "héllo\nwörld\n",
+      testCase "an empty string round-trips" $
+        roundTrip ""
+    ]
+  where
+    roundTrip contents = withScratchFile $ \path -> do
+      prog <- compileOrFail [("ft.chr", filesSource)]
+      let goal =
+            "ft:round_trip(\""
+              <> T.pack path
+              <> "\", \""
+              <> T.replace "\n" "\\n" contents
+              <> "\", R)"
+      bindings <-
+        runProgramWithGoal typeCheckerProgram prog defaultHostCallRegistry goal
+      Map.lookup "R" bindings @?= Just (TextTerm contents)
+    withScratchFile =
+      bracket
+        ( do
+            dir <- getTemporaryDirectory
+            (path, h) <- openTempFile dir "ychr-files.txt"
+            hClose h
+            pure path
+        )
+        removeFile

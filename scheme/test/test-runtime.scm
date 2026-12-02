@@ -191,6 +191,57 @@
   (test-equal "string_upper" "AB" (%str-upper "ab"))
   (test-equal "string_lower" "ab" (%str-lower "AB")))
 
+;;; library(files). The scratch file lives next to the tests, which run
+;;; from scheme/test, and is removed at the end.
+(define (write-bytes p bytes)
+  (call-with-port (open-file-output-port p (file-options no-fail))
+    (lambda (port) (put-bytevector port (u8-list->bytevector bytes)))))
+(define (string-contains? s needle)
+  (and (string? s)
+       (let ((n (string-length s)) (m (string-length needle)))
+         (let loop ((i 0))
+           (cond ((> (+ i m) n) #f)
+                 ((string=? (substring s i (+ i m)) needle) #t)
+                 (else (loop (+ i 1))))))))
+(define (file-error-message thunk)
+  (guard (c ((message-condition? c) (condition-message c))) (thunk) #f))
+(test-group "%read-file / %write-file"
+  (let ((p "files-test.tmp"))
+    (dynamic-wind
+      (lambda () #f)
+      (lambda ()
+        (test-equal "write returns unit" (string->symbol "()")
+                    (%write-file p "old, longer"))
+        (%write-file p "h\xe9;llo\nw\xf6;rld\n")
+        (test-equal "round trip, truncated" "h\xe9;llo\nw\xf6;rld\n"
+                    (%read-file p))
+        (%write-file p "")
+        (test-equal "empty file" "" (%read-file p))
+        (write-bytes p '(#xEF #xBB #xBF #x78))
+        (test-equal "BOM is kept" (string #\xFEFF #\x) (%read-file p))
+        (write-bytes p '(#xEF #xBB #xBF #xEF #xBB #xBF))
+        (test-equal "two BOMs are kept" (string #\xFEFF #\xFEFF) (%read-file p))
+        (write-bytes p '(#x61 #x0D #x0A))
+        (test-equal "CRLF is kept" (string #\a #\return #\newline) (%read-file p))
+        (write-bytes p '(#x61 #xFF))
+        (test-assert "bad UTF-8"
+                     (string-contains? (file-error-message (lambda () (%read-file p)))
+                                       "files-test.tmp: Not valid UTF-8")))
+      (lambda () (when (file-exists? p) (delete-file p)))))
+  (test-assert "missing file"
+               (string-contains?
+                (file-error-message (lambda () (%read-file "no-such-dir/x.txt")))
+                "read_file: no-such-dir/x.txt: No such file or directory"))
+  (test-assert "write into missing dir"
+               (string-contains?
+                (file-error-message (lambda () (%write-file "no-such-dir/x.txt" "a")))
+                "write_file: no-such-dir/x.txt: No such file or directory"))
+  (test-assert "directory is a runtime error"
+               (string-contains? (file-error-message (lambda () (%read-file ".")))
+                                 "read_file: .: "))
+  (test-error "non-string path" #t (%read-file 1))
+  (test-error "non-string contents" #t (%write-file "x.tmp" 1)))
+
 ;;; `listToCompound` in the Haskell registry rejects an improper tail, an
 ;;; empty list and a non-atom head. Checking only the length would let
 ;;; `[f, x | T]` quietly build `f(x)` and `[1, 2]` build a term whose

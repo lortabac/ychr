@@ -41,12 +41,15 @@ module YCHR.Internal.Runtime.Registry
   )
 where
 
+import Control.Exception (IOException, try)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.State.Strict (StateT, evalStateT, gets, modify')
+import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
 import YCHR.Internal.Runtime.Error
   ( chrRuntimeErrorPrefix,
     instantiationErrorS,
@@ -62,6 +65,7 @@ import YCHR.Internal.Runtime.Var
     unifiable,
     unifiableWithOccursCheck,
   )
+import YCHR.Internal.SourceFile (ioExceptionReason, readUtf8File)
 import YCHR.Internal.VM (Name (..))
 
 -- ---------------------------------------------------------------------------
@@ -94,6 +98,8 @@ baseHostCallRegistry =
       (Name "string_length", stringLength),
       (Name "string_upper", stringUpper),
       (Name "string_lower", stringLower),
+      (Name "read_file", readFileHost),
+      (Name "write_file", writeFileHost),
       (Name "__chr_error", chrError),
       (Name "__chr_is_unbound", typePred isVar),
       (Name "__chr_inst_error", chrInstError),
@@ -186,6 +192,21 @@ baseHostCallRegistry =
     stringLower = HostCallFn $ \case
       [VText s] -> pure (VText (T.toLower s))
       args -> argError "string_lower" args "string_lower: expected 1 Text argument"
+    -- library(files). Both read and write UTF-8, whatever the locale.
+    readFileHost = HostCallFn $ \case
+      [VText p] ->
+        liftIO (readUtf8File (T.unpack p)) >>= \case
+          Right s -> pure (VText s)
+          Left err -> fileError "read_file" p err
+      args -> argError "read_file" args "read_file: expected 1 Text argument"
+    writeFileHost = HostCallFn $ \case
+      [VText p, VText s] ->
+        liftIO (try (BS.writeFile (T.unpack p) (TE.encodeUtf8 s))) >>= \case
+          Right () -> pure unit
+          Left e -> fileError "write_file" p (ioExceptionReason (e :: IOException))
+      args -> argError "write_file" args "write_file: expected 2 Text arguments"
+    fileError label p err =
+      runtimeErrorS (label ++ ": " ++ T.unpack p ++ ": " ++ T.unpack err)
     -- Generated dispatch code passes the message body as an atom; the
     -- runtime only supplies the common prefix. The catch-all keeps a
     -- malformed call from being silently swallowed.

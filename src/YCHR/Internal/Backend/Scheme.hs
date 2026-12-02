@@ -1568,6 +1568,8 @@ hostCallMap =
       ("string_length", "%str-length"),
       ("string_upper", "%str-upper"),
       ("string_lower", "%str-lower"),
+      ("read_file", "%read-file"),
+      ("write_file", "%write-file"),
       ("__chr_error", "%chr-error"),
       ("__chr_is_unbound", "%unbound?"),
       ("__chr_inst_error", "%chr-inst-error"),

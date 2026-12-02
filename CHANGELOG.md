@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- New bundled library `files`: `read_file/1` reads a whole file into a
+  string and `write_file/2` writes a string to a file (created or
+  truncated). Both are UTF-8 and work on the interpreter and the Scheme
+  backend. See
+  [docs/reference/language.md](docs/reference/language.md#files-libraryfiles).
+
 A bare atom under `quote(...)` is a name, not a constructor applied to
 nothing, so it is no longer arity-checked: `quote(box / 1)` and
 `quote(type(box / 1))` build the data they say even when a constructor

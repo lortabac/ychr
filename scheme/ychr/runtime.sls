@@ -45,6 +45,7 @@
     %lt %gt %le %ge
     %idiv %imod %irem
     %str-concat %str-length %str-upper %str-lower
+    %read-file %write-file
     %copy-term
     %nil %cons deep-deref
     ;; Deep-eval dispatch table for the @is@ operator
@@ -818,6 +819,9 @@
       (h 'string_length 1 (lambda (s v) (%str-length v)))
       (h 'string_upper 1 (lambda (s v) (%str-upper v)))
       (h 'string_lower 1 (lambda (s v) (%str-lower v)))
+      ;; Files
+      (h 'read_file 1 (lambda (s p) (%read-file p)))
+      (h 'write_file 2 (lambda (s p v) (%write-file p v)))
       ;; Output. `%write`/`%writeln` classify a bound non-string the
       ;; same way `writeStr`/`writeStrLn` do in
       ;; `src/YCHR/Internal/Runtime/Registry.hs`, so a `host:` term in
@@ -1063,6 +1067,56 @@
         (string-downcase v)
         (%arg-error "string_lower" (list v)
                     "string_lower: expected 1 Text argument")))
+
+  ;;; library(files), mirroring `readFileHost`/`writeFileHost` in
+  ;;; `src/YCHR/Internal/Runtime/Registry.hs`: UTF-8 both ways, through
+  ;;; binary ports so nothing touches line ends or a BOM. The file is
+  ;;; truncated on write. An I/O failure is a CHR runtime error naming
+  ;;; the call and the path, with the reason the Haskell side gives.
+  (define (%file-error label path reason)
+    (%chr-error (string-append label ": " path ": " reason)))
+  ;; Only the common reasons have a portable test. Anything else, and
+  ;; any non-I/O condition (Guile reports a failed read, such as on a
+  ;; directory, as a plain system error), is just "I/O error".
+  (define (%io-reason c)
+    (cond
+      ((not (i/o-error? c)) "I/O error")
+      ((i/o-file-does-not-exist-error? c) "No such file or directory")
+      ((i/o-file-protection-error? c) "Permission denied")
+      ((i/o-file-is-read-only-error? c) "Read-only file system")
+      (else "I/O error")))
+  ;; Decoding differs between Schemes: Guile raises on bad bytes, Chez
+  ;; replaces them and drops a leading BOM. So decode with an "a" put in
+  ;; front (no BOM is ever leading, and Haskell keeps a BOM as U+FEFF),
+  ;; and accept the result only if encoding it back gives the same bytes.
+  (define (%decode-utf8 bytes)
+    (let* ((n (bytevector-length bytes))
+           (padded (make-bytevector (+ n 1) (char->integer #\a))))
+      (bytevector-copy! bytes 0 padded 1 n)
+      (let ((str (guard (c (#t #f)) (utf8->string padded))))
+        (and str
+             (bytevector=? (string->utf8 str) padded)
+             (substring str 1 (string-length str))))))
+  (define (%read-file p)
+    (if (string? p)
+        (let* ((bytes (guard (c (#t (%file-error "read_file" p (%io-reason c))))
+                        (call-with-port (open-file-input-port p)
+                                        get-bytevector-all)))
+               (str (%decode-utf8
+                     (if (eof-object? bytes) (make-bytevector 0) bytes))))
+          (or str (%file-error "read_file" p "Not valid UTF-8")))
+        (%arg-error "read_file" (list p)
+                    "read_file: expected 1 Text argument")))
+  (define (%write-file p v)
+    (if (and (string? p) (string? v))
+        (begin
+          (guard (c (#t (%file-error "write_file" p (%io-reason c))))
+            (call-with-port
+             (open-file-output-port p (file-options no-fail))
+             (lambda (port) (put-bytevector port (string->utf8 v)))))
+          (%unit))
+        (%arg-error "write_file" (list p v)
+                    "write_file: expected 2 Text arguments")))
 
   ;;; Print. Mirrors `print` in `YCHR.Internal.Meta`: every argument is
   ;;; rendered with the surface pretty-printer (`prettyTerm` on the
