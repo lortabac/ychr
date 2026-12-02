@@ -44,7 +44,7 @@
     %add %sub %mul %fdiv
     %lt %gt %le %ge
     %idiv %imod %irem
-    %str-concat %str-length %str-upper %str-lower
+    %str-concat %str-length %str-split %str-upper %str-lower
     %read-file %write-file
     %copy-term
     %nil %cons deep-deref
@@ -817,6 +817,7 @@
       ;; Strings
       (h 'string_concat 2 (lambda (s a b) (%str-concat a b)))
       (h 'string_length 1 (lambda (s v) (%str-length v)))
+      (h 'string_split 2 (lambda (s a b) (%str-split a b)))
       (h 'string_upper 1 (lambda (s v) (%str-upper v)))
       (h 'string_lower 1 (lambda (s v) (%str-lower v)))
       ;; Files
@@ -1057,6 +1058,28 @@
         (string-length v)
         (%arg-error "string_length" (list v)
                     "string_length: expected 1 Text argument")))
+  ;; Split on every occurrence of the separator, keeping empty pieces.
+  ;; R6RS has no string split and Guile's takes a char, so scan for the
+  ;; separator substring. Mirrors `stringSplit` in
+  ;; `src/YCHR/Internal/Runtime/Registry.hs`.
+  (define (%str-split v sep)
+    (cond
+      ((not (and (string? v) (string? sep)))
+       (%arg-error "string_split" (list v sep)
+                   "string_split: expected 2 Text arguments"))
+      ((string=? sep "") (%chr-error "string_split: empty separator"))
+      (else
+       (let ((n (string-length v)) (m (string-length sep)))
+         (let loop ((i 0) (start 0) (acc '()))
+           (cond
+             ((> (+ i m) n)
+              (%list-from-list (reverse (cons (substring v start n) acc))))
+             ;; Compare the first character before slicing, so a near
+             ;; miss costs a char-ref instead of a fresh substring.
+             ((and (char=? (string-ref v i) (string-ref sep 0))
+                   (string=? (substring v i (+ i m)) sep))
+              (loop (+ i m) (+ i m) (cons (substring v start i) acc)))
+             (else (loop (+ i 1) start acc))))))))
   (define (%str-upper v)
     (if (string? v)
         (string-upcase v)

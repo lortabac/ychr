@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- New function in `library(strings)`: `string_split/2` cuts a string at
+  every occurrence of a separator and returns the pieces, keeping the
+  empty ones. An empty separator is a runtime error. The interpreter and
+  the Scheme backend split the same way. See
+  [docs/reference/language.md](docs/reference/language.md#strings-librarystrings).
+
 - New bundled library `files`: `read_file/1` reads a whole file into a
   string and `write_file/2` writes a string to a file (created or
   truncated). Both are UTF-8 and work on the interpreter and the Scheme

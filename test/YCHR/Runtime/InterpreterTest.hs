@@ -365,6 +365,10 @@ errorKindTests =
             assertGeneral "string_length" [Lit (IntLit 1)],
           testCase "division by zero" $
             assertGeneral "div" [Lit (IntLit 1), Lit (IntLit 0)],
+          testCase "empty separator" $
+            assertGeneral
+              "string_split"
+              [Lit (TextLit "abc"), Lit (TextLit "")],
           testCase "no matching equation" $
             assertGeneral "__chr_error" [Lit (AtomLit "no matching equation in f/1")]
         ],

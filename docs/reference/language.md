@@ -703,7 +703,7 @@ arguments, so for them "an unbound argument on the failure path" means
 | `/` | instantiation failure |
 | `<`, `>`, `=<`, `>=` | instantiation failure |
 | `int_to_float`, `float_to_int` | instantiation failure |
-| `string_concat`, `string_length`, `string_upper`, `string_lower` | instantiation failure |
+| `string_concat`, `string_length`, `string_split`, `string_upper`, `string_lower` | instantiation failure |
 | `read_file`, `write_file` | instantiation failure |
 | `write`, `writeln`, `panic` | instantiation failure |
 | `compound_to_list`, `list_to_compound` | instantiation failure |
@@ -1305,6 +1305,35 @@ R is call(F, 1, 1).                        % R = 2
 A name that resolves to no function, or to several functions at that
 arity, is not a callable and reports the ordinary `call: no matching
 closure`.
+
+## Strings: `library(strings)`
+
+```prolog
+:- use_module(library(strings)).
+
+string_concat(string, string) -> string.
+string_length(string) -> int.
+string_split(string, string) -> list(string).   % string, separator
+string_upper(string) -> string.
+string_lower(string) -> string.
+```
+
+`string_length` counts characters, not bytes: `string_length("café")` is
+4. `string_upper` and `string_lower` apply the host's case mapping:
+`string_upper("café")` is `"CAFÉ"`, on both backends.
+
+`string_split(S, Sep)` cuts `S` at every occurrence of `Sep`, in order.
+Nothing is dropped: empty pieces stay, so `string_split("a,,b", ",")` is
+`["a", "", "b"]`, a separator at either end gives an empty first or last
+piece, and `string_split("", ",")` is `[""]`. `Sep` may be longer than one
+character (`string_split("a::b", "::")` is `["a", "b"]`). An empty `Sep`
+is a runtime error, `string_split: empty separator` — there is nothing to
+cut on. Both backends split the same way.
+
+Each of these is a thin wrapper over a host primitive, so they share the
+demand behaviour of the others: an unbound argument is an instantiation
+failure, a rule guard delays on it, and a wrong-typed one is a general
+error.
 
 ## Files: `library(files)`
 

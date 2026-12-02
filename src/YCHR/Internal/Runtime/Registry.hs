@@ -96,6 +96,7 @@ baseHostCallRegistry =
       (Name "unifiable_with_occurs_check", unifiableOcHost),
       (Name "string_concat", stringConcat),
       (Name "string_length", stringLength),
+      (Name "string_split", stringSplit),
       (Name "string_upper", stringUpper),
       (Name "string_lower", stringLower),
       (Name "read_file", readFileHost),
@@ -186,6 +187,14 @@ baseHostCallRegistry =
     stringLength = HostCallFn $ \case
       [VText s] -> pure (VInt (fromIntegral (T.length s)))
       args -> argError "string_length" args "string_length: expected 1 Text argument"
+    -- 'T.splitOn' throws on an empty separator, so answer with the CHR
+    -- runtime error both backends give instead.
+    stringSplit = HostCallFn $ \case
+      [VText s, VText sep]
+        | T.null sep -> runtimeErrorS "string_split: empty separator"
+        | otherwise -> pure (valueList (map VText (T.splitOn sep s)))
+      args ->
+        argError "string_split" args "string_split: expected 2 Text arguments"
     stringUpper = HostCallFn $ \case
       [VText s] -> pure (VText (T.toUpper s))
       args -> argError "string_upper" args "string_upper: expected 1 Text argument"

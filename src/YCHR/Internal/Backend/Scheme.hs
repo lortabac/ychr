@@ -1566,6 +1566,7 @@ hostCallMap =
       ("print", "%print"),
       ("string_concat", "%str-concat"),
       ("string_length", "%str-length"),
+      ("string_split", "%str-split"),
       ("string_upper", "%str-upper"),
       ("string_lower", "%str-lower"),
       ("read_file", "%read-file"),
@@ -1742,7 +1743,7 @@ derefS e
 
 -- | An expression whose value is never a bound variable: a literal, a
 -- @deref@, or a call of a runtime procedure that returns a number, a
--- string or a boolean (or raises).
+-- string or a fresh list (or raises).
 neverBoundVar :: SExpr -> Bool
 neverBoundVar e = case e of
   SList [SAtom "deref", _] -> True
@@ -1825,7 +1826,8 @@ booleanProcs =
       "string?"
     ]
 
--- | Runtime procedures that return a number or a string, or raise.
+-- | Runtime procedures that return a number, a string or a fresh list,
+-- or raise.
 plainResultProcs :: Set.Set Text
 plainResultProcs =
   Set.fromList
@@ -1840,6 +1842,7 @@ plainResultProcs =
       "%float-to-int",
       "%str-concat",
       "%str-length",
+      "%str-split",
       "%str-upper",
       "%str-lower"
     ]
