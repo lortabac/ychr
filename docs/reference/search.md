@@ -179,7 +179,7 @@ and its own call stack.
 
   % Correct: X is fresh; R = X is an ordinary body unification, and
   % reactivates whatever watches R.
-  go(R) <=> solve(quote(foo(X))), R = X.
+  go(R) <=> X = _, solve(quote(foo(X))), R = X.
   ```
 
 ### Isolated sessions
@@ -272,8 +272,7 @@ choose(X, Alts) <=> alt(maplist(fun(A) -> quote(try_unify(X, A)) end, Alts)).
 Three visible consequences:
 
 - `choose` does **not** sit in the store: the rule fires at tell time
-  and the `alt` is what is stored. A rule of yours can intercept
-  `alt`, not `choose`.
+  and the `alt` is what is stored.
 - A non-member alternative fails through `try_unify/2`, so the
   backtrack reason is `fail`.
 - A non-list `Alts` is a runtime error inside `maplist` at *tell*
@@ -335,8 +334,7 @@ instead, and the error names the comparison (see
 [Failure and error](#failure-and-error)).
 
 Like `choose`, `between` never reaches the store: the rule fires at
-tell time and what is stored is the `alt`. A rule of yours can intercept
-that `alt`, not the `between`.
+tell time and what is stored is the `alt`.
 
 ### ωr interaction
 
@@ -869,7 +867,6 @@ so it never takes an outer search's pending choice.
 | `between(Low, High, X)` where `X` is already bound | `try_unify` makes each step a membership test, as in `choose/2`; a value inside the interval is reached one integer per step. |
 | `between(Low, High, X)` where a bound is still unbound when `between` is told | Runtime error at tell time, from the comparison in `between_alts/3`. Not a failure, and not a delay: a guard would quiesce as a solution with `X` unbound. |
 | Several `alt` constraints alive at quiescence | The oldest is taken; the others stay stored and are reached at a later quiescence, in insertion order. |
-| An `alt` killed by a user rule | Never seen by the driver. |
 | An `alt` told inside a branch — including the inner `alt` of a nested `;` | Picked up at that branch's next quiescence, so it is nested *under* the current choice. |
 | The goal quiesces with no `alt` at all | One solution, immediately. |
 | A commit onto a goal variable observed by a live stored constraint of the caller | Runtime error instead of the commit, from every entry point that commits, `run_chr_session/1` included. A search that does not commit is not affected. See [Scope](#scope-search-forks-the-calling-session). |

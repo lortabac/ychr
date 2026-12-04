@@ -95,7 +95,8 @@ Unbound variable: nonexistent/3
 `tell` posts one declared constraint. Rule bodies run as usual; the
 restriction is on what you type at top level. For any other goal
 (`fib(10)` outside a constraint, say) call the generated
-`func_<module>__<name><arity>` procedure (e.g. `func_fib__fib1`)
+`func_<module>__<name><arity>` procedure (e.g. `func_fib__fib1`, for a
+program that declares a function `fib/1`, like `examples/fib.chr`)
 directly, or use `ychr gen-driver`,
 which writes a one-shot driver to stdout:
 

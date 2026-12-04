@@ -41,7 +41,8 @@ affects it. `mcabal build` does not build the test
 suite, the benchmark or the `stlc` example (they need
 `tasty`/`hedgehog`/`criterion`, which the MicroHs package set lacks, and
 the `examples` flag defaults off), so those remain GHC-only. CI compiles
-the MicroHs target on every push and pull request — the `microhs` job,
+the MicroHs target on pushes to `master` and on pull requests, when the
+change can affect it — the `microhs` job,
 which runs no tests — from the environment `make mhs-install` installs:
 MicroHs `7e1f4f1f`, the prettyprinter and optparse-applicative commits
 pinned in `tools/mhs-install.sh`, and the package versions in
@@ -57,7 +58,7 @@ Gap 8 was found on the way to that point and is recorded below.
 | 1 | `OverloadedRecordDot` rejects an already-bound field name | open — workaround applied to `src/` (see below) |
 | 2 | `NoFieldSelectors` silently ignored | open |
 | 5 | No `TemplateHaskell` support | open upstream — workaround applied: no TH in `library ychr`; the MicroHs `ychr` compiles resources decoded at build time by `make resources` (see below) |
-| 6 | `mapAccumL` is list-only | open — no site left in `src/` (see below) |
+| 6 | `mapAccumL` is list-only | open — no non-list site left in `src/` (see below) |
 | 8 | `optparse-applicative`'s `fullDesc` is missing from the MicroHs package | open — workaround applied to `app/Main.hs` (see below) |
 | 10 | A local binding inferred as `HasField`-polymorphic is not generalized | open — workaround applied to `src/YCHR/Internal/Resolve.hs` (see below) |
 | 11 | File-opening errors carry no description | open upstream — no YCHR-side workaround (see below) |
@@ -552,8 +553,8 @@ change.
 
 No longer needed: the lambda lifter now runs in `State`, and
 `liftBodyGoal`'s `D.BodyOr` arm uses `traverse` on the `NonEmpty`
-directly, which MicroHs accepts. No `mapAccumL` is left in `src/`. The
-rest of this section records the old workaround.
+directly, which MicroHs accepts. No `mapAccumL` over a non-list is left
+in `src/`. The rest of this section records the old workaround.
 
 Applied to `src/YCHR/Internal/Desugar.hs`, `liftBodyGoal`'s `D.BodyOr`
 arm — the only `mapAccumL` in the tree applied to a `NonEmpty`. Every

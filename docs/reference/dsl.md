@@ -13,7 +13,7 @@ input. Use it when the program is built or generated from Haskell;
 | Kind | Type | Built by |
 |---|---|---|
 | Module | `Module` | `module'`, then `importing`/`library`/`declaring`/`defining`/`withEquations`/`withExtensions`/`withClassExtensions`/`withClassTypeExtensions`/`chrType`/`exporting` |
-| Declaration | `Declaration` | `(//)`, `function`, `openFunction`, `class_`, `openClass`, `typeExport`, `op` |
+| Declaration | `Declaration` | `(//)`, `function`, `openFunction`, `class_`, `openClass`, `typeExport`, `typeExportWith`, `op` |
 | Class-type extension | `ExtendClassTypeDeclBody` | `extendClassType` (add with `withClassTypeExtensions`) |
 | Rule | `Rule` | `(<=>)`, `(==>)`, `(\\)` (with `<=>`), `(@:)`, `(\|-)` |
 | Term | `Term` | `var`, `atom`, `int`, `float`, `bool`, `text`, `wildcard`, `term`, `qterm`, `quote` |
@@ -43,6 +43,9 @@ is a fresh logical variable, one per occurrence.
 | `:- extend_function f(X) -> X.` | `\`withExtensions\` [equation "f" [var "X"] [] (var "X")]` |
 | `:- extend_class f(X) -> X.` | `\`withClassExtensions\` [equation "f" [var "X"] [] (var "X")]` |
 | `:- chr_type color ---> red ; green.` | `\`chrType\` tyDef "color" [] [dataCtor "red" [], dataCtor "green" []]` |
+| `:- opaque_type t.` | `\`chrType\` tyOpaque "t" []` |
+| `:- module(m, [type(color/0)]).` | `\`exporting\` [typeExport "color" 0]` |
+| `:- module(m, [type(color/0, [red])]).` | `\`exporting\` [typeExportWith "color" 0 ["red"]]` |
 | `:- chr_type p ---> p(x :: int).` | `\`chrType\` tyDef "p" [] [recordCtor "p" (("x", TypeCon (Unqualified "int") []) :\| [])]` (labels must be distinct; not checked) |
 | `:- use_module(other).` | `\`importing\` ["other"]` (a module in the same compile call; bundled libraries use `library`) |
 | `:- use_module(library(lists)).` | `\`library\` "lists"` |
@@ -50,6 +53,8 @@ is a fresh logical variable, one per occurrence.
 | `kept \ removed <=> body.` | `[kept] \\ [removed] <=> [body]` |
 | `head ==> body.` | `[head] ==> [body]` |
 | `head <=> guard \| body.` | `[head] <=> [body] \|- [guard]` |
+| `f(X) -> host:print(X), X.` | `equationSeq "f" [var "X"] [] (hostCall "print" [var "X"] :\| [var "X"])` |
+| `R is X / 2.` | `var "R" \`is\` (var "X" ./ int 2)` |
 | `R is X * 2.` | `var "R" \`is\` (var "X" .* int 2)` (or with the `Num` instance, `var "X" * 2`) |
 | `c(quote(plus(X, 3))).` | `term "c" [quote (term "plus" [var "X", int 3])]` |
 | `host:print(X).` | `hostCall "print" [var "X"]` |

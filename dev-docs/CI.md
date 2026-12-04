@@ -16,10 +16,10 @@ changed path. Its outputs gate every other job:
 
 | Changed | Jobs that run |
 | --- | --- |
-| `src/`, `app/`, `embed/`, `codegen/`, `libraries/`, `typechecker/`, any `*.hs`, `*.cabal`, `cabal.project` | all |
+| `src/`, `app/`, `embed/`, `codegen/`, `generated/`, `libraries/`, `typechecker/`, any `*.hs`, `*.cabal`, `cabal.project` | all |
 | `scheme/` | `test-scheme`, `test-cli`, `bench`, `lint` |
 | `test/golden/`, the shared `test/conftest.py` | every suite job, `bench`, `package` |
-| one suite's directory, say `test/repl/` | that suite's job, `package` |
+| one suite's directory, say `test/repl/` | that suite's job, `lint`, `package` |
 | `docs/`, `dev-docs/`, `*.md`, `LICENSE` | `lint`, `package` |
 | `examples/` | `build`, `test-haskell`, `test-cli`, `lint`, `package` |
 | `bench/scheme/` | `bench`, `lint`, `package` |
@@ -102,8 +102,8 @@ match the working tree.
 - the `build` matrix and `tested-with` in `ychr.cabal`;
 - the `ghc` default in
   [`action.yml`](../.github/actions/setup-toolchain/action.yml), which is the
-  primary compiler every other job uses, together with the `package` job's
-  pinned version and the `test-scheme`/`bench` `runs-on`;
+  primary compiler every other job uses, together with the `package` and
+  `microhs` jobs' pinned versions and the `test-scheme`/`bench` `runs-on`;
 - the ormolu `pattern` in the `lint` job, the `format` target in the
   [`Makefile`](../Makefile), and the reminder in [`AGENTS.md`](../AGENTS.md);
 - the classifier's keys, the `changes` job's `outputs:` and each job's `if:`;

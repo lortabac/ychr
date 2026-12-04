@@ -151,6 +151,7 @@ compilation.
   (evaluables ("<functor>" <arity> "<proc-name>") ...)
   (callables ("<functor>" "<identity>" <arity> "<proc-name>") ...)
   (tellables ("<module>" "<functor>" <arity> "<proc-name>") ...)
+  (tellables-unqualified (any "<functor>" <arity> "<proc-name>" ...) ...)
   (inert-types <constraint-type> ...)
   <procedure>
   ...)
@@ -218,7 +219,7 @@ compilation.
   their argument variables (see [Store](#store)) — the trivial
   instance of *Delay Avoidance*. Honoring the entry changes only
   reactivation traffic, never a result, so a backend may ignore it;
-  the Scheme backend does. Optional on read within a supported
+  both runtimes honour it. Optional on read within a supported
   version: an absent entry declares no inert type, which changes no
   result. Present, possibly empty, in everything the compiler emits.
   (A dump that predates the entry is version 0 and is rejected by the
@@ -246,7 +247,7 @@ classify it without parsing its mangled name:
 | `(activate <type>)` | Activate procedure for constraint type `<type>`. |
 | `(occurrence <type> <occ> <rule-id> "<rule-name>" <loc>)` | Occurrence procedure: 1-based occurrence number `<occ>` of constraint type `<type>`, belonging to rule `<rule-id>` (the string is the rule's display name, and `<loc>` the source location of the rule's head, as `(loc <line> <col> "<file>")`). |
 | `(reactivate-dispatch)` | The reactivation dispatcher. |
-| `(function "<module>" "<name>" <arity>)` | A user-defined function, identified by its unmangled module, base name, and arity. |
+| `(function "<module>" "<name>" <arity>)` | A user-defined function, identified by its unmangled module, base name, and arity. An aggregate procedure uses this kind too, with the module `$aggregate`. |
 
 The roles of the generated procedures:
 
@@ -257,6 +258,7 @@ The roles of the generated procedures:
 | `occurrence_c_j(id, $X_0, ..., $X_n)` | Handles the j-th occurrence of constraint c. Iterates over partner constraints, checks guards, fires rules. Returns `true` (early drop) or `false`. | id, then values |
 | `reactivate_dispatch(susp)` | Checks the suspension's constraint type and calls the appropriate `activate_c`. | id |
 | `func_f(arg_0, ..., arg_n)` | Evaluates a user-defined function. | all values |
+| `aggregate_<rule>_<path>(...)` | Computes one aggregate of rule `<rule>` (see [aggregates.md](aggregates.md#implementation-notes)). No module component and no `func_` prefix. | all values |
 
 The active constraint's argument slots are `$X_0, …, $X_n`. The leading
 `$` matters: the runtime environment is flat per invocation, so a slot
@@ -520,18 +522,23 @@ the goal. An atom contributes no arguments of its own, a compound its
 own arguments; the remaining operands are evaluated and appended. Look
 up `<module>`, the goal's functor and the total argument count in the
 program's `tellables` table (see [Program](#program)) and call the
-`tell_*` procedure found with the arguments, un-dereferenced.
+`tell_*` procedure found with the arguments, un-dereferenced. If that
+misses and `<module>` is the prelude, look up functor and arity in
+`tellables-unqualified`.
 
-Three failures, with distinct kinds:
+Four failures:
 
 - an *unbound* goal is an insufficient-instantiation error, with the
   message `tell: goal is not sufficiently instantiated (unbound
   variable)`;
 - a goal that is neither an atom nor a compound is a general
   `tell: goal is not a constraint term` error;
-- a key absent from the table is a general
+- a key absent from both tables is a general
   `tell: no constraint <name>/<arity> is visible in module <module>`
-  error, with `<name>` in source spelling (`m:c` for `"m__c"`).
+  error, with `<name>` in source spelling (`m:c` for `"m__c"`);
+- a `tellables-unqualified` entry with more than one procedure is a
+  general `tell: constraint <name>/<arity> is ambiguous between …`
+  error.
 
 ### push-frame
 
@@ -582,7 +589,7 @@ guard's `if`, and it too changes nothing. That `if` tests what the user
 wrote as the guard, and the rule's aggregates. A head equality HNF made
 (a repeated variable, a constant) is tested by an `if` of its own around
 it, with an empty else: a head that does not match is no guard failure. Whether the rejection was a
-plain `false` or a soft failure on an unbound operand (a `soft-guard`
+plain `false` or a soft failure on an unbound operand (a `bsoft-guard`
 that caught an insufficient-instantiation error) is the runtime's to
 know, so the statement carries no payload.
 
@@ -970,6 +977,7 @@ Each suspension contains:
 | `id` | Unique constraint identifier. |
 | `args` | Array of argument values. |
 | `alive` | Boolean flag. |
+| `stored` | Boolean flag; makes `store` idempotent. |
 
 A simple implementation is a hash map from constraint type to an array
 of suspensions; [Iterator properties](#iterator-properties) gives the
@@ -1022,9 +1030,11 @@ procedure names follow `<prefix>_mymodule__leq2`:
 ```scheme
 (vm-program
   (version 4)
-  (program 1
-    (type-names (qualified "mymodule" "leq"))
-    1
+  (program 11
+    (type-names (qualified "mymodule" "leq")
+      ; ... the prelude's ten tell_list/N types elided
+      )
+    21
     (rule-names
       ; ... the prelude's tell_list/N rule names elided
       "reflexivity")
@@ -1036,9 +1046,13 @@ procedure names follow `<prefix>_mymodule__leq2`:
       ("/" "prelude:+" 2 "func_prelude____u2b__2")
       ; ... one entry per prelude function and lifted lambda elided
       )
-    (tellables)
-    ; ... the prelude's tell_list/N entries appear here too
-    (tellables-unqualified)
+    (tellables
+      ; ... the prelude's tell_list/N entries elided
+      )
+    (tellables-unqualified
+      (any "leq" 2 "tell_mymodule__leq2")
+      ; ... the prelude's tell_list/N entries elided
+      )
     (inert-types)
 
     ; tell_mymodule__leq2($X_0, $X_1): create, then activate.

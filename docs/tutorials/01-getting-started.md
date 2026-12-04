@@ -25,8 +25,8 @@ ychr --help
 
 `make install` puts `ychr` on your `$PATH` (usually `~/.cabal/bin` or
 `~/.local/bin`). `--help` lists the subcommands: `repl`, `run`,
-`compile`, `gen-driver`, `check`. `ychr FILE` with no subcommand is
-shorthand for `ychr repl FILE`.
+`compile`, `gen-driver`, `check`, `scheme-types`. `ychr FILE` with no
+subcommand is shorthand for `ychr repl FILE`.
 
 ## 3. The example program
 
@@ -109,14 +109,13 @@ R = 55
 
 `ychr compile examples/bakery.chr` writes the VM dump to `./program.vm`
 (`-t scheme` for a Scheme library, `-d DIR` for the directory).
-`ychr check` type-checks and is silent on success. `run`, `check`,
-`compile` and `gen-driver` take `--Werror`, which exits non-zero on a
-warning before the goal runs or the file is written. `run`, `compile`,
-`gen-driver` and `repl` also take `--no-check`, which skips the optional
-type checker entirely — the program check and the goal/query check —
-so a program with type errors still runs or compiles; `check`, which
-exists to type-check, never skips. All five commands also take
-`--dump-splices`, which prints the clauses declaration macros spliced
+`ychr check` type-checks and is silent on success. Every command takes
+`--Werror`, which exits non-zero on a warning before the goal runs or
+the file is written. Every command but `check` also takes `--no-check`,
+which skips the optional type checker entirely — the program check and
+the goal/query check — so a program with type errors still runs or
+compiles. All commands also take `--dump-splices`, which prints the clauses
+declaration macros spliced
 to stderr — see [macros.md](../reference/macros.md#dumping-the-splices).
 
 ## 6. Where to go next

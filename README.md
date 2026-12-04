@@ -61,25 +61,13 @@ ychr check file.chr                  # type-check only
 ychr compile -t scheme -d out file.chr
 ```
 
-`run`, `compile`, `gen-driver` and `repl` take `--no-check` to skip the
-optional type checker (program and goal checks); `check` always checks.
+Every command but `check` takes `--no-check` to skip the optional type
+checker (program and goal checks).
 
-`make test` runs the full test suite: the Haskell interpreter, the
-Scheme backend and runtime, the REPL, the type checker, the embedding
-example, and lint checks over the documentation. Besides GHC it needs
-`python3` with `pytest`, and Guile 3. The independent suites run
-concurrently (`make test JOBS=1` runs them one after another, though
-each suite still parallelizes internally), and
-[`pytest-xdist`](https://pypi.org/project/pytest-xdist/), when
-installed, shards the subprocess-heavy Scheme, REPL and type-checker
-suites across worker processes (`PYTEST_XDIST='-n 8' make test` picks a
-worker count).
-
-`make bench` runs the Haskell interpreter benchmarks and then the
-in-process Scheme benchmarks (Guile 3). The same Scheme programs run
-under Chez Scheme with `make bench-scheme-chez`, or both with
-`make bench-scheme-all` — see the
-[benchmarks guide](https://github.com/lortabac/ychr/blob/master/dev-docs/BENCHMARKS.md).
+`make test` runs the test suites (it also needs `python3` with `pytest`,
+and Guile 3) and `make bench` the benchmarks; see
+[CI.md](https://github.com/lortabac/ychr/blob/master/dev-docs/CI.md) and
+the [benchmarks guide](https://github.com/lortabac/ychr/blob/master/dev-docs/BENCHMARKS.md).
 
 Compiling to Scheme emits code that imports the YCHR Scheme runtime
 (`(ychr runtime)` and friends). That runtime lives in

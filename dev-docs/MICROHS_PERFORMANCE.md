@@ -1124,7 +1124,7 @@ item names its evidence in §5.
    the *check* arms add the per-session table to it. Together they outweigh the
    47 to 77 reductions a call saves (§7C.1's array element, item 8's bare array)
    at the call counts a `check` reaches — unmeasured for these runs, but well
-   short of the 1.83 M of the type-checker profile in `PROJECT.md` item 3. That
+   short of the 1.83 M host calls of the type-checker profile. That
    is the same arithmetic the first attempt failed on, and it does not move.
 
    Decision rule as item 1, and the same answer as the first attempt: this fails

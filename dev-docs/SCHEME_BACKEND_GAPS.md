@@ -230,8 +230,7 @@ generator threads the session into each of them.
 
 Reference contract for the boundary between `src/YCHR/Internal/Backend/Scheme.hs`
 and the runtime in `scheme/ychr/`. This is not a gap: both sides must satisfy
-it, and none of it is scheduled to change. `INVARIANTS.md` §5 records the same
-contracts from the invariant side.
+it, and none of it is scheduled to change.
 
 - **Import.** Every generated library imports `(ychr runtime)` alongside
   `(rnrs)` (`importClause`), so each runtime name the backend emits has to be
