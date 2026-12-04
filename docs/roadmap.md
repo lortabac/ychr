@@ -14,6 +14,7 @@ what is planned.
 - [x] [Macros](reference/macros.md)
 - [x] Labelled fields
 - [x] Dynamic tells
+- [x] Dynamic evaluation of terms
 
 ## Compiler
 
