@@ -1933,8 +1933,9 @@ reference's expected function type to the other two arguments:
 - In `apply2(fun max/2, 1, 2)`, the args constrain the substitution to
   `T := int`; the residual bound `'>'(int, int) -> bool` resolves
   against the declared signature.
-- In `apply2(fun max/2, "a", "b")`, the same mechanism produces
-  `'>'(string, string) -> bool`, which has no consistent declared
+- In `apply2(fun max/2, red, green)`, for a declared
+  `:- chr_type colour ---> red ; green`, the same mechanism produces
+  `'>'(colour, colour) -> bool`, which has no consistent declared
   signature; error `BoundUnsatisfied` (YCHR-60012).
 - In `apply2(fun max/2, X, Y)` with `X` and `Y` carrying no concrete
   type information, the substitution leaves `T` free and the bound
@@ -2493,6 +2494,10 @@ variable identities and cannot collide.
 
 #### Worked example — polymorphic `sorted`
 
+The `'<'` declaration below restates part of the prelude's, to keep the
+example self-contained. Compiled as is, it clashes with the prelude
+(YCHR-20001); leave it out or rename it.
+
 ```prolog
 :- open_class ('<'(int, int) -> bool), ('<'(float, float) -> bool).
 :- chr_constraint sorted(list(T)) requiring '<'(T, T) -> bool.
@@ -2555,7 +2560,9 @@ existing ones), and the constraint case shares the function case's.
 
 ### Worked examples
 
-**Example 1 — Polymorphic `max`.**
+**Example 1 — Polymorphic `max`.** The declarations restate part of the
+prelude's `'>'` and `max/2`. Compiled as is, they clash with the prelude
+(YCHR-20001); rename them to try the example.
 
 ```prolog
 :- class ('>'(int, int) -> bool), ('>'(float, float) -> bool).

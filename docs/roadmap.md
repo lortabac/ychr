@@ -162,7 +162,8 @@ page with a program editor and a REPL. See the
 - [ ] MicroHs compatibility. `mcabal build` builds the library and the
       `ychr` CLI, and the binary's commands run against resources
       decoded at build time by `make resources`; CI builds the same
-      target on every push and pull request (the `microhs` job), from
+      target on pushes to `master` and on pull requests, when the
+      change can affect it (the `microhs` job), from
       the pinned environment `make mhs-install` provides, without
       running any tests. The divergences that remain are tracked in
       [dev-docs/MICROHS_GAPS.md](../dev-docs/MICROHS_GAPS.md), and the

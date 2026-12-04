@@ -90,10 +90,10 @@ plain transformers — `StateT`, `ReaderT`, `WriterT` from `Control.Monad.Trans.
 **Use the CPS variant** `Control.Monad.Trans.Writer.CPS` for `Writer` —
 the strict and lazy variants leak space.
 
-Multiple layers stack concretely (no mtl): e.g. the renamer stacks two
-`Writer`s, one for warnings over one for errors
-(`Rename` in `src/YCHR/Internal/Rename.hs`), with `emitWarning` writing
-to the outer layer and `emitError` lifting past it to the inner one.
+Multiple layers stack concretely (no mtl): e.g. the renamer stacks a
+`StateT` (macro state) over two `Writer`s, one for warnings over one for
+errors (`Rename` in `src/YCHR/Internal/Rename.hs`), with `emitWarningIn`
+and `emitError` each lifting to their own layer.
 Give the stack a type alias and one named helper per lift you need,
 rather than sprinkling `lift`s at use sites.
 
@@ -153,16 +153,17 @@ Use qualified imports for container and utility modules:
 ```haskell
 import Data.IntMap.Strict qualified as IntMap
 import Data.Sequence qualified as Seq
-import Data.Text qualified as Text
+import Data.Text qualified as T
 ```
 
 Open imports are reserved for modules whose names are part of the codebase's
-shared vocabulary (the project's own AST modules, `Effectful`, etc.).
+shared vocabulary (the project's own AST modules, etc.).
 
 ## Mind compilation times
 
 Avoid features that pay a large compile-time cost unless the payoff is clear.
-`Generic` and `DeriveGeneric` are absent from `src/` for this reason; reach
+`Generic` and `DeriveGeneric` are absent from `src/` for this reason (except
+the opt-in `src/ghc/YCHR/Convert/Generic.hs`); reach
 for explicit instances or small helper functions instead.
 
 Avoid type families.
@@ -173,11 +174,12 @@ Avoid type families.
 committing:
 
 ```
-ormolu -i $(find src test -name '*.hs')
+make format
 ```
 
-Keep lines to roughly 90 characters or fewer. `ormolu` does not enforce a hard
-limit, so this is on the author: break long expressions, signatures, and
+Keep lines to roughly 90 characters or fewer. `ormolu` does not enforce a
+limit, but `make test-style` fails above 95. Break long expressions,
+signatures, and
 comments before they wrap. The only acceptable exception is an unusually long
 literal (a URL, a fixture string, a generated identifier) that cannot be split
 without harming readability.

@@ -522,8 +522,9 @@ constraints in guards, and YCHR has neither. Instead, the compiler
 lowers an aggregate in the occurrence procedure itself:
 
 - An aggregate is a compiler-generated procedure (named
-  `$aggregate:aggregate_<rule>_<index>`, so no user function collides
-  with it): a nested `Foreach` over the goal's constraints, with the
+  `aggregate_<rule>_<path>`, in the pseudo-module `$aggregate`, so no
+  user function collides with it): a nested `Foreach` over the goal's
+  constraints, with the
   shared variables as index conditions and the variables an earlier
   conjunct bound, folding into a local with `AssignVal`. It returns the
   result or `nothing`. The occurrence calls it inside a `BSoftGuard`,

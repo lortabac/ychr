@@ -61,8 +61,8 @@ ychr check file.chr                  # type-check only
 ychr compile -t scheme -d out file.chr
 ```
 
-`run`, `compile`, `gen-driver` and `repl` take `--no-check` to skip the
-optional type checker (program and goal checks); `check` always checks.
+Every command but `check` takes `--no-check` to skip the optional type
+checker (program and goal checks).
 
 `make test` runs the test suites (it also needs `python3` with `pytest`,
 and Guile 3) and `make bench` the benchmarks; see

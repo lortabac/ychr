@@ -7,9 +7,10 @@ variable is declared with a declaration macro:
 :- use_module(library(state)).
 :- use_module(library(pairs)).
 
-:- chr_type key ---> count ; name.
+:- chr_type key ---> count ; total ; name.
 
 :- state(count, int).
+:- state(total, int).
 :- state(name, string).
 ```
 
@@ -47,8 +48,8 @@ after Haskell's runState:
 counted(R) <=> R is run_state(count, 1, quote([step, step])).
 
 pair_run(A, B) <=>
-    [pair(count, A), pair(name, B)] is
-        run_states([pair(count, 1), pair(name, "x")], quote([swap])).
+    [pair(count, A), pair(total, B)] is
+        run_states([pair(count, 1), pair(total, 10)], quote([swap])).
 ```
 
 `run_state(K, V, quote(Goal))` creates `K` at `V`, runs `Goal` and
@@ -110,8 +111,10 @@ new_count(1), put_count("a").   % type error: string vs int
 variable makes the holder polymorphic, and the generated rules then fail
 the type checker. So is a `_`, as in `:- state(k, _).`
 
-The runner's own values are not checked. `KVs` is a `list(pair(K, any))`,
-and the goal's constraints are told by their bare name with the prelude's
+The runner's own values are not checked against the keys' types (the
+values of one list literal must still share a type). `KVs` is a
+`list(pair(K, any))`, and the goal's constraints are told by their bare
+name with the prelude's
 `tell_list/1`, so a dynamically told goal bypasses the checker: a
 `pair(K, V)` of the wrong type is accepted and runs, and only a goal that
 names no constraint is an error. That bare-name resolution is

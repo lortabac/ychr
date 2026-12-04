@@ -53,7 +53,9 @@ Declaration directives take comma-separated lists:
 `:- chr_constraint a/1, b/2.` Any other directive is a
 [declaration macro](macros.md#using-a-declaration-macro) use. If no
 such macro is visible, it's an error (`UnknownDirective`, YCHR-15024),
-so delete foreign Prolog directives like `:- dynamic`.
+so delete foreign Prolog directives like `:- dynamic(foo/1)`. (Written
+without parentheses, `:- dynamic foo/1.` is a syntax error, YCHR-50001:
+`dynamic` is not an operator.)
 
 ## Rules
 
@@ -101,8 +103,8 @@ is an *unnamed* module with the same visibility; diagnostics call it
 `<a>` for `a.chr`. Several header-less files may be combined, but two
 inputs may not carry the same module name — whether written with an
 explicit `:- module` or taken from the same basename — and are rejected
-(`YCHR-10004`). An unqualified reference to a name declared in more
-than one module is ambiguous and rejected.
+(`YCHR-10004`). Header-less modules do not see each other's names. To
+import one, give it a `:- module` header.
 
 Names are qualified with their defining module; unqualified references
 resolve through the module's imports. Data constructors and atoms are
@@ -840,8 +842,8 @@ step(1)
 done(1)
 ychr> run([quote(nope)], 1).
 === runtime error ===
-tasks.chr:7:1: YCHR-60001
-<<rule __rule_24>>
+tasks.chr:8:1: YCHR-60001
+<<rule __rule_25>>
 CHR runtime error: tell: no constraint nope/1 is visible in module tasks
 run([G | Gs], X)
 ```
@@ -983,10 +985,9 @@ nonzero(X) <=> X \== 0 | count(X).
 expressions and are evaluated first, as everywhere else (see
 [Tell-side evaluation](#tell-side-evaluation)). `1 + 1 \== 2` is
 therefore false — the left operand is the value `2` before the
-comparison runs — while a variable bound to an unevaluated term is
-compared as the data it holds: `T = 1 + 1, T \== 2` is false, but
-`T = 1 + 1, T \== quote(1 + 1)` is true. That differs from Prolog,
-where `1 + 1 \== 2` is true.
+comparison runs. That differs from Prolog, where it is true. A variable
+bound to an unevaluated term is compared as the data it holds:
+`T = 1 + 1, T \== 2` is true, since `T` holds the compound and not `2`.
 
 Two distinct unbound variables are `==` neither way round — they are
 `\==` — while `X \== X` is false. Being structural, `\==` is not a
@@ -1191,7 +1192,7 @@ constructor is a runtime error:
 ```
 ychr> X is get_field(r, rect(1.0, 2.0)).
 === runtime error ===
-libraries/prelude.chr:292:1: YCHR-60001
+libraries/prelude.chr:314:1: YCHR-60001
 <<function prelude:panic/1>>
 get_field(circle::r): not a circle/1
 panic(S) -> host:panic(S)
@@ -1410,8 +1411,9 @@ there is `YCHR-20050`. Arguments are evaluated before the call;
 the result flows back as an ordinary value. `host` is reserved and
 cannot name a user module (`YCHR-16019`).
 
-The prelude wraps every host arithmetic, comparison and string
-operation it relies on, so most programs never write `host:`.
+The prelude, `library(strings)` and `library(files)` wrap the host
+arithmetic, comparison, string and file operations, so most programs
+never write `host:`.
 
 ## Scheme backend portability
 
