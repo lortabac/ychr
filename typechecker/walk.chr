@@ -1,5 +1,5 @@
-% The checking walk: declarations, then rules, then function equations —
-% or, for a query, declarations and then goals.
+% The checking walk: declarations, then rules, then function equations.
+% For a query, declarations and then goals.
 %
 % This module decides *what* to ask the solver: it walks the encoded
 % AST and tells `check_*` constraints into `solver.chr`. The
@@ -9,8 +9,8 @@
 %
 % Why rules and not functions: a function can neither tell a constraint
 % nor make a fresh logical variable, and the walk does both at nearly
-% every node. Everything that needs neither — the environment lookups,
-% the source-type encoding, the assoc-list bookkeeping — stays a pure
+% every node. Everything that needs neither (the environment lookups,
+% the source-type encoding, the assoc-list bookkeeping) stays a pure
 % function, in this file or in `env.chr` / `skel.chr`.
 %
 % `class_eq_search` is exported not because another module calls it but
@@ -98,7 +98,7 @@ slot_or_any(nothing) -> ty_any.
 
 % A shadowing binding goes in front: `assoc_get` stops at the first
 % match, so prepending is a left-biased union. Two callers
-% shadow — a lambda's parameters, which must neither inherit an
+% shadow: a lambda's parameters, which must neither inherit an
 % enclosing variable's type nor leak their own back out, and a
 % function-body `is`, which rebinds its variable to a fresh slot.
 :- function scope_shadow(scope, list(pair(any, ty))) -> scope.
@@ -134,7 +134,7 @@ encode_ty(TVars, tfunx(Args, Ret)) ->
 encode_tys(TVars, Ts) -> maplist(fun(T) -> encode_ty(TVars, T) end, Ts).
 
 % One `nbound` per bound of a declaration, against the declaration's
-% shared type-variable map — which is what lets a single `copy_term` at
+% shared type-variable map, which lets a single `copy_term` at
 % the use site freshen the signature and its bounds consistently.
 :- function encode_bounds(list(pair(string, ty)), list(bound_sig)) -> list(bound_named).
 encode_bounds(TVars, Bs) -> maplist(fun(B) -> encode_bound(TVars, B) end, Bs).
@@ -163,12 +163,12 @@ bound_sig_vars(bound_sig(_, _, Args, Ret, _)) ->
 
 % The distinct type-variable names of a declaration, ascending.
 %
-% The order is load-bearing, not cosmetic: a rigid type variable's
-% synthetic id is user-visible (`T#0` in an inconsistency message), and
-% one id is allocated per distinct name in this order — ascending, not
-% order of appearance (`test/golden/typecheck_tvar_order/`). Flexible
-% allocation does not care, but it goes through the same sort so there
-% is one rule to remember.
+% The order is load-bearing: a rigid type variable's synthetic id is
+% user-visible (`T#0` in an inconsistency message), and one id is
+% allocated per distinct name in this order, ascending, not order of
+% appearance (`test/golden/typecheck_tvar_order/`). Flexible allocation
+% does not care, but it goes through the same sort so there is one rule
+% to remember.
 :- function sort_unique_tvars(list(string)) -> list(string).
 sort_unique_tvars(Vs) -> sort_by(fun(A, B) -> A < B end, distinct(Vs)).
 
@@ -191,7 +191,7 @@ tvar_slots(Vs, TVars) ->
     encode_one_sig(fun_sig, fun_sig_t),
     encode_sigs(list(fun_sig), list(fun_sig_t)).
 
-% A flexible slot is just an unbound variable, so there is nothing to
+% A flexible slot is an unbound variable, so there is nothing to
 % build: the pair's value stays as it was created.
 alloc_flex_tvars_nil @
     alloc_flex_tvars([], Out) <=> Out = [].
@@ -216,7 +216,7 @@ alloc_rigid_tvars_cons @
 
 % The declaration-site rigid supply. It counts *up* from 0 while the
 % solver's own `rigid_supply` counts down from -1, so the two ranges
-% cannot collide — and this is the range a reader actually sees, since
+% cannot collide. This is the range a reader sees, since
 % every polymorphic declaration's own parameters are allocated from it.
 %
 % The pin cell is a body-only variable, i.e. a fresh unbound logical
@@ -278,11 +278,11 @@ encode_sigs_cons @
 % site does can pollute it.
 %
 % The facts are built as *data* first and told from the list, rather
-% than told directly at each declaration. That is what lets the
-% class-function overload search hand a whole declaration environment
-% to each attempt (`retell_decls` below) instead of re-deriving it from
-% the AST every attempt — which was 38% of all the time the checker
-% spent on the golden corpus.
+% than told directly at each declaration. That lets the class-function
+% overload search hand a whole declaration environment to each attempt
+% (`retell_decls` below) instead of re-deriving it from the AST every
+% attempt, which was 38% of all the time the checker spent on the
+% golden corpus.
 
 % One declaration fact, as a term. One constructor per solver
 % constraint the declarations produce, with the same argument types.
@@ -327,7 +327,7 @@ tell_decls1 @
 % the attempt would corrupt the outer one silently. So the list is not
 % the caller's own: `class_eq_try1` hands the search a `copy_term` of
 % it, made once per equation, and the facts told here share variables
-% only with that copy. Between attempts nothing needs copying again —
+% only with that copy. Between attempts nothing needs copying again:
 % a failed attempt's bindings, to the copy included, are undone by the
 % trail, and the attempt that fits is committed into a copy nobody
 % else holds. The copy is also what the search driver requires of its
@@ -342,8 +342,8 @@ tell_decls1 @
 % first. Keep the copy.
 %
 % The whole list is copied in ONE call, and that is load-bearing: a
-% bounded declaration contributes two facts — the signature and the
-% bounds — whose type variables are shared, and the use site pairs them
+% bounded declaration contributes two facts (the signature and the
+% bounds) whose type variables are shared, and the use site pairs them
 % in a single rule head (`bounded_function_match`). Freshen them
 % independently and the bound lands at variables the call never binds,
 % so it stays residual and succeeds silently.
@@ -510,7 +510,7 @@ walk_rules_cons @
 % A rule is one checking unit: head, guards and body share a unit id
 % even though each section is attributed to its own source annotation.
 % HNF-synthetic guards are attributed to the *head*, where the patterns
-% they were derived from are written — a rule with no user guard has no
+% they were derived from are written: a rule with no user guard has no
 % guard text at all.
 %
 % The sections are gathered in the order the rule runs
@@ -579,7 +579,7 @@ head_cons_check_cons @
 % allocates the constraint's declared type parameters as fresh **rigid**
 % identities, per occurrence, and types the head's variables through the
 % declared argument types. Rigidity is what makes the body correct for
-% an arbitrary instantiation — the store is a heterogeneous multiset, so
+% an arbitrary instantiation: the store is a heterogeneous multiset, so
 % two occurrences of one polymorphic constraint may match independently
 % chosen instances. Where matching does force two occurrences to agree,
 % HNF turns the sharing into a `guard_equal`, whose evidence merges the
@@ -609,7 +609,7 @@ type_of_head_args_wild @
     type_of_head_args(S, As, Rest),
     Out = [_Slot | Rest].
 
-% Source-variable type first, declared type second — the argument order
+% Source-variable type first, declared type second: the argument order
 % the `tc_unify` rules read. Stops at the shorter list, as `zipWithM_`
 % does.
 unify_zip_nil @
@@ -630,7 +630,7 @@ unify_zip_cons @
 % through an ambient signature polymorphic.
 %
 % Entries for one `(name, arity)` accumulate; the order among them is
-% not observable — resolution requires every surviving candidate to be
+% not observable: resolution requires every surviving candidate to be
 % equal after substitution, and bound discharge is an existence check.
 :- function add_ambients(list(pair(amb_key, list(fun_sig_t))),
                          list(bound_sig), list(pair(string, ty)))
@@ -657,17 +657,18 @@ add_ambient(Acc, bound_sig(N, _, Args, Ret, _), TVars) ->
 %   * `Agg` in that scope, as an `aggregator(W, E, R)`;
 %   * its goal, `Element` and nested aggregates in a scope of its own,
 %     at a fresh level `[Id | L]` (`child_level`), so that no sibling
-%     aggregate shares it. Its locals and the copies of the shared names its
-%     goal matches get fresh slots there, which shadow the outer ones;
+%     aggregate shares it. Its locals and the copies of the shared
+%     names its goal matches get fresh slots there, which shadow the
+%     outer ones;
 %   * the copies linked one way to the outer names (`link_unify`);
 %   * the result pattern back in the enclosing scope, at level `L`.
 %
 % A selection has no aggregator. Its goal is checked twice: once like
 % extra heads, at level `L`, with its shared names linked both ways;
 % and once like a plain aggregate's, at a fresh child level, where the
-% key comparison
-% is made. That second check repeats what the first reported, so its
-% mode (`mode_copy`) reports nothing but the key comparison.
+% key comparison is made. That second check repeats what the first
+% reported, so its mode (`mode_copy`) reports nothing but the key
+% comparison.
 %
 % The scopes come from the binder fields Desugar computed, so the
 % checker agrees with the compiler on them by construction.
@@ -903,11 +904,10 @@ unscoped(S, Vs) ->
 % Guards
 % ---------------------------------------------------------------------
 %
-% The list is processed
-% left-to-right, threading the constructor each `guard_match`
-% established into the `guard_getarg`s that read the same term. Keying
-% by operand rather than remembering the most recent match is
-% load-bearing: HNF decomposes a compound depth-first, so a nested
+% The list is processed left-to-right, threading the constructor each
+% `guard_match` established into the `guard_getarg`s that read the same
+% term. Keying by operand rather than remembering the most recent match
+% is load-bearing: HNF decomposes a compound depth-first, so a nested
 % pattern's match sits *between* its parent's extractions.
 %
 % The two scopes differ only in what their diagnostics point at, and are
@@ -937,7 +937,7 @@ check_guards_cons @
 
 % An evidence form: ask-equality succeeds only on structurally identical
 % terms, so the two positions agree on their outermost type constructor
-% whenever the guard passes. `eq_unify` carries the second reading too —
+% whenever the guard passes. `eq_unify` carries the second reading too:
 % the two HNF halves of a repeated source variable are one variable, so
 % a still-flexible half binds rather than staying inert. The operands
 % are structural positions and are typed as such; the relation is
@@ -1010,7 +1010,7 @@ getarg_scrutinee1 @
 
 % The match on this same term already resolved the field's type at the
 % instantiation it determined, so unifying against its slot avoids
-% consulting the scrutinee's type a second time — which is what breaks
+% consulting the scrutinee's type a second time, which is what breaks
 % extraction at a rigid scrutinee.
 getarg_slot_matched @
     getarg_slot(SynthS, V, _, _, _, just(Slot)) <=>
@@ -1022,7 +1022,7 @@ getarg_slot_unmatched @
 
 % No usable match on this term: resolve the field type from the
 % constructor declaration instead. An index past the declared arity is
-% left alone — the arity walk reports that site already.
+% left alone: the arity walk reports that site already.
 getarg_declared_within @
     getarg_declared(SynthS, V, Operand, Idx, Con) <=>
     within_con_arity(scope_cons(SynthS), Con, Idx) |
@@ -1054,7 +1054,7 @@ idx_within(Idx, just(Info)) -> Idx < con_arity(Info).
 % contributes the fact its declaration promises: the variable's slot is
 % the declared type, at fresh flexible parameters, instantiated the way
 % `encode_one_sig` instantiates a signature. The declaration is an
-% axiom — the equations are never inspected, and a host call could not
+% axiom: the equations are never inspected, and a host call could not
 % be inspected at all. Any other call shape contributes nothing, and
 % nothing here keys off a function name: the lookup goes through the
 % program's declared refinements.
@@ -1069,7 +1069,7 @@ tell_refinement_fact_none @
     tell_refinement_fact(_, _, nothing) <=> true.
 
 % The fact the guard establishes goes first and the type the position
-% already has second — the order the inaccessible-branch message reads
+% already has second, the order the inaccessible-branch message reads
 % them in. Both are whole types, so the depth starts at `ev_top`.
 %
 % The parameter slots are allocated flexible for uniformity with
@@ -1088,9 +1088,9 @@ tell_refinement_fact_some @
 % Body goals
 % ---------------------------------------------------------------------
 %
-% A rule body's variable slots are fixed for the
-% whole body: nothing a goal does replaces them, because nothing narrows
-% `any` and no other state flows left to right.
+% A rule body's variable slots are fixed for the whole body: nothing a
+% goal does replaces them, because nothing narrows `any` and no other
+% state flows left to right.
 
 :- chr_constraint
     check_body_goals(scope, list(body_goal)),
@@ -1181,9 +1181,9 @@ emit_constraint_use1 @
 % Expression typing
 % ---------------------------------------------------------------------
 %
-% Each `expr`
-% constructor maps to one solver query; the call-versus-constructor
-% split was decided by the resolver, so nothing here re-derives it.
+% Each `expr` constructor maps to one solver query; the
+% call-versus-constructor split was decided by the resolver, so nothing
+% here re-derives it.
 %
 % An `Out` left unbound *is* the answer wherever the type is not known
 % before the solver runs: a wildcard's type, and the result slot of a
@@ -1280,7 +1280,7 @@ type_of_exprs_cons @
     Out = [T | Rest].
 
 % Structural positions: the operands of `=`. The runtime treats these
-% positions structurally, so the checker must too — a compound whose
+% positions structurally, so the checker must too: a compound whose
 % functor names a declared function is a symbolic term typed `any`, not
 % a call, so no use check is emitted and no warning drawn. Constructor
 % typing still applies, recursing structurally into the fields.
@@ -1358,7 +1358,7 @@ type_of_ctor1 @
     type_of_ctor_known(S, Pos, N, Args, Out).
 
 % A constructor at its declared arity emits the use check; everything
-% else — an unknown name, or a known one at the wrong arity — is typed
+% else (an unknown name, or a known one at the wrong arity) is typed
 % `any`, with the arguments still walked. Gating on the arity is what
 % keeps a spurious inconsistency off a site the arity walk already
 % reports.
@@ -1390,8 +1390,8 @@ alloc_lambda_params_repeat @
     alloc_lambda_params(Ps, Acc, Bindings, Rest),
     Tys is [slot_or_any(assoc_get(V, Acc)) | Rest].
 
-% The unification comes first so that `T` — a slot that exists only
-% here — is allocated before the recursive call carries it into the
+% The unification comes first so that `T` (a slot that exists only
+% here) is allocated before the recursive call carries it into the
 % accumulator: a variable nested inside a constraint argument is not
 % introduced by the call, only a top-level one is.
 alloc_lambda_params_var @
@@ -1409,10 +1409,9 @@ alloc_lambda_params_wild @
 % ---------------------------------------------------------------------
 %
 % A call routes through the ambient form when its target name has
-% ambient signatures in this scope — i.e. the call sits under a
-% bounded constraint's head occurrence — and through the plain form
-% otherwise;
-% the solver handles both with the same resolution mechanism.
+% ambient signatures in this scope (the call sits under a bounded
+% constraint's head occurrence), and through the plain form otherwise.
+% The solver handles both with the same resolution mechanism.
 
 emit_function_call1 @
     emit_function_call(S, N, ArgTys, RetTy) <=>
@@ -1562,7 +1561,6 @@ walk_fun_eqs_cons @
 % keeps a call resolved through an ambient signature polymorphic, and
 % what makes an unbounded polymorphic body calling an overloaded
 % operator at its own type parameter fail rather than silently pass.
-% One equation against the function's single declared signature.
 check_equation1 @
     check_equation(Env, FName, fun_sig(ArgTys, RetTy), Bounds,
                    ann(EAnn, ELoc, Eq), Unit) <=>
@@ -1581,8 +1579,8 @@ check_equation1 @
                       TVars, fun_sig(ArgTys, RetTy), Bounds, Eq).
 
 % Bounds, then parameters, then guards, then the prelude statements,
-% then the result. The order is the operational one — an equation's
-% guards run after pattern matching and before the right-hand side —
+% then the result. The order is the operational one (an equation's
+% guards run after pattern matching and before the right-hand side)
 % and it is load-bearing: a guard's typing fact must already be told
 % when the prelude's and the result's constraints are gathered.
 %
@@ -1610,9 +1608,9 @@ tell_equation_bounds_nil @
 % bounds at these same rigids, so `discharge_bound_ok_amb`'s existential
 % test always finds an exactly-equal witness and `discharge_bound_fail`
 % can never rule every candidate out. The check therefore cannot report
-% anything, and no golden covers it — deleting it leaves the whole
-% corpus green. It is kept because the emission is uniform — every
-% equation of a bounded function tells its own function's bounds — and
+% anything, and no golden covers it: deleting it leaves the whole
+% corpus green. It is kept because the emission is uniform (every
+% equation of a bounded function tells its own function's bounds) and
 % because the discharge rules are the solver's and may grow: a bound
 % that stops being self-satisfying should start failing here.
 tell_equation_bounds_cons @
@@ -1625,10 +1623,10 @@ tell_equation_bounds_cons @
 % --- Prelude statements ---------------------------------------------
 %
 % Only `fun_is` changes the scope: it rebinds its variable to a
-% *fresh* slot, mirroring the
-% runtime's lexical shadowing (`compileFunStmt` emits a `LetVal`, not a
-% unification), so later statements and the result expression see the
-% new slot while the right-hand side is still typed against the old one.
+% *fresh* slot, mirroring the runtime's lexical shadowing
+% (`compileFunStmt` emits a `LetVal`, not a unification), so later
+% statements and the result expression see the new slot while the
+% right-hand side is still typed against the old one.
 
 check_fun_stmts_nil @
     check_fun_stmts(S, [], Out) <=> Out = S.
@@ -1639,7 +1637,7 @@ check_fun_stmts_cons @
     check_fun_stmts(S2, Sts, Out).
 
 % The right-hand side is typed first, against the scope the statement
-% starts in, and only then is the shadowing slot decided — which is the
+% starts in, and only then is the shadowing slot decided, which is the
 % order that makes `N is N + 1` check against the outer `N`.
 check_fun_stmt_is @
     check_fun_stmt(S, fun_is(V, E), Out) <=>
@@ -1684,19 +1682,19 @@ check_fun_stmt_apply @
 % ---------------------------------------------------------------------
 %
 % Each equation of a multi-signature class function must check under
-% at least one declared signature, with its
-% parameters typed by that signature's argument types and its result
-% checked against that signature's return type. Signatures are tried in
-% declaration order and the search stops at the first that fits; an
-% equation that fits none reports one `no_matching_overload`.
+% at least one declared signature, with its parameters typed by that
+% signature's argument types and its result checked against that
+% signature's return type. Signatures are tried in declaration order
+% and the search stops at the first that fits; an equation that fits
+% none reports one `no_matching_overload`.
 %
 % That is a search, and it is written as one: one
 % `run_chr_session_ep/1` per equation (`library(meta)`'s `solve/1` on a
-% fresh session) over a `;` chain of attempts (`library(search)`),
-% where an attempt that does not fit ends in `fail/0` and the driver
-% undoes everything it did — its diagnostics, its bindings, its rigid
-% pins — before trying the next signature. An attempt's diagnostics describe the
-% failed fit rather than the program and never leave the search;
+% fresh session) over a `;` chain of attempts (`library(search)`). An
+% attempt that does not fit ends in `fail/0`, and the driver undoes
+% everything it did (its diagnostics, its bindings, its rigid pins)
+% before trying the next signature. An attempt's diagnostics describe
+% the failed fit rather than the program and never leave the search;
 % that includes its warnings, since under a candidate signature a
 % contradicting evidence fact counts as failure of that candidate and
 % emits nothing. Suppression runs inside the attempt, so a surviving
@@ -1706,10 +1704,10 @@ check_fun_stmt_apply @
 % A runtime error inside an attempt is *not* a failed fit. Search lets
 % it propagate, so a bug in the checker surfaces as itself and reaches
 % the caller of `ychr check` as YCHR-60001, rather than as a spurious
-% `no_matching_overload`. That matters here more than it looks: the
-% walkers are deliberately partial, and a function with no matching
-% equation is the net that catches a drift between them and the
-% encoder (see `ast.chr`'s header). The net now escapes.
+% `no_matching_overload`. That matters here: the walkers are partial
+% on purpose, and a function with no matching equation is the net that
+% catches a drift between them and the encoder (see `ast.chr`'s
+% header).
 %
 % Nothing an attempt binds reaches the caller's facts: the environment
 % is ground AST, and the declaration facts the search sees are a copy
@@ -1748,10 +1746,10 @@ class_eqs_cons @
     class_eq_try(Env, Facts, N, Eq, Sigs),
     class_eqs(Env, Facts, N, Sigs, Eqs).
 
-% One equation. The search runs in a fresh, empty session —
-% `run_chr_session_ep` is `solve` without the copy of the caller's store
-% — so the attempts cannot see the program-wide reports, and
-% the winning attempt's diagnostics die with the session. What crosses
+% One equation. The search runs in a fresh, empty session
+% (`run_chr_session_ep` is `solve` without the copy of the caller's
+% store), so the attempts cannot see the program-wide reports, and the
+% winning attempt's diagnostics die with the session. What crosses
 % back out is the boolean and the committed solution's values of the
 % goal's variables. The facts go in as a copy, made in one call; see
 % `retell_decls` for why.
@@ -1767,8 +1765,8 @@ class_eq_result_fitted @
     class_eq_result(_, _, _, true) <=> true.
 
 % The whole search failed: the equation fits none of the signatures.
-% The diagnostic is attributed to no unit — it belongs to the function
-% as a whole rather than to one of its equations' checking units — so
+% The diagnostic is attributed to no unit (it belongs to the function
+% as a whole rather than to one of its equations' checking units), so
 % it suppresses nothing.
 %
 % The name travels wrapped in `source_name`, which asks the decoder for
@@ -1786,7 +1784,7 @@ class_eq_result_none @
 
 % Inside the search: declaration order, stop at the first fit. The
 % choice is written with `;` rather than a flat `alt` list because that
-% is the sentence the spec states — tried in declaration order, first
+% is the sentence the spec states: tried in declaration order, first
 % fit wins. What it costs against the flat form, at the two or three
 % signatures a class function has, is the nesting (one choice point per
 % remaining suffix instead of one for the whole list) and one extra
@@ -1834,7 +1832,7 @@ class_attempt1 @
     collect_warnings(Warns),
     attempt_result(verdict_of(Errs, suppress_warnings(Errs, Warns))).
 
-% A fitting attempt just stops: the branch reaches quiescence with no
+% A fitting attempt stops: the branch reaches quiescence with no
 % `alt` left alive, which is what makes it the solution `solve` commits
 % to. A failing one abandons the branch, and the driver moves on to the
 % next signature.
@@ -1852,11 +1850,10 @@ verdict_of(_, _) -> attempt_failed.
 % Goals
 % ---------------------------------------------------------------------
 %
-% A query's goals are checked exactly like a rule body — same
-% `check_body_goal`, same declarations — with two
-% differences the shape below spells out: the whole goal list shares one
-% variable scope, so a name two goals mention denotes one slot, and each
-% goal is nonetheless its own checking unit, so a goal's own error
+% A query's goals are checked like a rule body (same `check_body_goal`,
+% same declarations), with two differences: the whole goal list shares
+% one variable scope, so a name two goals mention denotes one slot, and
+% each goal is still its own checking unit, so a goal's own error
 % suppresses only its own warnings.
 %
 % That second half is unobservable today: the only warning the checker

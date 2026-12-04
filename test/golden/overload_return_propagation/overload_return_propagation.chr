@@ -3,12 +3,11 @@
 
 % Regression test: when an overloaded class call's argument types
 % narrow to a unique signature, the chosen signature's return type
-% must propagate to the call site. Previously, `filter_consistent`
-% built its result list via `[Sig | filter_consistent(...)]` where
-% the recursive call sat inside a compound term and was therefore
-% left unevaluated by the compiler. The patterns of `resolve_one`
-% (and friends) never matched the resulting partially-evaluated
-% list, so the return type silently failed to propagate.
+% must propagate to the call site. It silently does not if the
+% compiler leaves a call nested in a compound term unevaluated: a
+% checker function that builds its result as
+% `[Sig | filter_consistent(...)]` then returns a partially-evaluated
+% list that no pattern of its callers matches.
 
 :- chr_constraint go(string).
 

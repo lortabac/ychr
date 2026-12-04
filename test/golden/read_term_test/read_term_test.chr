@@ -29,7 +29,7 @@ tagged(false, R) <=> R = no.
 
 % A parsed `_` is a fresh logical variable, exactly as in source: the
 % constraint told with it observes it, so `f`'s own `N = 1` binding
-% sticks and `chk(1)` fires. Were `read_term_from_string("_")` still the
+% sticks and `chk(1)` fires. Were `read_term_from_string("_")` the
 % non-binding wildcard value, `N = 1` would be a silent no-op and
 % `chk(1)` would never be told, leaving `R` unbound.
 :- chr_constraint observed/1, f/1, chk/1, out/1, gather/1.

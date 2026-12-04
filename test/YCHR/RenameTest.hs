@@ -28,12 +28,11 @@ import YCHR.Internal.Rename
 import YCHR.Internal.Rename qualified as Rn
 import YCHR.TestHelpers (algebraicTD)
 
--- | Test-local wrapper that forwards to 'Rn.renameProgram' with empty
--- rename inputs (no operator-export map and no trailing-loc map). It
--- also runs 'rewriteImports' so tests can build plain parsed 'Module's
--- with the DSL while the renamer consumes 'CollectedModule's (as it
--- does in the real pipeline). The module-list-only signature keeps
--- existing tests concise.
+-- | 'Rn.renameProgram' with empty rename inputs (no operator-export map
+-- and no trailing-loc map). It also runs 'rewriteImports', so tests
+-- build plain parsed 'Module's with the DSL while the renamer consumes
+-- 'CollectedModule's, as in the real pipeline. Taking only the module
+-- list keeps the tests short.
 renameProgram ::
   [Module] ->
   Either [Diagnostic RenameError] (Renamed [CollectedModule])
@@ -982,9 +981,9 @@ warningTests =
         ws <- warningsOf [m]
         ws @?= [],
       testCase "warns on unknown data constructor in NoResolve mode (head arguments)" $ do
-        -- Per the user's "warn everywhere" choice, the renamer emits
+        -- The renamer warns everywhere: it emits
         -- 'UndeclaredDataConstructor' for unknown atoms/compounds in head
-        -- pattern position as well as resolving contexts.
+        -- pattern position as well as in resolving contexts.
         let m =
               module' "M"
                 `declaring` ["c" // 1]
@@ -1090,11 +1089,10 @@ warningTests =
         ws <- warningsOf [m]
         ws @?= [],
       testCase "lambda inside quote(...) stays opaque" $ do
-        -- Negative companion to the lambda fix: 'quote(fun(X) -> X end)'
-        -- must NOT be recognized as a lambda (the user has explicitly
-        -- opted into raw compound shape). The relaxed lambda guard
-        -- skips 'NoResolveQuoted' for exactly this reason; this case
-        -- locks that contract in.
+        -- Negative companion to the lambda case: 'quote(fun(X) -> X end)'
+        -- must NOT be recognized as a lambda (the user asked for the
+        -- raw compound shape). The lambda guard skips
+        -- 'NoResolveQuoted' for this reason.
         let m =
               module' "M"
                 `declaring` ["c" // 1]
@@ -1105,13 +1103,12 @@ warningTests =
         ws @?= [],
       testCase "funref inside quote(...) stays opaque" $ do
         -- Funref counterpart to the lambda-inside-quote/1 case. The
-        -- relaxed funref guard ('mode /= NoResolveQuoted') means a
-        -- funref outside 'quote/1' resolves; inside 'quote/1' it must
-        -- remain a literal compound. 'f' is *not* declared as a
-        -- function in this module, so if the funref arm fired
-        -- 'resolveName' would emit an UnknownName error and the
-        -- compile would fail — the program rename-succeeds only
-        -- because the funref arm correctly skips 'NoResolveQuoted'.
+        -- funref guard ('mode /= NoResolveQuoted') resolves a funref
+        -- outside 'quote/1'; inside 'quote/1' it must remain a literal
+        -- compound. 'f' is *not* declared as a function in this
+        -- module, so if the funref arm fired, 'resolveName' would emit
+        -- an UnknownName error and the compile would fail. The rename
+        -- succeeds only because the arm skips 'NoResolveQuoted'.
         let m =
               module' "M"
                 `declaring` ["c" // 1]

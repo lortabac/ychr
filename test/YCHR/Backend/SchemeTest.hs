@@ -7,8 +7,8 @@
 -- escape only when a @Return@ is trapped inside a 'Foreach' or
 -- 'DrainReactivationQueue' body (see 'YCHR.Internal.Backend.Scheme'). A
 -- non-tail-recursive user function routed through the escape path captures
--- a continuation on every call — the backend's main recursion cost; these
--- tests pin the shape so it cannot come back silently.
+-- a continuation on every call, which is the backend's main recursion
+-- cost. These tests pin the shape so it cannot come back silently.
 module YCHR.Backend.SchemeTest (tests) where
 
 import Data.Text (Text)
@@ -191,8 +191,8 @@ assertNotInfix needle haystack =
 -- Sources
 -- ---------------------------------------------------------------------------
 
--- | A non-tail-recursive user function plus a constraint that calls it —
--- the shape whose generated code was dominated by one @call\/cc@ per
+-- | A non-tail-recursive user function plus a constraint that calls it.
+-- On the escape path this shape would cost one @call\/cc@ per
 -- recursion level (and one per prelude arithmetic helper).
 sumSource :: Text
 sumSource =

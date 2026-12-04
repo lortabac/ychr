@@ -2,12 +2,11 @@
 
 -- | Shared types for CHR representations.
 --
--- This module contains types that are identical across the surface
--- language AST ('YCHR.Internal.Parsed') and the internal AST
--- ('YCHR.Internal.Desugared'). The embedder-facing subset ('Term',
--- 'Name', 'Constraint', and the type-declaration vocabulary) is
--- re-exported from "YCHR.Types", which is the module covered by the
--- package version policy; everything else here is compiler-internal.
+-- Types shared by the surface language AST ('YCHR.Internal.Parsed')
+-- and the internal AST ('YCHR.Internal.Desugared'). The embedder-facing
+-- subset ('Term', 'Name', 'Constraint', and the type-declaration
+-- vocabulary) is re-exported from "YCHR.Types", the module covered by
+-- the package version policy. The rest is compiler-internal.
 module YCHR.Internal.Types
   ( -- * Constraints
     Constraint (..),
@@ -88,9 +87,9 @@ newtype ConstraintType = ConstraintType {unConstraintType :: Int}
   deriving (Show, Eq, Ord)
 
 -- | A numeric identifier for a rule, assigned in source order during
--- occurrence collection. Used as the propagation history key. Keeping
--- identity numeric (rather than textual) ensures two rules named
--- @trans@ in different modules cannot collide in the history.
+-- occurrence collection. Used as the propagation history key. It is
+-- numeric, not textual, so two rules named @trans@ in different modules
+-- cannot collide in the history.
 newtype RuleId = RuleId {unRuleId :: Int}
   deriving (Show, Eq, Ord)
 
@@ -129,18 +128,18 @@ mkSymbolTable = SymbolTable . Map.fromList
 lookupSymbol :: Identifier -> SymbolTable -> Maybe ConstraintType
 lookupSymbol n (SymbolTable m) = Map.lookup n m
 
--- | All entries, ordered by 'Identifier' (name, then arity) — /not/ by
+-- | All entries, ordered by 'Identifier' (name, then arity), /not/ by
 -- 'ConstraintType' index. Sort on the ID when index order matters.
 symbolTableToList :: SymbolTable -> [(Identifier, ConstraintType)]
 symbolTableToList (SymbolTable m) = Map.toList m
 
--- | Number of distinct constraints in the table. Because IDs are
--- 0-indexed and contiguous, this is also one past the largest
--- 'ConstraintType' — the store's pre-allocation size.
+-- | Number of distinct constraints in the table. IDs are 0-indexed
+-- and contiguous, so this is also one past the largest
+-- 'ConstraintType', which is the store's pre-allocation size.
 symbolTableSize :: SymbolTable -> Int
 symbolTableSize (SymbolTable m) = Map.size m
 
--- | Represents a name that can be either raw or module-qualified.
+-- | A name, raw or module-qualified.
 data Name
   = -- | e.g., "leq"
     Unqualified Text
@@ -148,10 +147,10 @@ data Name
     Qualified Text Text
   deriving (Show, Eq, Ord)
 
--- | A name guaranteed to be module-qualified. Established by the
--- resolve phase and propagated through 'YCHR.Internal.Resolved' and
--- 'YCHR.Internal.Desugared'. Compare with 'Name', which admits an
--- 'Unqualified' constructor used in the parser and renamer.
+-- | A name that is always module-qualified. Produced by the resolve
+-- phase and used in 'YCHR.Internal.Resolved' and
+-- 'YCHR.Internal.Desugared'. 'Name' also has an 'Unqualified'
+-- constructor, used in the parser and renamer.
 data QualifiedName = QualifiedName
   { moduleName :: !Text,
     baseName :: !Text
@@ -183,8 +182,8 @@ data ConstraintUse
     UseTellOnly
   deriving (Show, Eq, Ord)
 
--- | Flatten a 'Name' to its surface 'Text' form. Qualified names are
--- rendered as @"Module:name"@.
+-- | Flatten a 'Name' to its surface 'Text' form. A qualified name
+-- becomes @"Module:name"@.
 flattenName :: Name -> Text
 flattenName (Unqualified t) = t
 flattenName (Qualified m t) = m <> ":" <> t
@@ -228,17 +227,16 @@ typeNamePrefix = "__type__"
 baseTypeNames :: Set Text
 baseTypeNames = Set.fromList ["int", "float", "string", "any", "type_name"]
 
--- | The base (module-less) part of a 'Name'. Unlike 'flattenName' this
--- discards the qualifier rather than rendering it, which is what
--- name-keyed environments and same-name checks want: a name means the
--- same thing to those whether or not a phase has already qualified it.
+-- | The base (module-less) part of a 'Name'. Unlike 'flattenName' it
+-- drops the qualifier. Name-keyed environments and same-name checks
+-- want this: for them a name means the same whether or not a phase has
+-- qualified it.
 unqualifiedText :: Name -> Text
 unqualifiedText (Unqualified t) = t
 unqualifiedText (Qualified _ t) = t
 
--- | Lift a 'QualifiedName' back to the loose 'Name' for display,
--- diagnostics, or compatibility with code that has not yet been
--- tightened.
+-- | Turn a 'QualifiedName' back into a 'Name', for display,
+-- diagnostics, or code that still takes a 'Name'.
 qualifiedToName :: QualifiedName -> Name
 qualifiedToName (QualifiedName m b) = Qualified m b
 
@@ -246,8 +244,8 @@ qualifiedToName (QualifiedName m b) = Qualified m b
 qualifiedNameToIdentifier :: QualifiedName -> Int -> Identifier
 qualifiedNameToIdentifier qn a = Identifier (qualifiedToName qn) a
 
--- | The two prelude data constructors that are represented as a native
--- boolean rather than as an atom, on every backend.
+-- | The two prelude data constructors that are a native boolean, not
+-- an atom, on every backend.
 --
 -- Only the renamer-canonicalized qualified form counts: the renamer
 -- rewrites a bare @true@ \/ @false@ to @prelude:true@ \/ @prelude:false@
@@ -256,13 +254,12 @@ qualifiedNameToIdentifier qn a = Identifier (qualifiedToName qn) a
 -- that survived canonicalization is an ambiguous or user-declared
 -- constructor and stays an ordinary atom.
 --
--- This is the single statement of that correspondence for the
--- renamed-AST consumers: both sides of the compiler (value and
--- pattern), the query evaluator, and the Scheme driver. Keeping it in
--- one place is what stops the two sides from disagreeing about the
--- representation. The host-value bridges ('YCHR.Convert',
--- 'YCHR.DSL', 'YCHR.Internal.Meta') deal in the unqualified spelling
--- and are deliberately not covered.
+-- Every consumer of the renamed AST uses this one definition: both
+-- sides of the compiler (value and pattern), the query evaluator, and
+-- the Scheme driver. That keeps them from disagreeing about the
+-- representation. The host-value bridges ('YCHR.Convert', 'YCHR.DSL',
+-- 'YCHR.Internal.Meta') use the unqualified spelling and are not
+-- covered, on purpose.
 preludeBool :: Name -> Maybe Bool
 preludeBool (Qualified "prelude" "true") = Just True
 preludeBool (Qualified "prelude" "false") = Just False
@@ -272,17 +269,16 @@ preludeBool _ = Nothing
 -- built by a host program through "YCHR.Convert" or "YCHR.DSL", or
 -- parsed straight to a 'Term' by @read_term_from_string@. Such a term
 -- never passes through 'YCHR.Internal.Rename.canonicalizeDataCon', so
--- it carries the bare @true@ \/ @false@ the host wrote; this accepts
--- that spelling on top of the canonical one 'preludeBool' recognizes.
+-- it has the bare @true@ \/ @false@ the host wrote. This accepts that
+-- spelling as well as the canonical one 'preludeBool' recognizes.
 --
 -- Use this only at the host-value bridge
--- ('YCHR.Internal.Meta.termToValue'). Everything downstream of the
--- renamer must use 'preludeBool' instead, because /there/ a surviving
--- unqualified @true@ means an ambiguous or user-declared constructor
--- and stays an atom. The corollary is a corner this cannot resolve: a
--- module that declares its own @true\/0@ constructor cannot carry it
--- across the bridge, since nothing in a host-built term distinguishes
--- it from the boolean.
+-- ('YCHR.Internal.Meta.termToValue'). Everything after the renamer
+-- must use 'preludeBool', because there an unqualified @true@ is an
+-- ambiguous or user-declared constructor and stays an atom. One case
+-- cannot be handled: a module that declares its own @true\/0@
+-- constructor cannot pass it across the bridge, since a host-built
+-- term does not tell it apart from the boolean.
 hostBool :: Name -> Maybe Bool
 hostBool (Unqualified "true") = Just True
 hostBool (Unqualified "false") = Just False
@@ -316,17 +312,17 @@ data HeadArg
   | HeadWildcard
   deriving (Show, Eq)
 
--- | A constraint occurrence in a post-HNF rule head. Mirrors
--- 'QualifiedConstraint' but with the narrower 'HeadArg' for arguments.
+-- | A constraint occurrence in a post-HNF rule head. Like
+-- 'QualifiedConstraint', but with the narrower 'HeadArg' for arguments.
 data HeadConstraint = HeadConstraint
   { name :: QualifiedName,
     args :: [HeadArg]
   }
   deriving (Show, Eq)
 
--- | Lossless conversion from a 'HeadArg' to a 'Term'. Used at the
--- boundary with code that operates uniformly on terms
--- (pretty-printers, the lambda spelling in "YCHR.Internal.Resolved").
+-- | Convert a 'HeadArg' to a 'Term', losing nothing. For code that
+-- works on terms (pretty-printers, the lambda spelling in
+-- "YCHR.Internal.Resolved").
 headArgToTerm :: HeadArg -> Term
 headArgToTerm (HeadVar v) = VarTerm v
 headArgToTerm HeadWildcard = Wildcard
@@ -360,9 +356,9 @@ data Aggregate = Aggregate
 
 -- | The core aggregate form and the four selection forms.
 --
--- The selection forms are core rather than aggregates over a fold
--- because their goal's variables stay visible to the rest of the rule
--- instead of being renamed apart per match.
+-- The selection forms are core, not aggregates over a fold, because
+-- their goal's variables stay visible to the rest of the rule instead
+-- of being renamed apart per match.
 data AggregateKind
   = -- | @aggregate(Agg, Element, Goal, Result)@
     AggPlain
@@ -380,7 +376,7 @@ data AggregateKind
 
 -- | A conjunct of an aggregate goal.
 data AggregateConjunct
-  = -- | A CHR constraint. A /goal occurrence/ of its type — a rule
+  = -- | A CHR constraint. A /goal occurrence/ of its type: a rule
     -- observes the store through it.
     AggConstraint Constraint
   | -- | A nested aggregate.
@@ -403,10 +399,9 @@ data TypeDefinition = TypeDefinition
 --
 -- An 'Algebraic' type is declared with @:- chr_type@ and carries one or
 -- more data constructors. An 'Opaque' type is declared with
--- @:- opaque_type@, is nominal, and has no data constructors — its
--- values are introduced and eliminated only by (host-backed) functions.
--- Encoding opacity as a sum makes "opaque implies no constructors"
--- unrepresentable rather than a runtime invariant.
+-- @:- opaque_type@, is nominal, and has no data constructors: only
+-- (host-backed) functions create and consume its values. With a sum
+-- type, an opaque type with constructors cannot be represented.
 data TypeKind
   = Algebraic [DataConstructor]
   | Opaque
@@ -458,15 +453,15 @@ data FunSignature = FunSignature
   }
   deriving (Show, Eq)
 
--- | A required signature appearing inside a @requiring@ clause on a
--- bounded function or constraint declaration. Carries the same shape
--- as a function signature (name + arg types + return type) plus the
--- arity (redundant with @length argTypes@ but kept explicit so the
--- bound-graph code can compare against function declarations by
--- @(name, arity)@ without re-counting).
+-- | A required signature in the @requiring@ clause of a bounded
+-- function or constraint declaration. It has the shape of a function
+-- signature (name + arg types + return type) plus the arity. The arity
+-- is redundant with @length argTypes@, but lets the bound-graph code
+-- compare with function declarations by @(name, arity)@ without
+-- counting again.
 --
--- The 'name' field follows the same Unqualified-to-Qualified
--- progression as 'Constraint.name': the parser emits 'Unqualified' or,
+-- The 'name' field goes from unqualified to qualified like
+-- 'Constraint.name': the parser emits 'Unqualified' or,
 -- for @m:name@, 'Qualified'; the renamer makes it 'Qualified'; the
 -- resolver checks it.
 data BoundSig = BoundSig
@@ -480,19 +475,18 @@ data BoundSig = BoundSig
 
 -- | Prolog-compatible terms.
 --
--- Atoms and zero-arity compounds collapse to the same AST form
--- @CompoundTerm name []@: downstream phases (Resolve, Desugar,
--- TypeCheck, Compile) dispatch on a uniform shape. The runtime
--- representation is asymmetric — zero-arity compounds become 'VAtom'
--- for cheap allocation and comparison — but the AST keeps the
--- compound form so pattern matching stays uniform.
+-- Atoms and zero-arity compounds are the same AST form,
+-- @CompoundTerm name []@, so the later phases (Resolve, Desugar,
+-- TypeCheck, Compile) dispatch on one shape. At runtime a zero-arity
+-- compound becomes a 'VAtom', which is cheaper to allocate and
+-- compare.
 --
--- The 'Ord' instance carries no semantic meaning — it exists so that a
--- 'Term' can key a 'Data.Map.Map' or inhabit a 'Data.Set.Set'. Structural
--- CHR equality on /runtime/ values is 'YCHR.Run.equal', not this instance.
+-- The 'Ord' instance has no semantic meaning. It exists so that a
+-- 'Term' can be a 'Data.Map.Map' key or a 'Data.Set.Set' element.
+-- Structural CHR equality on /runtime/ values is 'YCHR.Run.equal'.
 --
 -- Caveat: it inherits 'Double''s NaN behaviour, so it is not a total
--- order. A @'FloatTerm' nan@ (reachable from CHR — @R is 0.0 \/ 0.0@)
+-- order. A @'FloatTerm' nan@ (reachable from CHR: @R is 0.0 \/ 0.0@)
 -- compares unequal to itself, which breaks the 'Data.Map.Map' and
 -- 'Data.Set.Set' invariants for that one key: the term cannot be looked
 -- up again, and a set will hold duplicates of it. Filter or normalize

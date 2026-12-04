@@ -3,16 +3,15 @@
 *Search* is an opt-in, explicitly driven exploration of alternative
 branches, provided by the standard library module `search` and
 implemented in the Haskell runtime. It is **not** pervasive
-backtracking: a program that runs no search executes exactly as it
-does today, under the refined operational semantics (ωr), with no VM
-changes and no per-step bookkeeping.
+backtracking: a program that runs no search runs under the plain
+refined operational semantics (ωr), with no VM changes and no per-step
+bookkeeping.
 
-Search generalizes the try-keep-or-discard pattern the type checker's
-overload resolution once hand-rolled with one throwaway
-`run_chr_session/1` per candidate signature; that resolution now runs
-over `run_chr_session_ep/1`, `run_chr_session/1` is itself the search
-driver (see [`run_chr_session/1` is `run_chr_session_ep/1` made
-total](#run_chr_session1-is-run_chr_session_ep1-made-total)), and a
+Search generalizes the try-keep-or-discard pattern of the type
+checker's overload resolution, which tries the candidate signatures
+of an equation inside one `run_chr_session_ep/1`. `run_chr_session/1`
+is the same driver (see [`run_chr_session/1` is `run_chr_session_ep/1`
+made total](#run_chr_session1-is-run_chr_session_ep1-made-total)). A
 finite-domain solver (propagate, label, propagate, backtrack) would be
 another use.
 
@@ -57,10 +56,10 @@ continuation capture:
    alternative is tried. When the alternatives run out, the failure
    propagates to the enclosing choice point (or out of the driver).
 
-There is no continuation to capture: after a choice it is always
-"tell this goal and propagate to quiescence", which the driver invokes
-itself — labeling as CHR does it generally: propagate to fixpoint,
-label, repeat.
+There is no continuation to capture: what follows a choice is always
+"tell this goal and propagate to quiescence", and the driver does that
+itself. This is labeling as CHR usually does it: propagate to
+fixpoint, label, repeat.
 
 
 ## The `search` module
@@ -86,7 +85,7 @@ exports
     (find_n(int, T, any) -> list(T)).
 ```
 
-`alt/1` has **no rules**; telling it simply stores it. The runtime
+`alt/1` has **no rules**; telling it stores it. The runtime
 recognizes it by its qualified name `search:alt` at arity 1 — one
 wired-in name, like `'$call'`, and *provisional*: a general mechanism
 for a library to nominate a constraint to the runtime would replace it
@@ -184,11 +183,11 @@ and its own call stack.
 
 ### Isolated sessions
 
-Two entry points keep the older behaviour, and run `Goal` in a **fresh
-session of the current program** instead — an empty store, history and
-reactivation queue, with the same rules, functions, host calls and
-exports. Neither the caller's constraints nor its choice points are
-visible, and the goal's constraints cannot interact with them.
+Two entry points run `Goal` in a **fresh session of the current
+program** instead: an empty store, history and reactivation queue,
+with the same rules, functions, host calls and exports. Neither the
+caller's constraints nor its choice points are visible, and the goal's
+constraints cannot interact with them.
 
 | Entry point | Store | A runtime error in `Goal` |
 |---|---|---|
@@ -244,9 +243,9 @@ primitive.
 ### Goal names inside a choice point
 
 Alternatives are resolved when the choice is fired, not when the `alt`
-was told, and a *qualified* name is taken at its word — no export
-check — because disjuncts lifted out of a `;` are module-internal
-constraints no module exports, and they have to be reachable.
+was told. A *qualified* name is taken at its word, with no export
+check: disjuncts lifted out of a `;` are module-internal constraints
+no module exports, and they have to be reachable.
 
 An *unqualified* name still goes through the export list, since
 nothing at the choice point says which module wrote it; an
@@ -300,11 +299,11 @@ between_alts(Low, High, X) ->
 
 Each step stores a two-alternative `alt`: take the current integer, or
 carry on from the next one. Nothing beyond the current step is built, so
-the work is proportional to the values actually visited rather than to
-the size of the interval: over `between(1, 1000000000, X)`, three
+the work is proportional to the values visited, not to the size of the
+interval: over `between(1, 1000000000, X)`, three
 `find_n/3` solutions cost three steps and `solve` reaches the first in
 one, where a materialized `range/2` would have to build the whole
-interval first. What the stepwise form gives up is the eager form's
+interval first. The stepwise form gives up the eager form's
 flat alternative list: enumerating *N* values costs *N* rule firings and
 *N* choice points, the `;`-generator path's cost (see
 [`search_generate`](../../test/golden/search_generate/search_generate.chr)),
@@ -381,10 +380,10 @@ which is what makes the dynamic form below work.
 **`;` does not branch where it is written.** It tells an `alt`
 constraint, which sits in the store until the goal reaches quiescence:
 in `p(X), (b(X) ; c(X)), q(X)` the goal `q(X)` is told — and runs to
-completion — *before* either branch is picked. Same ωr fixpoint,
-different order than Prolog's left-to-right resolution: `;` is not a
-control-flow construct suspending the rest of the body but a
-constraint recording what is left to decide.
+completion — *before* either branch is picked. The ωr fixpoint is the
+same, but the order differs from Prolog's left-to-right resolution.
+`;` does not suspend the rest of the body; it tells a constraint that
+records what is left to decide.
 
 ### Variables
 
@@ -417,9 +416,9 @@ than goals; the error message names both.
 ### Lowering
 
 Every disjunct is lifted into its own constraint, exactly as lambdas
-are lifted into their own functions. This is *explanatory* — the
-lifted names are internal, not part of the language — but it pins the
-semantics precisely:
+are lifted into their own functions. This is only an explanation (the
+lifted names are internal, not part of the language), but it pins the
+semantics down:
 
 ```prolog
 h(X) <=> p(X), (b(X) ; c(Y), d(X, Y)), q(X).
@@ -478,11 +477,11 @@ reported as `false`.
 
 A runtime error raised inside a branch — arithmetic on a non-number, a
 failing body unification, no matching equation — is **not** a branch
-failure: it unwinds out of the search entirely and reaches the caller
-unchanged — deliberately *unlike* `run_chr_session/1`, which maps
-every error to `false`. Conflating a bug with a dead end is exactly
-what makes generate-and-test programs undebuggable, so the total
-variant is a separate entry point, not a flag on this one.
+failure: it unwinds out of the search and reaches the caller
+unchanged. `run_chr_session/1` is the deliberate exception: it maps
+every error to `false`. Treating a bug as a dead end makes
+generate-and-test programs undebuggable, so the total variant is a
+separate entry point, not a flag on this one.
 
 Bindings are still rolled back to the search's base mark before the
 error propagates (ISO `catch/3`-style rollback), so a caller that
@@ -530,7 +529,7 @@ place(X, Y) <=> choose(X, [1, 2, 3]), try_unify(Y, X).
 
 `unifiable/2` binds nothing, so the guard never leaves a half-done
 binding behind, and never raises an instantiation error — an unbound
-operand simply means "yes, these can unify".
+operand means "yes, these can unify".
 
 For a variant that also rejects cyclic answers, swap in
 `unifiable_with_occurs_check/2` (see [language.md §Testing
@@ -557,8 +556,8 @@ base mark, same commit on the first solution. A choice point the goal tells is
 explored exactly as under `solve/1`, and the first solution is
 committed (see [What a commit keeps](#what-a-commit-keeps)).
 
-The one difference is at the top of this section: a runtime error
-raised inside the goal becomes `false` instead of propagating. That
+The one difference: a runtime error raised inside the goal becomes
+`false` instead of propagating. That
 makes it the language's only error catcher, and is why it is a host
 call rather than one line of CHR — there is no catch form to write it
 with.
@@ -568,9 +567,9 @@ solution, `false` otherwise — runtime error, branch failure, or
 exhausted search space alike. Every `false` unwinds to the base mark,
 so a failed sub-session leaves no bindings behind.
 
-The cost: `false` does not distinguish "the goal hit a bug" from "the
-goal deliberately failed" — bounded, as it is not for search itself,
-because the caller gets a boolean it must test rather than a
+The cost: `false` does not tell "the goal hit a bug" from "the goal
+failed on purpose". The cost is bounded here, as it would not be for
+search itself, because the caller gets a boolean it must test, not a
 computation that silently continues.
 
 
@@ -642,7 +641,7 @@ the store change that came with it. What the solution saw in such a
 variable is kept only where it reached the goal's variables, by value.
 
 In a fresh session every variable the goal can reach came in through
-the goal, so there the rule only states what a commit always did.
+the goal, so there the rule adds no restriction.
 
 
 ## Entry points
@@ -735,7 +734,7 @@ returns a `step`:
 Exhausting the search space unwinds everything to the base mark and
 returns the accumulator as it stands. `stop` and `commit` differ only
 in what happens to the bindings; `stop` is the one you want unless you
-specifically need the witness. Making the shorter name the undoing one
+need the witness. Making the shorter name the undoing one
 is deliberate: committing inside a fold is the surprising outcome, so
 it is the one you have to name.
 
@@ -946,9 +945,8 @@ constraint, the guard decision that dropped it (here `try_unify`'s
 
 `backtrack` is emitted **after** the undo, so when it appears the
 bindings, store, history and reactivation queue are back to what they
-were at the choice point. Its reason distinguishes the two ways a
-branch can fail from the one way it can succeed and still be
-backtracked out of:
+were at the choice point. Its reason tells a failed branch from one
+that succeeded and was backtracked out of anyway:
 
 | Reason | Meaning |
 |---|---|
@@ -999,7 +997,7 @@ nat(N) <=> (try_unify(N, 0) ; nat(M), succ_of(M, N)).
 succ_of(M, N) <=> integer(M) | N is M + 1.
 ```
 
-The guard on `succ_of` is not decoration: the second branch tells
+The guard on `succ_of` is needed: the second branch tells
 `nat(M)` and `succ_of(M, N)` together, and the inner choice that binds
 `M` is not made until the next quiescence, so without the guard
 `M + 1` would be reached with `M` unbound and abort. Delaying on an

@@ -10,8 +10,9 @@ Next to it goes a small records library, `(… MODULE records)`, which
 the main one imports. It defines the record type of each constructor
 with 1 to 8 arguments, so a test for such a constructor is a single
 record-type test that the Scheme compiler can inline. Other
-constructors find their type when the library loads. Ship both files. Both import only `(rnrs)` and `(ychr var)`, so they load
-without the compiled program.
+constructors find their type when the library loads. Ship both files.
+Both import only `(rnrs)` and `(ychr var)`, so they load without the
+compiled program.
 
 There are two variants. The default one dereferences, so it works on
 terms straight from a CHR session. The ground one (`--ground`) does not,
@@ -119,8 +120,9 @@ which R6RS would allow. A name may not start with a digit or with `+ -
 . @`, so such a first character is escaped too: `'9lives'` gives
 `__u39__lives`. The empty name `''` gives `__empty__`. Other characters
 that stay, like `?` or `*`, can end up in a file name through the module
-name; that is fine on Linux and macOS but not on Windows. The [schema](#schema) lists every generated name, so a
-tool never has to compute them.
+name; that is fine on Linux and macOS but not on Windows. The
+[schema](#schema) lists every generated name, so a tool never has to
+compute them.
 
 **Collisions are errors** (YCHR-50006): two definitions with one name,
 for example the same constructor name in two types, a nullary
@@ -260,6 +262,6 @@ prints, under Chez Scheme:
 
 The runtime's term records are nongenerative, so on Chez a ground term
 written with `fasl-write` reads back in another process, and the
-generated predicates and accessors of both variants accept it. Serialize ground terms
-only (call `deep-deref` first): a variable has no meaning outside its
-session.
+generated predicates and accessors of both variants accept it.
+Serialize ground terms only (call `deep-deref` first): a variable has
+no meaning outside its session.

@@ -55,8 +55,7 @@ The build takes about six minutes, most of it MicroHs compiling the
 generated checker module; `emcc` then compiles and links the generated C.
 The result is roughly 830 KB of JavaScript and WebAssembly.
 
-Two flags matter in `playground-wasm` and are worth knowing about if you
-adapt it:
+Two flags in `playground-wasm` matter if you adapt it:
 
 - `-sINVOKE_RUN=0` with `-sEXPORTED_FUNCTIONS=…_mhs_init…`: the Haskell
   `main` never runs. JavaScript calls `mhs_init()` to bring the MicroHs
@@ -76,16 +75,15 @@ adapt it:
 | **Typecheck** | Reloads the editor first, then runs the CHR type checker over the program. |
 | Enter in the REPL box | Runs one goal (or colon command) against the loaded program, in a fresh CHR session. After the bindings it prints the constraints left in the store (at most 50, as with `--show-store`). |
 
-A reload that fails keeps the previously loaded program — the same
-policy the terminal REPL applies to `:recompile` — so a typo never costs
-you a working program.
+A reload that fails keeps the previously loaded program, as `:recompile`
+does in the terminal REPL, so a typo never costs you a working program.
 
 The **Examples** menu has no program text of its own: `make playground-wasm`
 copies the five files under `examples/` into `playground/build/`, and the
 page fetches them from there (the page is served from `playground/` alone,
 so it cannot reach `examples/`). Selecting an entry replaces the editor
-and reloads in one step; editing the buffer afterwards returns the menu to
-its placeholder, and a copy that cannot be fetched leaves both the editor
+and reloads in one step. Editing the buffer afterwards returns the menu to
+its placeholder. A copy that cannot be fetched leaves both the editor
 and the loaded program alone and reports the failure in the REPL pane.
 Each example ends with a comment block showing a few goals to try and
 what they print.
@@ -93,23 +91,23 @@ what they print.
 The REPL box takes a goal, or one of these colon commands: `:help` (or
 `:h`), `:list_modules`, `:list_files`, `:list_declarations`, `:info <id>`
 (or `:i <id>`). They are the terminal REPL's own commands, rendered by the
-same code. What a terminal-only REPL has and the page does not is
-`:recompile` (the **Reload** button does that), `:list_operators`,
-`:begin` (live sessions), `:trace` and `:time`; `:quit` is accepted and
-does nothing, since there is nothing to exit.
+same code. The page lacks these terminal REPL commands: `:recompile` (the
+**Reload** button does that), `:list_operators`, `:begin` (live
+sessions), `:trace` and `:time`. `:quit` is accepted and does nothing,
+since there is nothing to exit.
 
-Type checking is deliberately *not* automatic. `Reload` and goals behave
-like `ychr repl --no-check` (goals also print the store, like
-`--show-store`); only the **Typecheck** button runs the checker, and it
-reloads first so that what it checks is what the editor says — a
-reload that does not compile ends the action, since the check would
-otherwise describe the program still loaded from before.
+Type checking is *not* automatic. `Reload` and goals behave like
+`ychr repl --no-check` (goals also print the store, like
+`--show-store`). Only the **Typecheck** button runs the checker. It
+reloads first, so that it checks what the editor says. If that reload
+does not compile, the action ends there: the check would otherwise
+describe the program still loaded from before.
 
 ## What it costs
 
 Measured 2026-11-19 on one AMD64 machine (Node 22, Emscripten 6.0.10,
-MicroHs 0.17.1.0), on the starter program. The shape of the numbers
-rather than a contract:
+MicroHs 0.17.1.0), on the starter program. The numbers are indicative,
+not a guarantee:
 
 | Step | WASM (Node) |
 |---|---|
@@ -127,18 +125,18 @@ and the first Typecheck compiled the checker (~11 s in total).
 Type checking is still the expensive part: the checker is itself a CHR
 program of ~900 procedures, and each check builds a fresh CHR session
 over it and runs it to quiescence. The first check also pays for
-materializing the built-in checker. Hence the button, and hence the page
-saying what it is doing before going quiet.
+materializing the built-in checker. That is why checking is a button,
+and why the page says what it is doing before going quiet.
 
 MicroHs-compiled code is much slower than the GHC-built compiler (see
 `dev-docs/MICROHS_PERFORMANCE.md`), and the browser adds its own factor
 on top of the native MicroHs build.
 
-One choice is worth calling out because it moves the last two rows a
-long way: the reload compiles with `includeStdlib = False`, as every CLI
-command does. The bundled libraries are then pulled in only as far as
-the program's own `:- use_module(library(…))` clauses reach, so what the
-checker sees is the program, not the standard library.
+One choice moves the last two rows a long way: the reload compiles with
+`includeStdlib = False`, as every CLI command does. The bundled
+libraries are then pulled in only as far as the program's own
+`:- use_module(library(…))` clauses reach, so the checker sees the
+program, not the standard library.
 
 ## The bridge
 
@@ -163,27 +161,27 @@ error\n\n<payload>
 ```
 
 The payload is the text the CLI would have printed, ANSI colour
-sequences included, which the page turns into spans — with one addition:
-a successful *reload* also reports how many constraint types the
-program's own modules declare (`Loaded 1 constraint: leq/2`), a line no
-CLI command prints, because the page has no other way to say "the editor
-compiled". Everything else — diagnostics, warnings, query bindings, the
-colon commands — is byte-for-byte what the terminal REPL writes (with
-`--show-store`, for goals). Keeping the payload plain text is what makes
-that true, and what lets the protocol do without an escaping layer.
+sequences included, which the page turns into spans. There is one
+addition: a successful *reload* also reports how many constraint types
+the program's own modules declare (`Loaded 1 constraint: leq/2`). No CLI
+command prints that line, but the page has no other way to say "the
+editor compiled". Everything else (diagnostics, warnings, query
+bindings, the colon commands) is byte-for-byte what the terminal REPL
+writes (with `--show-store`, for goals). Keeping the payload plain text
+makes that possible, and lets the protocol do without an escaping layer.
 
 The logic behind the exports is `playground/YCHR/Playground.hs`, which
 knows nothing about FFI or browsers. `playground/Main.hs` drives that
 same module over a line protocol on stdin, and `test/playground/`
-asserts the harness and the WASM module against **one** table of
+checks the harness and the WASM module against **one** table of
 expectations, so the two front ends cannot drift apart unnoticed.
 
-`make test-playground` runs both halves — the WASM tests skip themselves
-unless `playground/build/ychr-pg.js` exists — and
+`make test-playground` runs both halves (the WASM tests skip themselves
+unless `playground/build/ychr-pg.js` exists).
 `make playground-check` is the full sequence: build the module, then run
 both. Nothing in CI builds the WASM bundle (it needs the emscripten SDK),
-so `make playground-check` is what a change to the bridge or the page
-should be verified with locally.
+so verify a change to the bridge or the page locally with
+`make playground-check`.
 
 ## Files
 

@@ -116,7 +116,7 @@ data Suspension = Suspension
 data TrailEntry
   = -- | A logical-variable cell and its previous 'VarState'. Covers
     -- bindings, observer-list updates, and the writes 'deref' makes
-    -- for path compression — which have to be here: a cell compressed
+    -- for path compression. Those have to be here: a cell compressed
     -- to point past a variable the branch bound must be restored
     -- alongside it.
     TrailVar !Var !VarState
@@ -126,9 +126,9 @@ data TrailEntry
     TrailFlag !(IORef Bool) !Bool
 
 -- | Trail contents plus its length. Bundled in one cell so a trailed
--- write costs a single 'Data.IORef.modifyIORef''; the length is what
--- makes a 'TrailMark' an @Int@ rather than something that has to be
--- compared against the list.
+-- write costs a single 'Data.IORef.modifyIORef''. The length lets a
+-- 'TrailMark' be an @Int@ instead of something that has to be compared
+-- against the list.
 data TrailState = TrailState
   { entries :: ![TrailEntry],
     length :: !Int

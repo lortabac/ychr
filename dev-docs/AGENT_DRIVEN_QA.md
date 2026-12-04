@@ -9,9 +9,8 @@ The agent reads `docs/`, treats every claim there as a contract, and
 tries to break it. When it finds a divergence between the documented
 behavior and what the implementation does, it **reports** the
 divergence and stops. It does **not** patch the code, the docs, or the
-test suite. Deciding whether a failure is an implementation bug, a
-documentation gap, or an ambiguity in the spec is reserved for the
-human reviewer.
+test suite. The human reviewer decides whether a failure is an
+implementation bug, a documentation gap, or an ambiguity in the spec.
 
 ## How to invoke
 
@@ -24,10 +23,9 @@ Hand an agent the prompt below (paraphrasing is fine):
 > divergence you find; do not fix anything. See
 > `dev-docs/AGENT_DRIVEN_QA.md` for the full protocol.
 
-The agent should run for as long as it can productively generate
-*new* edge cases. Quality beats quantity: ten genuinely tricky tests
-that exercise interactions across features are worth far more than a
-hundred minor variations on the tutorials.
+The agent should run for as long as it can generate *new* edge cases.
+Ten tricky tests that exercise interactions across features are worth
+more than a hundred minor variations on the tutorials.
 
 ## Reading list
 
@@ -85,8 +83,8 @@ Aim adversarially. Promising categories:
   error was promised all count as divergences.
 - **REPL contracts.** The REPL prompt strings (`ychr> ` vs
   `ychr live> `), the `--quiet`, `--Werror` and `--no-check` flag
-  behaviors, and
-  the `:begin … :end` store-persistence contract are all documented.
+  behaviors, and the `:begin … :end` store-persistence contract are
+  all documented.
 - **CLI contracts.** `ychr run` accepts exactly one goal; `ychr
   check` exits silently on success; `--Werror` interactions with
   `--quiet`; `--no-check` on `run`/`compile`/`gen-driver`/`repl` (and
@@ -197,8 +195,7 @@ information.
 
 ## When in doubt
 
-If a result is ambiguous — for example, the spec genuinely admits
-two readings, or the diagnostic is *almost* the promised one but
-with a different code — report it as a finding and tag it
-`ambiguous`. Triage is the reviewer's job; the agent's job is to
-surface the question.
+If a result is ambiguous — for example, the spec admits two readings,
+or the diagnostic is *almost* the promised one but with a different
+code — report it as a finding and tag it `ambiguous`. Triage is the
+reviewer's job.

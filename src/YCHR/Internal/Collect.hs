@@ -82,15 +82,14 @@ data BareImportHint
 
 -- | Walk the transitive closure of library imports.
 --
--- Seeds are the user-supplied library import names (typically extracted
--- from each user module's header). When @includeStdlib@ is 'True', every
--- library in the standard library map is also seeded so the full standard
--- library is available regardless of which libraries the user imports
--- explicitly.
+-- Seeds are the library names the user modules import. When
+-- @includeStdlib@ is 'True', every library in the standard library map
+-- is seeded too, so the whole standard library is available whatever
+-- the user imports.
 --
 -- Returns the reachable libraries in topological order (dependencies
--- first), or a list of 'CollectError' diagnostics if any seed names an
--- unknown library or a cycle is detected.
+-- first), or the 'CollectError' diagnostics if a seed names an unknown
+-- library or there is a cycle.
 resolveLibraryClosure ::
   Bool ->
   Map Text Module ->

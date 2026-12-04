@@ -3,9 +3,8 @@
 :- use_module(m2).
 :- chr_constraint r/1.
 
-% Bug repro from dev-docs/BUGS.md: both m1 and m2 export a data
-% constructor named `foo`. An unqualified use must be rejected
-% with YCHR-20012, parallel to YCHR-20001 in the function/constraint
-% namespace. The user should qualify the constructor (`m1:foo` or
-% `m2:foo`) to disambiguate.
+% Both m1 and m2 export a data constructor named `foo`. An
+% unqualified use must be rejected with YCHR-20012, like YCHR-20001
+% in the function/constraint namespace. Qualifying the constructor
+% (`m1:foo` or `m2:foo`) disambiguates.
 r(R) <=> R = foo.

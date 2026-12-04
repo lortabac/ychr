@@ -10,11 +10,10 @@
 -- 'Data.Data' and asserts that no code number is reused (except the small,
 -- documented 'intentionalShared' allowlist).
 --
--- Using 'Data' to enumerate constructors keeps the check exhaustive
--- automatically: a newly added error constructor is picked up by
--- 'dataTypeConstrs' without anyone touching this file. The orphan 'Data'
--- instances below are test-only — 'src/' (and the MicroHs-compiled
--- library) carries no 'Data'/'Typeable' usage.
+-- Enumerating constructors with 'Data' keeps the check exhaustive:
+-- 'dataTypeConstrs' picks up a new error constructor without anyone
+-- touching this file. The orphan 'Data' instances below are test-only:
+-- 'src/' (and the MicroHs-compiled library) uses no 'Data' or 'Typeable'.
 module YCHR.ErrorCodeTest (tests) where
 
 import Data.Data
@@ -83,10 +82,10 @@ import YCHR.Internal.Types (ConstraintUse (..), Name, QualifiedName, Term)
 
 -- ---------------------------------------------------------------------------
 -- Opaque Data instances for the error payload types that are not already
--- Data. These satisfy the constraint that the derived 'gunfold' for each
--- error type imposes on its fields; their methods are never invoked because
--- the @*ErrorCode@ functions are lazy in their payloads, so the values we
--- build with 'fromConstr' fill these fields with bottom and never force them.
+-- Data. The derived 'gunfold' of each error type needs them for its
+-- fields. Their methods are never called: the @*ErrorCode@ functions are
+-- lazy in their payloads, so the bottoms that 'fromConstr' puts in these
+-- fields are never forced.
 -- ---------------------------------------------------------------------------
 
 instance Data Name where
@@ -221,8 +220,8 @@ allCodes :: [CodeEntry]
 allCodes = constructorCodes ++ standaloneCodes
 
 -- | Codes deliberately shared by more than one error. Every entry needs a
--- comment justifying the share; the @allowlist is not stale@ test keeps this
--- honest by rejecting entries that do not correspond to a real duplicate.
+-- comment justifying the share; the @allowlist is not stale@ test rejects
+-- entries that do not correspond to a real duplicate.
 intentionalShared :: Set Int
 intentionalShared =
   Set.fromList

@@ -2,13 +2,13 @@
 
 `dev-docs/MICROHS_GAPS.md` records what stops YCHR from *building* under
 MicroHs. This document records what stops it from running *fast* there, with
-the measurements behind each claim and the options for fixing it. It began as
-a diagnosis only: options A, D and E are still just that. Option B, the
-`CallExpr` half of C.1, C.2 and the procedure-table half of C.8 have since
-been implemented — their sections record what was built and what it measured
-— and C.7 has been implemented twice and dropped both times, the second time
-on the item 8 baseline: §7C.7 records both attempts, the measurements that
-settled them, and why a `Data.Array` dispatch does not change the verdict.
+the measurements behind each claim and the options for fixing it. Options A,
+D and E are diagnosis only. Option B, the `CallExpr` half of C.1, C.2 and the
+procedure-table half of C.8 are implemented; their sections record what was
+built and what it measured. C.7 was implemented twice and dropped both times,
+the second time on the item 8 baseline: §7C.7 records both attempts, the
+measurements that settled them, and why a `Data.Array` dispatch does not
+change the verdict.
 
 Everything below was measured on 2026-10-05 against YCHR `d031947` (branch
 `mhs-optimization`) and MicroHs `f65d3c65`, on an AMD Ryzen AI 9 HX 370. The
@@ -26,8 +26,8 @@ with other work on it, and the per-round spreads it reports are correspondingly
 wider.
 
 §4.1's heap re-measurement and §5.1's tick profile were taken on 2026-10-10
-against `aff6778`. That tip also had a broken MicroHs build for a reason worth
-recording: `generated/` is a gitignored build product, and the copy in the
+against `aff6778`. That tip also had a broken MicroHs build:
+`generated/` is a gitignored build product, and the copy in the
 working tree used for these runs was older than a `Parsed.Module` field the
 macro work (`461e4e6`) added, so `mcabal build` died with a constructor-arity
 error while `make resources-check` passed — the local `ychr-codegen` binary
@@ -57,7 +57,7 @@ MicroHs runtime and reachable from the command line:
   `HEAP_CELLS = 50 000 000`, i.e. 800 MB at 16 bytes/cell), which is how the
   GC measurements below vary the collector's frequency.
 
-One caveat governs the tick profile: only the modules compiled with `-T` are
+One caveat on the tick profile: only the modules compiled with `-T` are
 instrumented, and that is the YCHR library and executable, not the prebuilt
 `base`/`containers`/`text` packages. Every entry in the table of §5 is
 therefore the count of *YCHR function entries*; the container work those
@@ -116,7 +116,7 @@ at 53× are the two numbers this document exists to move; both are now under
 the ≈66× floor of MicroHs's own `nfib` ratio, and the large case is down to
 two-fifths of its old ratio.
 
-The important context is that this is not mostly a YCHR defect. MicroHs's own
+This is mostly not a YCHR defect. MicroHs's own
 `tests/Nfib.hs` records `mhs` at 8.07 M nfib/s against `ghc` at 535 M nfib/s,
 about 66×; the combinator runtime's intrinsic floor is around that. YCHR's
 worst case, `check typechecker/*.chr`, was 131× when §2's table was taken and
@@ -428,7 +428,7 @@ The front-end profile looks different and much healthier:
 `SExpr.printSExpr` (122 k entries, the VM s-expression serializer) and
 `Data.Text.Shim.concatMap` (38 k, implemented as `T.concat (map f (T.unpack t))`)
 lead, followed by the lexer and parser records. The startup-only profile is
-essentially all parser and rename records.
+almost all parser and rename records.
 
 ### 5.1 Re-measured, and what entries are worth
 
@@ -466,8 +466,8 @@ total each, ~12 % together, for 1 950 675 procedure calls. (Shares are of the
 YCHR-side total only, per §1: the prebuilt `base`/`containers`/`text` packages
 are not instrumented.)
 
-**An entry's cost is not in the entry count.** Two experiments pin that down,
-with opposite answers, and the difference between them is the lever.
+**An entry's cost is not in the entry count.** Two experiments show it, with
+opposite answers.
 
 The trace half of the shelf was built and measured first.
 `callProcEntry` read the session's `traceHandler` once per call and threaded it
@@ -1254,15 +1254,13 @@ round trip. (The shim is gone since MicroHs `d756fa92`, but MicroHs's own
 cost is the same.) This is the serializer, so it shortens `compile
 -t vm/scheme`, not `check`.
 
-One half of this is now measured rather than hypothesised, because it is also
-the cleanest test of root cause 1. `{-# INLINE concatMap #-}` was added to the
-shim and the binary rebuilt: `compile --no-check -t vm typechecker/*.chr`
-moves from 510 315 630 to 510 315 631 reductions and its wall clock from
-4.71–4.84 s to 4.75–4.79 s. MicroHs ignores the pragma, exactly as §6.1 says,
-and that is worth knowing before anyone tries to pay for a change with
-inlining: the only lever is to not write the intermediate list, which is what
-the first sentence of this option asks for. The item stays open and
-unmeasured on the `mhs` side; it cannot move `check`.
+One half of this is measured, because it is also the cleanest test of root
+cause 1. `{-# INLINE concatMap #-}` was added to the shim and the binary
+rebuilt: `compile --no-check -t vm typechecker/*.chr` moves from 510 315 630
+to 510 315 631 reductions and its wall clock from 4.71–4.84 s to
+4.75–4.79 s. MicroHs ignores the pragma, as §6.1 says, so inlining cannot pay
+for a change: the only lever is to not write the intermediate list. The item
+stays open and unmeasured on the `mhs` side; it cannot move `check`.
 
 ### E. Do not reach for `-flto -march=native` first
 
@@ -1285,7 +1283,7 @@ The `unix_x86` target that already exists in `mhs.conf`
   module have to be produced out of band by `make`?~~ No pre-build hook is
   visible in `mcabal`, and none was needed: the modules are produced out of
   band by `make resources`, and `autogen-modules` keeps `cabal check` and
-  `cabal sdist` happy when they are absent. See B below.
+  `cabal sdist` happy when they are absent. See §7B.
 - How much of C is worth doing? The profile says where the entries go, but
   entries are not reductions and the container calls inside those entries are
   uninstrumented; C needs an A/B per item, not a combined one. C.1's

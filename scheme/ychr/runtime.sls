@@ -90,8 +90,7 @@
     (case-lambda
       ;; A session with no store index. Hand-built sessions (the unit
       ;; tests) and any caller that does not know the program's index
-      ;; positions take this clause; the store then scans, exactly as it
-      ;; did before the index existed.
+      ;; positions take this clause; the store then scans.
       ((num-types)
        (%make-session num-types '() builtin-op-table (vector)))
       ;; `positions` is the compiler-emitted alist of the (constraint
@@ -190,8 +189,7 @@
   ;;; program never declares it. Derived from the mangled type-name
   ;;; table: `search:alt` is a qualified name, so its `vmName` is
   ;;; `search__alt`. A program with no `alt` type answers `#f` and the
-  ;;; driver simply finds no choice points — the honest reading of a goal
-  ;;; with no alternatives in it.
+  ;;; driver finds no choice points.
   (define (alt-type-of names)
     (let ((target "search__alt")
           (n (vector-length names)))
@@ -285,11 +283,9 @@
 
   ;;; --- Deep-eval dispatch for the @is@ operator ---
 
-  ;; A key uniquely identifies a (functor, arity) pair. We use a pair
-  ;; rather than a record to avoid the boilerplate of declaring a
-  ;; record type for every key construction; the contract is
-  ;; documented here. The hashtable that uses these keys is built with
-  ;; `evaluable-key-hash` and `evaluable-key-eq?` below.
+  ;; A key is a `(functor . arity)` pair. A pair, not a record, to skip
+  ;; the record-type boilerplate. The hashtable that uses these keys is
+  ;; built with `evaluable-key-hash` and `evaluable-key-eq?` below.
 
   (define (make-evaluable-key functor arity) (cons functor arity))
   (define (evaluable-key-hash k)
@@ -769,19 +765,21 @@
   ;; (`src/YCHR/Internal/Runtime/Registry.hs`), plus the reachable
   ;; entries of `metaHostCallRegistry` (`src/YCHR/Internal/Meta.hs`):
   ;; `print`, `read_term_from_string`, `write_term_to_string` and
-  ;; `name_base`, and the search entries (`Runtime/Search.hs`). Left
-  ;; out on purpose:
-  ;; `print_store` and `write_store_to_list`: their only arity is 0, and
-  ;; a nullary `host:` spelling compiles to an atom, so the deep
-  ;; evaluator — which dispatches only `term?` values — can never ask
-  ;; for their key. It is consulted both
-  ;; under the raw functor and under the bare name decoded out of a
-  ;; `host:` functor (`evaluable-key-proc`); the raw route is what
-  ;; answers a bare atom that no canonicalization qualified, such as
-  ;; one built by `quote`. Each procedure receives the session as its
-  ;; first argument (uniform with user-defined functions); host calls
-  ;; that don't need it ignore the parameter. Keep this list in sync
-  ;; with the registries above when adding new bare-name host calls.
+  ;; `name_base`, and the search entries (`Runtime/Search.hs`).
+  ;;
+  ;; `print_store` and `write_store_to_list` are left out on purpose:
+  ;; their only arity is 0, and a nullary `host:` spelling compiles to
+  ;; an atom, so the deep evaluator, which dispatches only `term?`
+  ;; values, can never ask for their key.
+  ;;
+  ;; The table is consulted both under the raw functor and under the
+  ;; bare name decoded out of a `host:` functor (`evaluable-key-proc`).
+  ;; The raw route answers a bare atom that no canonicalization
+  ;; qualified, such as one built by `quote`. Each procedure receives
+  ;; the session as its first argument (uniform with user-defined
+  ;; functions); host calls that don't need it ignore the parameter.
+  ;; Keep this list in sync with the registries above when adding new
+  ;; bare-name host calls.
   (define *prelude-host-calls*
     (let ((t (make-hashtable evaluable-key-hash evaluable-key-eq?)))
       (define (h functor arity proc)
@@ -997,11 +995,9 @@
           "guard is not sufficiently instantiated (unbound variable)"))
         (else (%chr-error "guard did not evaluate to a boolean")))))
 
-  ;;; Arithmetic. Haskell's `numArith2` additionally requires both
-  ;;; operands to have the *same* numeric type; Scheme has always
-  ;;; accepted mixed exact/inexact here and tightening that is a
-  ;;; separate question, so the accept set is left as it was and only
-  ;;; the failure path is classified.
+  ;;; Arithmetic. Haskell's `numArith2` also requires both operands to
+  ;;; have the *same* numeric type; this accepts mixed exact/inexact.
+  ;;; Only the failure path is classified.
   (define (%arith2 op a b)
     (if (and (number? a) (number? b))
         (op a b)
@@ -1256,7 +1252,7 @@
   ;;; instantiation diagnosis. Division by zero itself is a *general*
   ;;; error and stays fatal inside a guard, as in `intDivOp2`.
   ;;;
-  ;;; The accept set is unchanged and so still wider than Haskell's:
+  ;;; The accept set is wider than Haskell's:
   ;;; `intDivOp2` requires two `VInt`s where this accepts any two
   ;;; numbers, so `5.0 div 2.0` is 2 here and a type error there.
   ;;; Same caveat as `%arith2` — see `SCHEME_BACKEND_GAPS.md`.
@@ -1449,9 +1445,8 @@
   ;;; shared printer, so the spelling — atom quoting, `(…)` around
   ;;; negative numbers, list syntax, `true`/`false` — agrees with
   ;;; `%print`, `%unify`'s failure messages and the drivers. Flonums
-  ;;; are the one exception, and a pre-existing one: each host formats
-  ;;; them with its own float printer (see
-  ;;; dev-docs/SCHEME_BACKEND_GAPS.md).
+  ;;; are the one exception: each host formats them with its own float
+  ;;; printer (see dev-docs/SCHEME_BACKEND_GAPS.md).
   ;;;
   ;;; The argument is `any`, so nothing is classified: an unbound
   ;;; variable is a *success* that renders as `_`, exactly as the
@@ -1532,7 +1527,8 @@
   ;;; occurrence of the same spelling carries. The reference makes the
   ;;; same choice, so a value from `write_store_to_list` does not unify
   ;;; with the equivalent written term on either backend. The name is
-  ;;; the caller's, resolved once per type group the way `suspsOfGroup` resolves it.
+  ;;; the caller's, resolved once per type group the way `suspsOfGroup`
+  ;;; resolves it.
   (define (constraint-value name susp)
     (let* ((parts (split-mangled-name name))
            (inner (make-term (string->symbol (cdr parts))
@@ -1608,11 +1604,11 @@
   ;;; goal, and recurses.
   ;;
   ;;; Two mechanisms undo a branch, split by what a session reference
-  ;;; actually holds:
+  ;;; holds:
   ;;
   ;;;   * The snapshot half: the store's growable counts, the store index
   ;;;     pointer, the propagation history and the reactivation queue are
-  ;;;     handled here. The queue is per session and simply saved and
+  ;;;     handled here. The queue is per session and is saved and
   ;;;     restored; the rest are shared objects whose writes are trailed
   ;;;     at the mutation choke points.
   ;;;   * The trail half: variable cells, observer lists and suspension
@@ -1873,14 +1869,14 @@
   ;;; `(suspension . slot)`, or `#f` when the state is quiescent.
   ;;;
   ;;; The bucket is read as its storage vector plus its count rather than
-  ;;; as a list. That is load-bearing for complexity, not just for style:
-  ;;; building the suffix list at every quiescence would make a search
-  ;;; path of depth k cost k list steps per quiescence, which is the
-  ;;; quadratic behaviour `test/golden/search_deep` exists to catch.
+  ;;; as a list. This matters for complexity: building the suffix list
+  ;;; at every quiescence would make a search path of depth k cost k
+  ;;; list steps per quiescence, which is the quadratic behaviour
+  ;;; `test/golden/search_deep` exists to catch.
   ;;;
-  ;;; Skipping the prefix below `cursor` is not an optimization the caller
-  ;;; may get wrong. At every quiescence in the subtree entered on the
-  ;;; choice at slot i, every entry below i + 1 is dead or not this
+  ;;; Skipping the prefix below `cursor` is always sound. At every
+  ;;; quiescence in the subtree entered on the choice at slot i, every
+  ;;; entry below i + 1 is dead or not this
   ;;; search's: the ones in [cursor, i) because this scan read them dead,
   ;;; the ones below cursor by the same property one level up, and i
   ;;; itself because taking the choice kills it. Nothing in that subtree
@@ -2153,8 +2149,8 @@
   ;;; Same fresh session, same base mark, same commit-on-first-solution —
   ;;; the one difference is that a runtime error escaping @Goal@ becomes
   ;;; @#f@ instead of propagating. That makes this the language's only
-  ;;; error catcher, which is the whole reason it is a host call rather
-  ;;; than written in CHR over @run_chr_session_ep@.
+  ;;; error catcher, which is why it is a host call rather than CHR
+  ;;; over @run_chr_session_ep@.
   ;;;
   ;;; Only an error is caught. A failure — from @fail/0@ in the goal, or
   ;;; from an exhausted choice point — never reaches here:

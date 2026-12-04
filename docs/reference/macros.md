@@ -504,10 +504,10 @@ body as written is also reported when the macro is defined.
 ### Dumping the splices
 
 Every command that compiles files (`run`, `compile`, `check`,
-`gen-driver`, `repl`, `scheme-types`) takes `--dump-splices`: it prints the
-clauses the
-declaration macros spliced, to stderr, and leaves stdout untouched. It
-is a debugging aid for working out what a macro actually produced.
+`gen-driver`, `repl`, `scheme-types`) takes `--dump-splices`: it prints
+the clauses the declaration macros spliced, to stderr, and leaves
+stdout untouched. It is a debugging aid: it shows what a macro
+produced.
 
 Each module that spliced something gets a `%` header, and a further
 comment names the use a run of clauses came from — the outermost use,

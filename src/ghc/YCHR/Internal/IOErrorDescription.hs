@@ -12,7 +12,7 @@ import GHC.IO.Exception (IOException (ioe_description))
 
 -- | The OS-level description an 'IOException' carries, if it set one.
 -- File-open errors do ("No such file or directory", "Is a
--- directory"); most others don't — see @dev-docs\/MICROHS_GAPS.md@
+-- directory"); most others don't. See @dev-docs\/MICROHS_GAPS.md@
 -- gap 11 for which is which under MicroHs.
 ioeDescription :: IOException -> Maybe String
 ioeDescription e

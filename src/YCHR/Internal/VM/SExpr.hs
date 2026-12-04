@@ -3,9 +3,8 @@
 -- | Serialization and deserialization of VM programs as s-expressions.
 --
 -- The s-expression format uses kebab-case identifiers that mirror the
--- Haskell VM constructors.  This format is designed for consumption by
--- external backends (Erlang, Python, Clojure, etc.) and as a
--- compilation cache artifact.
+-- Haskell VM constructors.  It is meant for external backends (Erlang,
+-- Python, Clojure, etc.) and as a compilation cache.
 --
 -- Example: the classic four-rule @leq@ module, trimmed (@...@ marks
 -- left-out entries). The counts include the prelude: its 10
@@ -450,7 +449,7 @@ nonNegative what n
 -- The header's integers are not authoritative: each must equal the
 -- length of the @(type-names ...)@ \/ @(rule-names ...)@ list that
 -- follows it. The format keeps them (see 'programToSExpr'), so the
--- reader cannot simply drop them; accepting a unit where they disagree
+-- reader cannot drop them; accepting a unit where they disagree
 -- would let the exact drift this header shape invites go unnoticed. The
 -- error names both the declared count and the list it contradicts.
 checkDeclaredCount :: Text -> Integer -> Int -> Err ()
@@ -618,11 +617,10 @@ programFromSExpr
     checkDeclaredCount "rule" nr (length rns)
     evs <- traverse evaluableEntryFromSExpr evSexprs
     -- @callables@, @tellables@, @tellables-unqualified@ and
-    -- @inert-types@ are all optional on read, so a program that simply
-    -- lacks one of these header entries still loads: an absent
-    -- @callables@, @tellables@ or @tellables-unqualified@ is an empty
-    -- dispatch table, and an absent @inert-types@ is a hint no result
-    -- depends on.
+    -- @inert-types@ are all optional on read, so a program that lacks
+    -- one of these header entries still loads: an absent @callables@,
+    -- @tellables@ or @tellables-unqualified@ is an empty dispatch table,
+    -- and an absent @inert-types@ is a hint no result depends on.
     --
     -- This is not a back-compatibility promise for older text: the
     -- @(version N)@ header is checked first, so any unit not written in

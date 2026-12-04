@@ -29,9 +29,9 @@ homepage:           https://github.com/lortabac/ychr
 bug-reports:        https://github.com/lortabac/ychr/issues
 category:           Language
 build-type:         Simple
--- Only versions actually exercised are listed here. 9.6.6 and 9.12.2 have
--- been built and had the test suite run against them locally; 9.8.4,
--- 9.10.1 and 9.14.1 are built (compile-only) by the CI matrix.
+-- Only exercised versions are listed. 9.6.6 and 9.12.2 were built and
+-- tested locally; 9.8.4, 9.10.1 and 9.14.1 are built (compile-only) by the
+-- CI matrix.
 tested-with:        GHC == 9.6.6, GHC == 9.8.4, GHC == 9.10.1,
                     GHC == 9.12.2, GHC == 9.14.1
 
@@ -41,16 +41,16 @@ extra-doc-files:      README.md
 -- 'examples/stlc/*.hs' is listed explicitly: those modules belong to the
 -- 'stlc-typechecker' component, which is unbuildable unless '-fexamples' is
 -- set, and cabal does not collect the sources of an unbuildable component.
--- Without this the tarball would only carry them when the release happened
--- to be cut with the flag on.
+-- Without this the tarball would only carry them when the release was cut
+-- with the flag on.
 extra-source-files:   libraries/*.chr
                     , typechecker/*.chr
-                    -- The generated resource modules themselves are
-                    -- produced by `make resources` and are not
-                    -- committed. This file is here so the directory
-                    -- exists in the checkout and in the sdist, which
-                    -- Cabal requires for the `hs-source-dirs` entry
-                    -- that names it (see `executable ychr` below).
+                    -- `make resources` produces the generated resource
+                    -- modules; they are not committed. This file is
+                    -- here so the directory exists in the checkout and
+                    -- in the sdist, which Cabal requires for the
+                    -- `hs-source-dirs` entry that names it (see
+                    -- `executable ychr` below).
                     , generated/README.md
                     , examples/*.chr
                     , examples/stlc/*.chr
@@ -59,9 +59,9 @@ extra-source-files:   libraries/*.chr
                     , bench/scheme/*.scm
                     , bench/scheme/bench/*.sls
                     -- The playground's page and its MicroHs-only bridge.
-                    -- Neither is a component source — the bridge is
-                    -- compiled by `mhs` directly, from the Makefile —
-                    -- so without these the sdist could not run
+                    -- Neither is a component source (the Makefile
+                    -- compiles the bridge with `mhs` directly), so
+                    -- without these the sdist could not run
                     -- `make playground-wasm`.
                     , playground/*.html
                     , playground/*.css
@@ -106,12 +106,11 @@ common deps
 
 -- Components that compile the @embed/@ splices must tell Cabal they use
 -- Template Haskell, even though each spliced module already carries the
--- @LANGUAGE TemplateHaskell@ pragma. Cabal never reads source pragmas, and
--- 'other-extensions' is the field that informs it without also enabling the
--- extension in every module. Cabal uses that information to build the
--- component's dynamic way as well, which a profiled build needs because
--- GHC's splice interpreter cannot load the profiled @.p_o@ objects; without
--- it the build dies with
+-- @LANGUAGE TemplateHaskell@ pragma. Cabal never reads source pragmas.
+-- 'other-extensions' tells it without enabling the extension in every
+-- module. Cabal then also builds the component's dynamic way. A profiled
+-- build needs that, because GHC's splice interpreter cannot load the
+-- profiled @.p_o@ objects; without it the build dies with
 -- @cannot find object file ... .dyn_o while linking an interpreted
 -- expression@ (haskell/cabal#5961). Unlike 'default-extensions' the
 -- declaration is not passed to GHC, so 'TemplateHaskell' stays scoped to
@@ -216,14 +215,14 @@ executable stlc-typechecker
 -- operations the page drives through WASM, over a line protocol on
 -- stdin/stdout, so the bridge can be tested without emscripten
 -- (@test/playground/@). 'YCHR.Playground' holds the logic and is shared
--- with the WASM entry point ('playground/YCHR/Playground/Wasm.hs'),
--- which is deliberately not listed here: it carries 'foreign export'
--- declarations and only the MicroHs build — @make playground-wasm@, which
--- invokes @mhs@ directly — compiles it.
+-- with the WASM entry point ('playground/YCHR/Playground/Wasm.hs').
+-- That file is not listed here on purpose: it carries 'foreign export'
+-- declarations and only the MicroHs build compiles it
+-- (@make playground-wasm@, which invokes @mhs@ directly).
 --
 -- Unbuildable unless '-fexamples' is set, like the stlc driver and for
 -- the same reason: @cabal install ychr@ should put only the compiler on
--- a user's PATH. Under MicroHs it is never buildable — the WASM build
+-- a user's PATH. Under MicroHs it is never buildable: the WASM build
 -- does not go through cabal, and @mcabal build@ must keep building
 -- exactly what it built before.
 executable ychr-playground
@@ -302,12 +301,12 @@ test-suite ychr-tests
                     , tasty-hunit >=0.10 && <0.11
                     , transformers >=0.6 && <0.7
     -- Tasty runs the suite's ~1900 independent tests on all cores, so the
-    -- Golden group and the two TypeSoundness properties overlap instead of
-    -- serializing on one core. The tests are independent and touch no
-    -- process-global state (no temp files, no handle redirection, no
-    -- chdir); keep it that way. On a machine that already runs another
-    -- suite, bound the worker count with `TASTY_NUM_THREADS=N` or
-    -- `cabal test --test-options='-jN'`.
+    -- Golden group and the two TypeSoundness properties run in parallel
+    -- instead of one after the other. The tests are independent and
+    -- touch no process-global state (no temp files, no handle
+    -- redirection, no chdir); keep it that way. On a machine that
+    -- already runs another suite, bound the worker count with
+    -- `TASTY_NUM_THREADS=N` or `cabal test --test-options='-jN'`.
     ghc-options:      -threaded
                       -rtsopts
                       "-with-rtsopts=-N"
@@ -336,7 +335,7 @@ benchmark ychr-bench
 library
     import:           warnings, deps
 
-    -- Public API — the supported surface for embedding YCHR as a Haskell
+    -- Public API: the supported surface for embedding YCHR as a Haskell
     -- library. 'YCHR' is the umbrella entry point (compile + query +
     -- marshalling); 'YCHR.DSL' builds programs in Haskell; 'YCHR.Convert'
     -- is the value bridge (with GHC-only generic derivation in
@@ -349,12 +348,11 @@ library
                     , YCHR.Run
                     , YCHR.Types
 
-    -- Internal. These are implementation details: they carry no
-    -- compatibility guarantee and are not covered by the package version
-    -- policy. They stay exposed (rather than hidden) so their Haddocks are
-    -- browsable — the compiler's own documentation lives in them — and so
-    -- the CLI, tests, and benchmarks in this package can reach them. The
-    -- 'Internal' namespace is the contract; import at your own risk.
+    -- Internal. Implementation details, with no compatibility guarantee
+    -- and not covered by the package version policy. They are exposed so
+    -- their Haddocks are browsable (the compiler's own documentation
+    -- lives in them) and so the CLI, tests, and benchmarks in this
+    -- package can reach them. Import at your own risk.
     exposed-modules:  YCHR.Internal.Backend.Scheme
                     , YCHR.Internal.Backend.SchemeDriver
                     , YCHR.Internal.Backend.SchemeTypes

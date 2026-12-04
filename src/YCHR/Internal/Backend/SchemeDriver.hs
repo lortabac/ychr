@@ -61,7 +61,7 @@ generateDriver imports moduleName qn args =
   Right $
     let arity = length args
         -- Use the exported friendly alias (e.g. @mod:name/2@) emitted by
-        -- the Scheme backend, not the internal mangled @tell_*@ — the
+        -- the Scheme backend, not the internal mangled @tell_*@: the
         -- mangled procedures are not exported by generated libraries.
         -- 'qualifiedAliasIdentifier' is total: it encodes any constraint
         -- name into a well-formed Scheme identifier.
@@ -163,9 +163,9 @@ exprToScheme (R.CtorExpr name [])
       schemeBool b
 -- 0-arity ctors collapse to bare symbols at the runtime layer.
 -- Qualified uses the @vmName@-mangled @m__n@ form; unqualified keeps
--- the raw name so unicode is preserved as data — mirrors the split in
--- 'YCHR.Internal.Compile.compileExpr' so a goal-side unqualified atom matches
--- the head-side symbol byte-for-byte.
+-- the raw name so unicode is preserved as data. This mirrors the split
+-- in 'YCHR.Internal.Compile.compileExpr', so a goal-side unqualified
+-- atom matches the head-side symbol byte-for-byte.
 exprToScheme (R.CtorExpr (Types.Unqualified n) []) =
   printSExpr (compileSymbol n)
 exprToScheme (R.CtorExpr name@(Types.Qualified _ _) []) =
@@ -259,7 +259,7 @@ makeTerm functor args = printSExpr (makeTermSExpr functor (map SAtom args))
 -- tree, so each can be declared as a logical variable in the
 -- surrounding @let*@ block. Lambda parameter names are excluded
 -- (they are bound locally), though a goal containing a lambda never
--- gets this far — see 'generateDriver'.
+-- gets this far (see 'generateDriver').
 exprVars :: R.Expr -> [Text]
 exprVars (R.VarExpr v) = [v]
 exprVars (R.CtorExpr _ args) = concatMap exprVars args

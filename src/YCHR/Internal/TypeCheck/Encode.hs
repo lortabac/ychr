@@ -3,39 +3,37 @@
 -- | Encoding of the desugared AST as a ground CHR term.
 --
 -- The type checker (@typechecker\/@) is a CHR program. It receives the
--- whole program as one value and does every check itself, so all this
--- module does is build that value.
+-- whole program as one value and does every check itself. This module
+-- only builds that value.
 --
--- The shape of the encoding is declared, one constructor per Haskell
--- constructor, in @typechecker\/ast.chr@. That file and this one
--- are a matched pair; changing either without the other silently
--- produces terms no rule matches.
+-- The shape of the encoding is declared in @typechecker\/ast.chr@, one
+-- constructor per Haskell constructor. That file and this one are a
+-- matched pair: change one without the other and the terms silently
+-- match no rule.
 --
--- Two things the encoding deliberately does not carry:
+-- The encoding leaves out two things on purpose:
 --
 --   * The 'PExpr' of each 'AnnP'. Diagnostics echo the source snippet
---     it pretty-prints, but no rule ever inspects it, and shipping the
---     parse tree into CHR would double the size of the term for
---     nothing. Instead each annotation gets a small integer id, and
---     'Encoded' returns the id-to-p-expr map so the driver can recover
---     the snippet when a diagnostic comes back naming that id.
+--     it pretty-prints, but no rule inspects it, and passing the parse
+--     tree into CHR would double the size of the term. Each annotation
+--     gets a small integer id instead, and 'Encoded' returns the
+--     id-to-p-expr map, so the driver can recover the snippet when a
+--     diagnostic names that id.
 --
 --   * Fresh type variables. 'TypeVar' stays a named source variable
---     while encoding; allocating the solver variable is a CHR rule's
---     job.
+--     while encoding. A CHR rule allocates the solver variable.
 --
--- Names — of constraints, functions, constructors, type constructors —
+-- Names of constraints, functions, constructors and type constructors
 -- are encoded in the runtime-mangled form ('runtimeName'), which is
 -- what compiled CHR rules and the constructor-canonicalizing renamer
--- produce. A name in an encoded AST therefore compares equal to the
--- same name arriving from any other source. Everything else that is
--- spelled as an atom — source variable names, host-function names —
--- goes through 'atomTerm' unmangled, because it is never compared
--- against anything the compiler produced. The two are used
--- consistently per position, so no comparison ever straddles them.
+-- produce. So a name in an encoded AST compares equal to the same name
+-- from any other source. The other atoms (source variable names,
+-- host-function names) go through 'atomTerm' unmangled, because they
+-- are never compared with anything the compiler produced. Each
+-- position always uses the same form, so no comparison mixes the two.
 --
 -- /Type-parameter/ names are the exception among the source spellings:
--- they are encoded as strings rather than atoms. The checker allocates
+-- they are encoded as strings, not atoms. The checker allocates
 -- one solver variable per distinct type parameter of a declaration, in
 -- ascending name order: a rigid variable's synthetic id is user-visible
 -- (@T#0@), so the order has to be fixed. Atoms have no ordering
@@ -97,9 +95,8 @@ data Encoded = Encoded
   { -- | The ground term to hand to @check_program@ \/ @check_goals@.
     term :: Term,
     -- | The p-expr of every annotated node, keyed by the annotation id
-    -- the encoded term carries. A pure artifact of the encoding: the
-    -- driver reads it back when rendering a diagnostic, and nothing
-    -- else ever sees it.
+    -- in the encoded term. Only the driver reads it, when rendering a
+    -- diagnostic.
     origins :: IntMap PExpr
   }
 
@@ -181,15 +178,15 @@ encodeProgram prog =
   let (t, st) = runState (program prog) (EncState 0 IntMap.empty)
    in Encoded {term = t, origins = st.seenOrigins}
 
--- | Encode a query's body goals. Goals carry no annotations of their
--- own — the caller supplies the one location they are all checked
--- against — so this needs no state and returns a bare term.
+-- | Encode a query's body goals. Goals have no annotations of their
+-- own (the caller supplies the one location they are all checked
+-- against), so this needs no state and returns a bare term.
 encodeBodyGoals :: [D.BodyGoal] -> Term
 encodeBodyGoals = listTerm . map bodyGoal
 
--- | Encode a source position. Exposed because the goal entry point
--- takes the one location its goals are checked against as a separate
--- argument, rather than reading it off an annotation.
+-- | Encode a source position. Exported because the goal entry point
+-- takes the location its goals are checked against as a separate
+-- argument, instead of reading it from an annotation.
 encodeSourceLoc :: SourceLoc -> Term
 encodeSourceLoc l = ast "loc" [TextTerm (T.pack l.file), intTerm l.line, intTerm l.col]
 
@@ -256,8 +253,8 @@ ruleHead h =
       listTerm (map aggregate h.aggregates)
     ]
 
--- | An aggregate, with the binder fields Desugar computed: the checker
--- reads the scopes from them rather than working them out again.
+-- | An aggregate, with the binder fields Desugar computed. The checker
+-- reads the scopes from them instead of computing them again.
 aggregate :: D.Aggregate -> Term
 aggregate a =
   ast
@@ -383,8 +380,8 @@ expr (D.FloatExpr n) = ast "float_e" [FloatTerm n]
 expr (D.TextExpr s) = ast "text_e" [TextTerm s]
 expr D.WildcardExpr = ast "wild_e" []
 -- `quote(...)` keeps its own form: the contents are data, and the
--- checker reads a bare atom under `quote` as a functor name rather
--- than a constructor applied to nothing.
+-- checker reads a bare atom under `quote` as a functor name, not as a
+-- constructor applied to nothing.
 expr (D.CtorExpr (Unqualified "quote") [arg]) = ast "quote_e" [expr arg]
 expr (D.CtorExpr n args) = ast "ctor_e" [nameTerm n, exprs args]
 expr (D.CallExpr n args) = ast "call_e" [qnameTerm n, exprs args]
@@ -404,12 +401,12 @@ expr (D.HostExpr f args) = ast "host_e" [atomTerm f, exprs args]
 -- ---------------------------------------------------------------------------
 
 -- | A source type expression. Function types are the one shape that is
--- normalized rather than transcribed: @fun(A, B) -> C@ parses as
--- @TypeCon \"->\" [TypeCon \"fun\" [A, B], C]@. Recognizing that
--- spelling here means the CHR side never compares against the bare
--- atoms @'->'@ and @fun@: it matches a constructor instead, which is
--- clearer and safe from a checker-internal declaration that happens to
--- share one of those names.
+-- normalized and not transcribed: @fun(A, B) -> C@ parses as
+-- @TypeCon \"->\" [TypeCon \"fun\" [A, B], C]@. That spelling is
+-- recognized here, so the CHR side never compares against the bare
+-- atoms @'->'@ and @fun@. It matches a constructor instead, which is
+-- clearer and cannot clash with a checker-internal declaration of the
+-- same name.
 --
 -- Only the exact two-level shape is a function type. Anything else
 -- headed by @->@ or @fun@ is an ordinary type reference and stays a
@@ -444,18 +441,17 @@ dataCon dc = ast "data_con" [nameTerm dc.conName, listTerm (map typeExpr (conArg
 
 -- | Convert an encoded term to the runtime 'Value' a session sees.
 --
--- Deliberately not 'YCHR.Internal.Meta.termToValue': that one is the
--- /host/ bridge, and rewrites a bare @true@ \/ @false@ compound to a
--- native boolean. An encoded AST is data about a program, not values
--- of one — a user constructor spelled @true@ has to survive as the
--- atom the checker's constructor tables are keyed on. There are no
--- variables to allocate either, since the encoding is ground, so this
--- is a plain fold.
+-- This is not 'YCHR.Internal.Meta.termToValue' on purpose: that one is
+-- the /host/ bridge, and rewrites a bare @true@ \/ @false@ compound to
+-- a native boolean. An encoded AST is data about a program, not values
+-- of one: a user constructor spelled @true@ must stay the atom the
+-- checker's constructor tables are keyed on. The encoding is ground,
+-- so there are no variables to allocate and this is a plain fold.
 --
 -- A source wildcard is encoded as the @wild_e@ \/ @head_wild@ compound
--- (see 'expr' and 'headArg'), never as a bare 'Wildcard', so the
--- 'Wildcard' and 'VarTerm' arms are unreachable and only keep the fold
--- total over 'Term'.
+-- (see 'expr' and 'headArg'), never as a bare 'Wildcard'. So the
+-- 'Wildcard' and 'VarTerm' arms are unreachable. They only keep the
+-- fold total over 'Term'.
 encodedToValue :: Term -> Value
 encodedToValue (IntTerm n) = VInt n
 encodedToValue (FloatTerm d) = VFloat d

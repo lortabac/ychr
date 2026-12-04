@@ -35,16 +35,15 @@ import YCHR.Run
 import YCHR.Types (Term)
 
 -- | Test directories whose @.chr@ programs or goals deliberately
--- reference bare atoms that the renamer cannot resolve — typically
--- because the test exists to verify the renamer's behaviour on
--- unexported or unknown constructors, or because the test uses bare
--- sentinel atoms as RHS of @=@ (where @quote/1@ does not strip,
--- per the spec). Warnings emitted by these tests are part of what
--- they exercise, not a failure mode.
+-- reference bare atoms that the renamer cannot resolve. Usually the
+-- test checks the renamer's behaviour on unexported or unknown
+-- constructors, or uses bare sentinel atoms as RHS of @=@ (where
+-- @quote/1@ does not strip, per the spec). Their warnings are part of
+-- what they exercise, not a failure.
 --
 -- @nonexhaustive_color@ and @nonexhaustive_nested@ deliberately define
 -- functions that do not cover every constructor of a declared algebraic
--- type, so they emit the exhaustiveness warning (YCHR-20103) on purpose.
+-- type, so they emit the exhaustiveness warning (YCHR-20103).
 --
 -- @typecheck_goal_ctor_arity@'s failing goal applies a declared
 -- constructor at the wrong arity, which the renamer reports as
@@ -327,16 +326,16 @@ runPositive spec c = do
   bindings <- runGoal
   prettyBindings bindings @?= expected
 
--- | Compile + program-typecheck must succeed; preparing or running the
--- goal must throw an 'Error' whose displayed message contains every
--- non-empty line of the '.error' file (each line is an independent
--- substring assertion).
--- The first line is conventionally the @YCHR-NNNNN@ code, but the code
--- alone is often too generic — @YCHR-60001@ covers every runtime error,
--- so a typo could satisfy the assertion accidentally. Subsequent lines
--- pin a phrase from the actual error text to anchor the test against
--- the intended failure path. Any other outcome (success, non-'Error'
--- exception, missing substring) fails the test.
+-- | Compilation and the program type check must succeed. Preparing or
+-- running the goal must throw an 'Error' whose displayed message
+-- contains every non-empty line of the '.error' file (each line is its
+-- own substring assertion).
+-- The first line is usually the @YCHR-NNNNN@ code, but the code alone is
+-- often too generic: @YCHR-60001@ covers every runtime error, so a typo
+-- could satisfy the assertion by accident. Later lines pin a phrase of
+-- the error text to tie the test to the intended failure. Any other
+-- outcome (success, non-'Error' exception, missing substring) fails the
+-- test.
 runGoalNegative :: TestSpec -> GoalNegativeCase -> IO ()
 runGoalNegative spec c = do
   expectedSubstrings <- nonEmptyLines <$> readFile c.errorFile

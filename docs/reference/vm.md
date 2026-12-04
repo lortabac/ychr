@@ -13,14 +13,15 @@ and the runtime — the compiler never emits calls to runtime functions
 by name.
 
 Everything the runtime provides (constraint store, unification, term
-manipulation) is a dedicated VM instruction; `call-expr` calls a
-compiler-generated procedure, `host-call` a host language function
-([Procedure and host calls](#procedure-and-host-calls)) and
-`apply-closure` a first-class callable the program's callables table
-resolves ([Closure application](#closure-application)), and the
-`tell-term` statement a constraint the tellables table resolves
-([tell-term](#tell-term)). Every expression has one of the three kinds
-below.
+manipulation) is a dedicated VM instruction. Four forms call something
+else: `call-expr` calls a compiler-generated procedure and `host-call`
+a host language function
+([Procedure and host calls](#procedure-and-host-calls)),
+`apply-closure` a first-class callable resolved through the program's
+callables table ([Closure application](#closure-application)), and the
+`tell-term` statement a constraint resolved through the tellables
+table ([tell-term](#tell-term)). Every expression has one of the three
+kinds below.
 
 ### Expression kinds: values, ids, and bools
 
@@ -107,18 +108,15 @@ table:
 - **`<version>`** — the VM format version, a non-negative integer, and
   the first child of `vm-program`; a `version` anywhere else is a
   malformed header. Each YCHR release supports exactly one VM version;
-  the compiler always writes it and a reader accepts only it. Version 0
-  is reserved for the pre-versioning format — a unit with no `version`
-  header at all, anything written before VM version numbers existed;
-  an explicit `(version 0)` is rejected as well. Such a unit is
-  rejected by any version-aware binary, because only a binary predating
-  VM version numbers knows that format. Version 1 is likewise not read:
-  its `push-frame` fields were bare atoms, so a rule or user function did
-  not round-trip. Version 2 is not read either: version 3 adds the
-  `tellables-unqualified` entry, and a reader accepts only its own
-  version. Version 4 adds the `trace-fire` and `trace-guard` statements
-  and the rule head's location on an occurrence procedure's kind. The
-  current version is 4.
+  the compiler always writes it and a reader accepts only it. The
+  current version is 4. Version 0 is reserved for the pre-versioning
+  format: a unit with no `version` header. Such a unit is rejected,
+  since only a binary older than the header reads that format, and so
+  is an explicit `(version 0)`. Version 1 had bare atoms as
+  `push-frame` fields, so a rule or user function did not round-trip.
+  Version 3 added the `tellables-unqualified` entry. Version 4 added
+  the `trace-fire` and `trace-guard` statements and the rule head's
+  location on an occurrence procedure's kind.
 - **`<program>`** — the VM program (see below).
 - **`exports`** — the CHR identifiers (name + arity) visible to
   external callers; backends should generate a public entry point
@@ -588,10 +586,10 @@ The rule's guard was rejected. Emitted as the else branch of the
 guard's `if`, and it too changes nothing. That `if` tests what the user
 wrote as the guard, and the rule's aggregates. A head equality HNF made
 (a repeated variable, a constant) is tested by an `if` of its own around
-it, with an empty else: a head that does not match is no guard failure. Whether the rejection was a
-plain `false` or a soft failure on an unbound operand (a `bsoft-guard`
-that caught an insufficient-instantiation error) is the runtime's to
-know, so the statement carries no payload.
+it, with an empty else: a head that does not match is no guard failure.
+Only the runtime knows whether the rejection was a plain `false` or a
+soft failure on an unbound operand (a `bsoft-guard` that caught an
+insufficient-instantiation error), so the statement carries no payload.
 
 
 ## Value Expressions
@@ -712,14 +710,14 @@ Two failures, with distinct kinds:
   other than the one its source lambda declared — is a general
   `call: no matching closure` error.
 
-The declared-arity check is load-bearing: one identity can name several
+The declared-arity check is needed: one identity can name several
 functions (`call/2` and `call/3`), so a key of functor and identity
 alone would redirect an application of `fun call/2` to `call/3`.
 
-A lambda closure's field count is not itself validated: the captures
-are simply the fields after the header, so a malformed `__closure`
-term — something no compiler emits — surfaces as an argument-count
-mismatch inside the callee rather than as `call: no matching closure`.
+A lambda closure's field count is not validated: the captures are the
+fields after the header, so a malformed `__closure` term — something
+no compiler emits — shows up as an argument-count mismatch inside the
+callee, not as `call: no matching closure`.
 
 ### Logical variables
 
@@ -935,7 +933,7 @@ compiler rather than checked by the instruction:
   frames a caught guard pushed do not leak into subsequent execution.
   (A backend that ignores `push-frame` has nothing to do here.)
 
-A residual is wrapped only when it can actually raise — in practice,
+A residual is wrapped only when it can raise — in practice,
 when it contains a `bfrom-val`; a pure `bequal` conjunction is emitted
 unwrapped.
 

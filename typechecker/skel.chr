@@ -1,36 +1,35 @@
 % Slot skeletons: what shape a checking unit's variables start out as.
 %
-% Declaration-position `any` stamping. Its spec home is
+% Declaration-position `any` stamping. The spec is
 % `docs/reference/type-system.md` §Type states, whose meet is defined
-% position by position — which is exactly why a slot has to be shaped
-% before the solver sees it. The rule: `any` never binds, so a
-% *position* that some declaration source leaves `any` and another
-% makes concrete has to reach the solver as a flexible variable — per
-% position, not per variable. A whole-variable slot is flexible for
-% free; a position nested inside a declared type is not, because
-% `tc_unify` binds a flexible slot to a type-constructor application as
-% a whole. Hence the pre-shaped slot.
+% position by position, so a slot has to be shaped before the solver
+% sees it. The rule: `any` never binds, so a *position* that some
+% declaration source leaves `any` and another makes concrete has to
+% reach the solver as a flexible variable, per position and not per
+% variable. A whole-variable slot is flexible for free; a position
+% nested inside a declared type is not, because `tc_unify` binds a
+% flexible slot to a type-constructor application as a whole. Hence the
+% pre-shaped slot.
 %
 % Everything here is a pure function except the allocation itself,
 % which needs fresh logical variables and so has to be a rule.
 %
-% Cost: the variable bookkeeping below — `components` and `reach`, and
-% the `distinct` that feeds them — is quadratic in the number of
+% Cost: the variable bookkeeping below (`components` and `reach`, and
+% the `distinct` that feeds them) is quadratic in the number of
 % distinct variables of one checking unit, where an assoc list is
 % standing in for a map. Measured on a rule whose head takes 400
 % declared arguments at 400 distinct variables: ~3.9 s, and doubling
-% the variable count costs ~4.5x.
-% Rule *size* is not the axis — 800 body goals over two variables costs
-% nothing extra. This is the same assoc-lists-instead-of-maps
-% limitation `env.chr` records for the constructor count, on a
-% second axis; closing either needs a runtime map primitive, and
-% neither is reached by hand-written code.
+% the variable count costs ~4.5x. Rule *size* is not the axis: 800
+% body goals over two variables costs nothing extra. This is the same
+% assoc-lists-instead-of-maps limitation `env.chr` records for the
+% constructor count, on a second axis. Closing either needs a runtime
+% map primitive, and neither is reached by hand-written code.
 %
 % The list traversals here and in `env.chr` / `pure.chr` / `walk.chr` /
 % `solver.chr` go through `library(lists)` and `library(pairs)` rather
-% than hand-rolled recursion — roughly 2-3x per list element at every
-% site. All of it is `'$call'` dispatch (keyed, one map lookup per
-% call); that was measured and accepted deliberately.
+% than hand-rolled recursion. That costs roughly 2-3x per list element
+% at every site, all of it `'$call'` dispatch (keyed, one map lookup
+% per call). It was measured and accepted.
 %
 % The two conversions were measured separately, on different
 % workloads, so the figures do not add up to a single total. This
@@ -136,7 +135,7 @@ skeleton_con(nothing) -> sk_open.
 % rest of the file uses `library(lists)`: each destructures a `tfunx`
 % or `tconx` *in the pattern* and falls through to a default when the
 % element is neither, and a lambda cannot pattern-match. Expressing
-% them as `all`/`maplist` would need a total element function apiece —
+% them as `all`/`maplist` would need a total element function apiece:
 % the same two equations moved, not fewer.
 %
 % Every source is a function type, and they all take the same number of
@@ -207,7 +206,7 @@ row_tails([[_|Xs]|Rs]) -> [Xs|row_tails(Rs)].
 % HNF splits a repeated surface variable into distinct variables joined
 % by `guard_equal`, so declaration sources are judged per *equivalence
 % class*, not per HNF variable. Every member of a class gets the
-% class's skeleton — as a shape, not as a shared term: the members stay
+% class's skeleton as a shape, not as a shared term: the members stay
 % distinct slots, each checked against its own declaration position,
 % and `eq_unify` merges them. Two shared slots would let the first head
 % position win outright, turning a deliberate inaccessible-branch
@@ -268,8 +267,8 @@ comps_skeletons(Comps, Occs) ->
 comp_skeletons(_, []) -> [].
 comp_skeletons(Comp, Srcs) -> assign_skeleton(Comp, skeleton_of(Srcs)).
 
-% The component's members all get the component's skeleton — as a
-% shape, not as a shared term; see `var_skeletons` above.
+% The component's members all get the component's skeleton as a shape,
+% not as a shared term; see `var_skeletons` above.
 :- function assign_skeleton(list(any), type_skeleton) -> list(pair(any, type_skeleton)).
 assign_skeleton(Comp, Sk) -> maplist(fun(V) -> pair(V, Sk) end, Comp).
 
@@ -293,7 +292,7 @@ guard_equal_links([_|Gs]) -> guard_equal_links(Gs).
 
 % The variable an HNF guard scrutinizes. Every `guard_match` and
 % `guard_getarg` HNF emits has a bare-variable operand, so a
-% non-variable one simply records nothing.
+% non-variable one records nothing.
 :- function guard_operand_var(expr) -> maybe(any).
 guard_operand_var(var_e(V)) -> just(V).
 guard_operand_var(_) -> nothing.
@@ -304,11 +303,10 @@ guard_operand_var(_) -> nothing.
 % reached only through a compound head pattern would look sourceless
 % and could be stamped `any` even though the field type is solid.
 %
-% Which constructor each term was matched against is tracked exactly as
-% the checking walk tracks it — keyed by the scrutinized variable,
-% since a nested pattern's match interleaves with its parent's
-% extractions — including the fallback to the extracted variable's own
-% name.
+% Which constructor each term was matched against is tracked as the
+% checking walk tracks it: keyed by the scrutinized variable, since a
+% nested pattern's match interleaves with its parent's extractions, and
+% with the same fallback to the extracted variable's own name.
 :- function guard_field_occs(con_env, list(guard)) -> list(pair(any, ty_expr)).
 guard_field_occs(Env, Guards) -> field_occs(Env, Guards, []).
 
@@ -331,8 +329,8 @@ record_match(nothing, _, Matched) -> Matched.
 record_match(just(V), Con, Matched) -> assoc_put(V, Con, Matched).
 
 % The constructor an extraction reads a field of: the one the scrutinee
-% was matched against, or — when the operand is not a variable, or was
-% never matched — the extracted variable's own name, which is not a
+% was matched against, or, when the operand is not a variable or was
+% never matched, the extracted variable's own name, which is not a
 % declared constructor and so finds nothing.
 :- function scrutinee_con(any, maybe(any), list(pair(any, any))) -> any.
 scrutinee_con(VarName, nothing, _) -> VarName.
@@ -396,10 +394,9 @@ param_var_skeletons(Env, Params, DeclTys, Guards) ->
 % Variable collection
 % ---------------------------------------------------------------------
 %
-% Every variable the checking
-% walk will ask for a slot has to be here, including lambda parameter
-% names, which become local bindings the checker types. Duplicates are
-% dropped so a name gets exactly one slot.
+% Every variable the checking walk will ask for a slot has to be here,
+% including lambda parameter names, which become local bindings the
+% checker types. Duplicates are dropped so a name gets exactly one slot.
 
 :- function collect_vars_rule(list(head_con), list(guard), list(body_goal), list(agg_e))
     -> list(any).
@@ -450,8 +447,7 @@ agg_skel_guards(A) -> goal_skel_guards(get_field(goal, A)).
 
 % The same for a query's goal list. The goals of one query share a
 % single variable scope, so a name mentioned by two of them gets one
-% slot — which is why the whole list is collected at once rather than
-% goal by goal.
+% slot. So the whole list is collected at once, not goal by goal.
 :- function collect_vars_goals(list(body_goal)) -> list(any).
 collect_vars_goals(Goals) -> distinct(collect_vars_body_goals(Goals)).
 

@@ -1,8 +1,7 @@
 # How to drive a compiled CHR program from a Scheme REPL
 
 The `(ychr)` library bundles the runtime plus `open-session` and
-`tell`; a session
-is three lines after the imports.
+`tell`; a session is three lines after the imports.
 
 You need a source checkout. Generated Scheme imports the YCHR runtime
 in [`scheme/`](../../scheme/), which the Hackage package does not
@@ -95,10 +94,10 @@ Unbound variable: nonexistent/3
 `tell` posts one declared constraint. Rule bodies run as usual; the
 restriction is on what you type at top level. For any other goal
 (`fib(10)` outside a constraint, say) call the generated
-`func_<module>__<name><arity>` procedure (e.g. `func_fib__fib1`, for a
-program that declares a function `fib/1`, like `examples/fib.chr`)
-directly, or use `ychr gen-driver`,
-which writes a one-shot driver to stdout:
+`func_<module>__<name><arity>` procedure directly (e.g.
+`func_fib__fib1`, for a program that declares a function `fib/1`, like
+`examples/fib.chr`), or use `ychr gen-driver`, which writes a one-shot
+driver to stdout:
 
 ```sh
 ychr compile -t scheme -d build/ examples/bakery.chr

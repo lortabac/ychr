@@ -74,8 +74,8 @@ resolveHistoryPath sub = do
 -- | Check that the history file can be both written and read, so an
 -- unusable path surfaces as an 'IOException' at startup rather than as
 -- a silent failure inside haskeline, which ignores history read and
--- write errors. The append open creates the file when it is absent — the
--- same file haskeline would create on its first history write — and
+-- write errors. The append open creates the file when it is absent (the
+-- same file haskeline would create on its first history write) and
 -- never truncates an existing one.
 ensureUsable :: FilePath -> IO ()
 ensureUsable path = do

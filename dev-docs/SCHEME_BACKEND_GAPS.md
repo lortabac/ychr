@@ -1,10 +1,9 @@
 # Scheme Backend Gaps
 
-This document lists known divergences between the Haskell interpreter (the
-reference implementation) and the Scheme backend, as surfaced by the golden
-test suite. Each gap is a candidate fix; resolving one usually means removing
-an entry from `HASKELL_ONLY` or `HASKELL_ONLY_CASES` in
-`test/scheme/test_golden.py`.
+Known divergences between the Haskell interpreter (the reference
+implementation) and the Scheme backend, found by the golden test suite.
+Fixing one usually means removing an entry from `HASKELL_ONLY` or
+`HASKELL_ONLY_CASES` in `test/scheme/test_golden.py`.
 
 The scope is the Scheme backend (`src/YCHR/Internal/Backend/Scheme.hs`) plus its
 runtime in `scheme/ychr/`. Goals are run through `guile3.0 --r6rs` per
@@ -32,8 +31,8 @@ keep the name. Consulting one table keeps the backends identical, so
 `X = copy_term, R is X` is `copy_term` on both
 (`Interpreter.callNullaryAtom`, `evaluable-nullary-proc`).
 
-What remains divergent is what happens when the *arity* is not one a
-primitive provides. Haskell's `HostCallRegistry` is keyed by name
+The backends still differ when the *arity* is not one a primitive
+provides. Haskell's `HostCallRegistry` is keyed by name
 alone, so once a name is registered the primitive itself reports the
 mismatch; the Scheme table (`*prelude-host-calls*`) keys by
 `(name, arity)`, so the shape matches nothing and the compound stays
@@ -164,10 +163,10 @@ numbers: `decimal`/`tagged` matches and arithmetic results are
 unaffected, because `Equal` and the store compare values, not their
 rendering. It shows up wherever the printer's text escapes the runtime
 — `write_term_to_string/1`, `print/1`, and the binding lines a driver
-prints. It pre-dates `write_term_to_string/1`, which merely made it
-easy to observe; a port of `show`'s float layout (shortest round-trip
-digits plus `show`'s exponent thresholds) would close it, and the
-printer is shared, so that is a change of its own.
+prints. It is older than `write_term_to_string/1`, which only made it
+easy to see. A port of `show`'s float layout (shortest round-trip
+digits plus `show`'s exponent thresholds) would close it. The printer
+is shared, so that is a change of its own.
 
 
 ## `library(search)` implementation notes
@@ -186,8 +185,8 @@ and the trailing hooks in `var.sls` (variable cells and observer lists),
 pointer and every index entry filed while a search is active) and
 `history.sls` (deletions).
 
-Two things on top of the trail are what make a fork correct, and both
-are easy to miss:
+A correct fork needs two things on top of the trail, both easy to
+miss:
 
 * The fork shares the store *objects*, not copies of them, so a `'copy`
   search's kills write the caller's own suspension flags. Every exit —
@@ -248,7 +247,7 @@ it, and none of it is scheduled to change.
   a tail expression over `maxTailExprNodes` falls back to the same escape.
   `compileStmt (Return e)` is `(%return <value>)`.
 - **`Break`/`Continue`.** Each gets its own `call/cc` at the loop that owns the
-  label, and only when the loop body actually names that label
+  label, and only when the loop body names that label
   (`hasBreak`/`hasContinue`). `Break` wraps the whole `Foreach` (continuation
   parameter `breakName lbl`); `Continue` wraps one iteration inside the alive
   check (parameter `continueName lbl`).
@@ -256,7 +255,7 @@ it, and none of it is scheduled to change.
   `(%make-session N POSITIONS TABLE TYPES INERT)`: `N` is the program's type count,
   `POSITIONS` is `indexPositionsSExpr`'s alist of `(cons TYPE (list POS …))`
   entries (or `(list)` when nothing is indexed), `TABLE` is
-  `(make-op-table (quote ((FIXITY TYPE "name") …)))` over `opTableEntries`, and
+  `(make-op-table (quote ((FIXITY TYPE "name") …)))` over `opTableEntries`,
   `TYPES` is `typeNamesSExpr`'s `(vector …)` of one mangled `vmName` per
   constraint type in index order, which `print_store` and
   `write_store_to_list` split at the first `__` to label a stored constraint,
@@ -282,7 +281,7 @@ it, and none of it is scheduled to change.
   `If`. That matches the interpreter's flat mutable `Env`, and is sound only
   because no emitted `If` leaves a name in the rest that an arm bound; see
   `INVARIANTS.md` §5, "Two properties of emitted code are what make that
-  reading sound", rather than restating the argument here.
+  reading sound".
 - **Binding printer.** `pretty-term` renders operators from the fixed
   `pretty-ops` table (`builtin-op-entries` plus the standard arithmetic
   entries), the port of `Pretty.prettyOps`, not the session's `op-table`, so a

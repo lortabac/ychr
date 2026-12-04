@@ -4,14 +4,14 @@
 -- bottoms out, makes the run hang and the trace scroll until the
 -- terminal gives up. A limit turns that into one error: the run stops
 -- after N rule fires or N function calls, and the error says which
--- rules fired and what the last events were — usually enough to name
+-- rules fired and what the last events were, usually enough to name
 -- the loop.
 --
 -- Nothing here is part of the semantics. It is a 'TraceHandler'
 -- installed in front of the session's handler
 -- ('YCHR.Internal.Runtime.Session.withStepLimits'), so with no limit
 -- set the runtime pays nothing, and with one set it pays one event
--- object per step of the query — the same price as @:trace@.
+-- object per step of the query, the same price as @:trace@.
 --
 -- The limit is enforced by throwing 'LimitsReached' from the handler.
 -- It is deliberately not a
@@ -173,7 +173,7 @@ reportOf state headline = do
 
 -- | The report a 'LimitsReached' carries: the headline, the last events
 -- in the order they happened, and the 'topRulesLimit' rules that fired
--- most. No trailing newline — the renderers that print it add one.
+-- most. No trailing newline: the renderers that print it add one.
 --
 -- These are the two things that name a loop: the event that repeats,
 -- and the rule that produced it. Fires are counted per rule name and

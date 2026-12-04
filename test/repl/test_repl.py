@@ -235,10 +235,10 @@ def test_repl(query, expected, ychr_bin):
 def test_repl_query_warning_snippet(ychr_bin):
     """A query warning echoes the query's own source term, not `''`.
 
-    Regression: the renamer anchored query terms at the `<generated>`
-    dummy location with an empty `Atom ""` origin, so the diagnostic's
-    source snippet rendered as the empty-quotes `''`. Query diagnostics
-    now use `<query>` and reconstruct the term from itself.
+    Query diagnostics use `<query>` and reconstruct the term from
+    itself. Anchoring query terms at the `<generated>` dummy location
+    with an empty `Atom ""` origin would render the diagnostic's source
+    snippet as the empty-quotes `''`.
     """
     result = subprocess.run(
         [ychr_bin, "repl", "--quiet"],
@@ -288,7 +288,7 @@ def test_info_hidden_constructors(ychr_bin, tmp_path):
     exercised: a fully-exported type (both ctors visible), a
     partially-exported type (`type(partial/0, [shown])` hides `hidden`),
     and a type left out of the export list entirely (both ctors hidden).
-    The parent type's declaration body still lists every constructor —
+    The parent type's declaration body still lists every constructor:
     only direct lookup is filtered."""
     (tmp_path / "info_hidden.chr").write_text(
         ":- module(info_hidden, [\n"
@@ -337,9 +337,9 @@ def test_trace_chr_program(ychr_bin, tmp_path):
     pick, fire (with constraint ids), store, and recursive tell.
     Tests the core CHR scheduling events together (function/host-call
     events are tested by the inline arithmetic case). Store events
-    appear where Late Storage actually stores: before the body of a
-    fired rule that keeps the constraint, or at the end of an
-    activation the constraint survived — never right after the tell."""
+    appear where Late Storage stores: before the body of a fired rule
+    that keeps the constraint, or at the end of an activation the
+    constraint survived, and never right after the tell."""
     (tmp_path / "prop.chr").write_text(
         ":- module(prop, [p/1, q/1]).\n"
         ":- chr_constraint p/1.\n"
@@ -651,8 +651,8 @@ def test_info_qualified_bound(ychr_bin, tmp_path):
 
 def test_info_cross_module_ambiguity(ychr_bin, tmp_path):
     """Two modules exporting the same `(name, arity)` make `:info NAME`
-    refuse to guess. The user's documented choice is to error and list
-    the candidate modules; qualifying with `mod:name` then succeeds."""
+    refuse to guess. It errors and lists the candidate modules;
+    qualifying with `mod:name` then succeeds."""
     (tmp_path / "amb1.chr").write_text(
         ":- module(amb1, [twin/1]).\n:- chr_constraint twin/1.\n"
     )
@@ -910,9 +910,9 @@ def test_repl_comment_only_line(ychr_bin):
 
 def test_repl_crlf_input(ychr_bin):
     """CRLF line endings are tolerated: the trailing `\\r` is trimmed
-    before the line is dispatched, so `:quit\\r` exits. Previously the
-    `\\r` made the command fall through to the query parser, which
-    failed on `:quit\\r` after the preceding goal had already run."""
+    before the line is dispatched, so `:quit\\r` exits. Otherwise the
+    `\\r` makes the command fall through to the query parser, which
+    fails on `:quit\\r` after the preceding goal has already run."""
     result = subprocess.run(
         [ychr_bin, "repl", "--quiet"],
         input="X = 1.\r\n:quit\r\n",
@@ -1061,8 +1061,8 @@ def test_trace_filter_constraint_kill(ychr_bin, tmp_path):
 
 def test_trace_filter_constraint_guard(ychr_bin, tmp_path):
     """A guard decision belongs to the occurrence's constraint, so `-c`
-    matches it even though the event names no constraint of its own — and
-    it keeps the arity, so a `-c` that states the wrong one matches
+    matches it even though the event names no constraint of its own. It
+    keeps the arity, so a `-c` that states the wrong one matches
     nothing."""
     (tmp_path / "ga.chr").write_text(
         ":- module(ga, [p/1, q/1]).\n"

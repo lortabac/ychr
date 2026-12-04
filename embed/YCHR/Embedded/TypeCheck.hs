@@ -2,26 +2,26 @@
 
 -- | Compile-time embedding of the type-checker sources.
 --
--- The @typechecker\/*.chr@ modules are read by GHC at build time and
--- spliced into @YCHR.Embedded@. The resulting binary is self-contained:
--- no @YCHR_LIB_DIR@ env var, no cwd-relative path.
+-- GHC reads the @typechecker\/*.chr@ modules at build time and splices
+-- them into @YCHR.Embedded@. The binary is self-contained: no
+-- @YCHR_LIB_DIR@ env var, no cwd-relative path.
 --
--- This module lives in the shared @embed\/@ source directory, compiled
--- into the components that want that self-containment — the @ychr@
--- executable, the test suite, the benchmark and the @stlc@ example —
--- rather than into the @ychr@ library, which takes the compiled checker
--- as an explicit @YCHR.Internal.Runtime.Session.SessionInput@ input
--- instead. See @dev-docs\/MICROHS_GAPS.md@, gap 5.
+-- This module lives in the shared @embed\/@ source directory. It is
+-- compiled into the components that want a self-contained binary (the
+-- @ychr@ executable, the test suite, the benchmark and the @stlc@
+-- example), not into the @ychr@ library, which takes the compiled
+-- checker as a @YCHR.Internal.Runtime.Session.SessionInput@ input. See
+-- @dev-docs\/MICROHS_GAPS.md@, gap 5.
 --
 -- 'addDependentFile' registers each embedded file with GHC's
--- recompilation tracking, but the directory listing itself is not a
--- dependency: a @typechecker@ module added since the last splice changes
+-- recompilation tracking, but the directory listing is not a
+-- dependency. A @typechecker@ module added since the last splice changes
 -- no file Cabal tracks, so nothing reruns and the module stays out of the
--- binary until a @cabal clean@. (Contrast @YCHR.Embedded.StdLib@, which
--- names its sources so that an addition is a tracked change.) Cabal
--- compares file /contents/, not modification times, so @touch@ing this
--- module does nothing: during development, edit this module (or
--- @YCHR.Embedded@, which holds the splice) for real.
+-- binary until a @cabal clean@. (@YCHR.Embedded.StdLib@ lists its
+-- sources, so there an addition is a tracked change.) Cabal compares
+-- file /contents/, not modification times, so @touch@ing this module
+-- does nothing. During development, edit this module (or
+-- @YCHR.Embedded@, which holds the splice).
 module YCHR.Embedded.TypeCheck
   ( embeddedTypeCheckerSources,
   )

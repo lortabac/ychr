@@ -13,16 +13,16 @@
 -- pipeline (@compileModules@ → @typeCheckProgram@ → run), and requires
 -- the whole round trip to succeed.
 --
--- Absence of a crash is a weak oracle on its own — an operation could
+-- Absence of a crash is a weak oracle on its own: an operation could
 -- receive a wrong-typed value and happen not to mind. So generated
 -- programs are /instrumented/ with calls to a host function the test
 -- registers ("YCHR.TypeSoundness.Observe"), which snapshots the runtime
 -- values it is handed and checks them against the static types the
 -- generator gave those positions. It records rather than raises, so one
--- run yields every witness, and it makes runtime facts — did this rule
--- fire? — directly assertable ('coverRuntime').
+-- run yields every witness, and it makes runtime facts (did this rule
+-- fire?) directly assertable ('coverRuntime').
 --
--- The oracle is /strict/: any exception at all is a failure, as is any
+-- The oracle is /strict/: any exception is a failure, as is any
 -- observation its position's contract does not tolerate, and any
 -- diagnostic beyond a clean compile. See
 -- @Note [Why benign failures are impossible]@ in
@@ -37,16 +37,16 @@
 -- Polymorphism /is/ generated: parametric algebraic types, polymorphic
 -- constraint declarations, per-occurrence rigid variables at every
 -- head, the skolem merge a variable shared between head positions
--- forces, and guard-derived evidence — a literal or constructor
--- pattern at a rigid scrutinee, and @integer@ \/ @boolean@ guards —
+-- forces, and guard-derived evidence (a literal or constructor
+-- pattern at a rigid scrutinee, and @integer@ \/ @boolean@ guards),
 -- and bounded polymorphism: generated @:- class@ declarations, a
 -- @requiring@ clause on a constraint, and the ambient signature a rule
--- head contributes, which is the only route by which an overloaded
--- operation reaches a rigid type at all.
+-- head contributes, which is the only way an overloaded operation
+-- reaches a rigid type.
 --
 -- Because the generator models rigidity itself and the checker is the
 -- thing under test, a type error is a failure rather than a discard:
--- the two disagreeing is exactly what this test looks for. This once
+-- the two disagreeing is what this test looks for. This once
 -- caught a real bug: unsound parameter pinning of @GuardEqual@
 -- evidence, now modelled by 'YCHR.TypeSoundness.Types.eqUnifySTy'.
 --
@@ -59,8 +59,8 @@
 -- every argument position is ground, nothing unbound is ever stored,
 -- and the oracle is at its strictest. In the /open/ one some positions
 -- are willing to hold a term that is not bound yet, so a constraint
--- can sit in the store waiting for a later unit to bind it — the
--- store-interleaving regime §No mode checking describes. There the
+-- can sit in the store waiting for a later unit to bind it (the
+-- store-interleaving regime §No mode checking describes). There the
 -- claim under test is the sharpened one: __every value that is bound
 -- is bound within its static type__. A term still holding no value is
 -- a statement about mode, so it is a violation only at a position
@@ -70,7 +70,7 @@
 --
 --   * /Bounded functions/. Only constraints carry a @requiring@
 --     clause. The constraint case is where the store interaction
---     lives, which is what this test is uniquely able to exercise; a
+--     lives, which only this test can exercise; a
 --     bounded function would need its equations checked under ambient
 --     signatures at rigid types, a second machine for the same payoff.
 --   * /The gradual guarantee/. Nothing is ever erased to @any@; see
@@ -151,7 +151,7 @@ prop_soundness = withTests 300 (property (soundnessProperty Closed))
 -- The goal's own bindings carry the sharpest form of that check: a
 -- query variable passed unbound into a declared position comes back
 -- with whatever the run eventually bound it to, and that value has to
--- inhabit the type the declaration gave the position — however many
+-- inhabit the type the declaration gave the position, however many
 -- units and reactivations it passed through in between.
 prop_soundness_open :: Property
 prop_soundness_open = withTests 300 (property (soundnessProperty Open))
@@ -170,7 +170,7 @@ soundnessProperty mode = do
     Right (cp, ws) -> do
       -- A generated module contains no partial function and no
       -- construct the checker has anything to say about, so any
-      -- diagnostic at all means the generator and the compiler
+      -- diagnostic means the generator and the compiler
       -- disagree about what it built.
       mapM_ (annotate . ("compile warning: " ++) . displayMsg) ws
       unless (null ws) failure
@@ -228,11 +228,11 @@ soundnessProperty mode = do
 -- 'Hedgehog.Range.linear' whose span is 1 or 2 truncates to its lower
 -- bound over most of hedgehog's size sweep, leaving the first ~40% of
 -- a run with a single-constraint store, no guards, no body tells and
--- no probes — nothing that could observe a soundness violation.
+-- no probes, so nothing could observe a soundness violation.
 --
 -- The floors are therefore set /between/ the current rates and the
--- rates that same degeneration would produce, not merely somewhere
--- above zero — a floor of 20% would let the degeneration through.
+-- rates that same degeneration would produce, not just somewhere
+-- above zero: a floor of 20% would let the degeneration through.
 -- Measured rates (n = 3000) against the rate the degeneration would
 -- give:
 --
@@ -266,9 +266,9 @@ coverShape mode prog = do
   cover 46 "the program declares an algebraic type" (not (null prog.adts))
   -- Polymorphism. Without these the zero-rejection soak gate would be
   -- satisfied just as well by a generator that had quietly stopped
-  -- emitting any, which is the failure mode they exist to catch — so
-  -- the floors sit a few standard deviations under the measured rate
-  -- rather than at some token value. Measured over 5000 programs:
+  -- emitting any. So the floors sit a few standard deviations under
+  -- the measured rate, not at a token value. Measured over 5000
+  -- programs:
   --
   -- > polymorphic constraint  86%  floor 70
   -- > parametric type         33%  floor 15
@@ -280,9 +280,9 @@ coverShape mode prog = do
   -- > shared-variable pin     21%  floor 10
   -- > type-predicate pin      20%  floor 12
   --
-  -- The two rigid rows are low by construction rather than by accident:
-  -- every pin turns a rigid variable concrete, so evidence competes for
-  -- exactly the variables a merge or a tell would otherwise use. Both
+  -- The two rigid rows are low by construction: every pin turns a
+  -- rigid variable concrete, so evidence competes for exactly the
+  -- variables a merge or a tell would otherwise use. Both
   -- draws are therefore biased towards the rigid case (see @pickFrom@
   -- and @maybeAlias@ in "YCHR.TypeSoundness.Gen"). The
   -- merge row's floor is tight, so it holds at 9% only because
@@ -293,9 +293,8 @@ coverShape mode prog = do
   --
   -- Rates near 5% are why this property runs @withTests 300@ rather
   -- than 100: at 100 a 5% event is absent from a whole run about once
-  -- in 170, which is too flaky for a floor to be worth having, and
-  -- floors are the only thing standing between this property and going
-  -- quietly vacuous.
+  -- in 170, which is too flaky for a floor, and floors are all that
+  -- keeps this property from going quietly vacuous.
   cover 70 "the program declares a polymorphic constraint" anyPolySig
   cover 15 "the program declares a parametric algebraic type" anyParamTy
   cover 55 "a head occurrence allocates rigid variables" anyRigidHead
@@ -303,7 +302,7 @@ coverShape mode prog = do
   cover 1 "a body tell instantiates a parameter at a rigid type" anyTellAtRigid
   -- Bounded polymorphism. The last label is the one that matters: an
   -- overloaded call at a rigid type is the only thing a @requiring@
-  -- clause makes possible that is not possible without one — without
+  -- clause makes possible that is not possible without one: without
   -- the ambient signature it is YCHR-60006.
   --
   -- The four before it are the chain that has to hold for it, and they
@@ -317,9 +316,9 @@ coverShape mode prog = do
   -- > overloaded call anywhere        28%  floor 15
   -- > overloaded call at a rigid       9%  floor  3
   --
-  -- The last two together are what says the mechanism is exercised
-  -- rather than merely declared: most class calls land at a ground
-  -- instance type, where no bound is involved at all.
+  -- The last two together show the mechanism is exercised and not
+  -- only declared: most class calls land at a ground instance type,
+  -- where no bound is involved.
   cover 55 "the program declares a class" (not (null prog.classes))
   cover 22 "the program declares a bounded constraint" anyBounded
   cover 15 "a rule head contributes an ambient signature" anyAmbientHead
@@ -328,11 +327,11 @@ coverShape mode prog = do
   cover 3 "an overloaded call is made at a rigid type" anyAmbientCall
   -- The open regime. Without these the open property could be green
   -- and say nothing: a run in which nothing was ever stored unbound
-  -- exercises exactly the closed fragment over again.
+  -- exercises the closed fragment again.
   coverOpen mode 40 "a position may hold an unbound value" anyOpenPos
   coverOpen mode 25 "the goal stored an unbound value" (not (null prog.goal.unbounds))
   coverOpen mode 20 "a boundness guard cleared a variable" anyModeGuard
-  -- One label per evidence form, because they are reached by quite
+  -- One label per evidence form, because they are reached by
   -- different routes and a single "something was pinned" label would
   -- hide three of them going to zero.
   cover 8 "a literal pinned a rigid variable" (pinnedBy PinLit)
@@ -438,12 +437,12 @@ coverShape mode prog = do
       EHostObs _ _ -> False
       _ -> True
 
--- | Assert that the generated programs actually /did/ something.
+-- | Assert that the generated programs /did/ something.
 --
 -- This is the half 'coverShape' cannot see. A program whose rules never
 -- fire runs none of the observations that carry the property, so it
--- costs a test iteration and observes nothing — and whether a rule
--- fires is a runtime fact the observer's per-site hit counts make
+-- costs a test iteration and observes nothing. Whether a rule fires
+-- is a runtime fact the observer's per-site hit counts make
 -- assertable here. CI then enforces the floors on every run, rather
 -- than leaving them a measurement someone has to remember to redo (see
 -- @Note [Firing rates]@ in "YCHR.TypeSoundness.Gen").
@@ -461,16 +460,16 @@ coverShape mode prog = do
 -- > the program observed      88 89 88  (was 77)  floor 80
 --
 -- Two of these cross-check the note's out-of-band numbers. The note
--- puts \"program fires some rule\" at 70% and \"vacuous\" at 8% —
--- i.e. 92% observed something — measured out of band by splicing a
+-- puts \"program fires some rule\" at 70% and \"vacuous\" at 8%
+-- (i.e. 92% observed something), measured out of band by splicing a
 -- raising body into every rule and counting the runs that failed. The
 -- observer reproduces both to within a few points from inside the same
 -- run. The residual gap is expected: at 'maxInstances' 120,
 -- 'YCHR.TypeSoundness.Instrument.pruneTells' strips marginally more
 -- body tells than the note's 200-instance measurement allowed for.
 --
--- The joined-rule row has no directly comparable \"before\" number —
--- the note's are per-rule, not per-program — so its degenerate value
+-- The joined-rule row has no directly comparable \"before\" number
+-- (the note's are per-rule, not per-program), so its degenerate value
 -- is scaled from the note's two-head rows (22\/34 of the measured
 -- rate). The bind row sits near 50%, where the binomial spread at
 -- @withTests 100@ is widest, so its floor is deliberately loose for
@@ -488,8 +487,8 @@ coverRuntime mode prog lg = do
   cover 30 "a rule body binding a variable ran it" (any hit bindCodes)
   -- The complement of @Note [Firing rates]@'s "vacuous" row, and so
   -- defined the same way: a program is vacuous when it neither fires a
-  -- rule nor carries a goal probe, and has therefore observed nothing
-  -- at all. Reaching a rule without firing it does not count.
+  -- rule nor carries a goal probe, so it observed nothing. Reaching a
+  -- rule without firing it does not count.
   cover
     80
     "the program observed something"
@@ -498,11 +497,10 @@ coverRuntime mode prog lg = do
   -- The evidence criterion, made observable. This site sits after the
   -- evidence guards and asserts the type they pinned; if it never ran,
   -- the check that guard-derived evidence holds at run time would be
-  -- theatre.
+  -- vacuous.
   cover 4 "an evidence pin was checked at runtime" (any hit evidenceCodes)
-  -- The one that says the store-interleaving regime was actually
-  -- entered, rather than merely declared: a rule was reached with a
-  -- position holding no value yet.
+  -- This one says the store-interleaving regime was entered, not only
+  -- declared: a rule was reached with a position holding no value yet.
   coverOpen
     mode
     10
@@ -565,7 +563,7 @@ byMode m closed open = case m of
 
 -- | A label that only means anything in the open regime. In the closed
 -- one the event is impossible by construction, so the floor is zero
--- rather than the label being absent — keeping both properties on the
+-- rather than the label being absent: keeping both properties on the
 -- same list makes the difference between them visible.
 coverOpen ::
   Mode ->
@@ -577,7 +575,7 @@ coverOpen m pct name b = cover (byMode m 0 pct) name b
 
 -- | A query variable that went unbound into a declared position.
 --
--- Still free at the end is fine — nothing was obliged to bind it. What
+-- Still free at the end is fine: nothing was obliged to bind it. What
 -- is not fine is a value outside the type of the position it was
 -- stored at, whatever route it took to get there.
 checkUnbound :: Map Text Term -> UnboundVar -> PropertyT IO ()

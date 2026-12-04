@@ -7,12 +7,12 @@ GUILE ?= $(shell command -v guile3.0 >/dev/null 2>&1 && echo guile3.0 || echo gu
 # it if a different Scheme owns that name.
 CHEZ ?= scheme
 
-# The nine test suites are independent; `test` overlaps them by default.
-# JOBS=1 restores the ordered, sequential behaviour. (The Haskell suite is
-# also threaded with Tasty on all cores — see ychr.cabal; its tests are
-# independent and mutate no process-global state, so keep new tests free
-# of cwd, environment and handle changes.) `$(or …)` keeps an empty JOBS
-# from turning the recipe's `-j` into "no limit".
+# The nine test suites are independent, so `test` runs them in parallel by
+# default. JOBS=1 runs them one at a time, in order. (Tasty also runs the
+# Haskell suite on all cores, see ychr.cabal. Its tests are independent
+# and mutate no process-global state, so keep new tests free of cwd,
+# environment and handle changes.) `$(or …)` keeps an empty JOBS from
+# turning the recipe's `-j` into "no limit".
 JOBS ?= $(shell nproc 2>/dev/null || echo 1)
 
 # pytest-xdist is optional: when the interpreter running pytest can import
@@ -42,8 +42,8 @@ PYTEST_XDIST ?= $(shell $(PYTEST_PY) -c 'import xdist' 2>/dev/null && printf '%s
 # serves playground/ as a static site. See docs/how-to/web-playground.md.
 #
 # Emscripten is the only toolchain MicroHs can emit WASM with (it shells out
-# to a C compiler; there is no pure-JavaScript backend), and it is not
-# vendored here, so `playground-emsdk` fetches it into .emsdk/ — gitignored,
+# to a C compiler; there is no pure-JavaScript backend). It is not vendored
+# here, so `playground-emsdk` fetches it into .emsdk/, which is gitignored
 # and only needed by the targets below.
 # ---------------------------------------------------------------------------
 PLAYGROUND_DIR = playground
@@ -110,18 +110,18 @@ resources: build
 	  exit 1; }
 	$$(cabal list-bin ychr-codegen) --root . --out $(GENERATED_DIR)
 
-# Also parses and typechecks the generated modules with GHC: they are
-# only ever compiled by MicroHs in a normal build, so nothing else would
-# catch an emitter change that produces Haskell MicroHs happens to
-# accept but GHC does not — or, more to the point, unparsable output.
+# Also parses and typechecks the generated modules with GHC. A normal
+# build only compiles them with MicroHs, so nothing else would catch an
+# emitter change whose output MicroHs accepts but GHC does not, or
+# output that does not parse at all.
 #
-# Deliberately GHC-only. Compiling the same two modules under `mhs` here
-# would need the MicroHs toolchain and a built package file, and it would
+# GHC-only on purpose. Compiling the same two modules under `mhs` here
+# would need the MicroHs toolchain and a built package file, and would
 # add nothing: CI's `microhs` job runs `make mhs-build`, which compiles
-# everything under MicroHs including these modules, and it is the gate
-# for them. The failure mode this target did not catch in
-# dev-docs/MICROHS_PERFORMANCE.md's header was a stale `ychr-codegen`
-# binary, which compiling with `mhs` here would not have caught either.
+# everything under MicroHs, these modules included. The failure this
+# target missed in dev-docs/MICROHS_PERFORMANCE.md's header was a stale
+# `ychr-codegen` binary, which compiling with `mhs` here would not have
+# caught either.
 resources-check: build
 	@test -n "$$(cabal list-bin ychr-codegen 2>/dev/null)" || { \
 	  echo "cannot resolve ychr-codegen; run 'cabal build' first" >&2; \
@@ -135,14 +135,14 @@ resources-check: build
 # ychr's MicroHs build needs an mhs/mcabal at a known revision and the
 # packages ychr depends on, neither of which a MicroHs install ships.
 # `make mhs-install` provides both, from the pins in
-# tools/mhs-install.sh and the versions in tools/mhs-packages.txt; it is
-# what CI runs before `make mhs-build`, so a developer who runs it and CI
-# compile against the same environment. The script installs only while
-# what it provides is not already in place, so a machine that is up to
-# date runs it in no time.
+# tools/mhs-install.sh and the versions in tools/mhs-packages.txt. CI
+# runs it before `make mhs-build`, so a developer who runs it compiles
+# against the same environment as CI. The script does nothing when what
+# it provides is already in place, so it is instant on an up-to-date
+# machine.
 #
-# `make mhs-build` itself only compiles: nothing at build time reads the
-# lock file, mcabal only checks that each dependency is installed. The
+# `make mhs-build` only compiles: nothing at build time reads the lock
+# file, and mcabal only checks that each dependency is installed. The
 # package set is the subset of MicroHs's Makefile.packages that ychr
 # needs, in that file's order (dependency order).
 # https://github.com/augustss/MicroHs/blob/master/Makefile.packages
@@ -163,10 +163,10 @@ mhs-build: resources
 test:
 	$(MAKE) -j$(or $(JOBS),1) test-haskell test-scheme-all test-cli test-static
 
-# The suites grouped by the toolchain they need. CI runs one group per job —
-# the Scheme suites want Guile, the CLI ones only the built binary, the static
-# ones neither a compiler nor a build — so a red CI step has a one-word
-# equivalent here. `test` is still every suite.
+# The suites grouped by the toolchain they need: the Scheme suites want
+# Guile, the CLI ones only the built binary, the static ones neither a
+# compiler nor a build. CI runs one group per job, so each CI step can be
+# reproduced with one target here. `test` is still every suite.
 test-scheme-all: test-scheme-runtime test-scheme
 
 test-cli: test-repl test-stlc test-typecheck test-playground

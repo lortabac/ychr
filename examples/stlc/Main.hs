@@ -5,11 +5,11 @@
 --
 -- @examples/stlc/stlc.chr@ is a Curry-style simply-typed lambda-calculus
 -- type inferencer written in CHR. This driver parses a small surface
--- syntax (see "Parser"), encodes the resulting term into CHR data with the
+-- syntax (see "Parser"), encodes the term into CHR data with the
 -- @ToTerm@ instance in "Syntax", runs the @typecheck/2@ goal with
 -- 'runQueryCompiled', and decodes the inferred type back into a Haskell
--- 'Type' (or a type error) with 'FromTerm' — the whole round trip goes
--- through "YCHR.Convert".
+-- 'Type' (or a type error) with 'FromTerm'. The round trip goes through
+-- "YCHR.Convert".
 --
 -- With no arguments it is a small type-inference REPL; @--demo@ prints a
 -- fixed table:
@@ -118,8 +118,8 @@ inferLine cp line = case parseExpr line of
 -- | Build the goal @typecheck(<expr>, Result)@. The encoded expression
 -- needs no quoting: @expr@ is a declared, exported type, so the goal's
 -- bare @evar@ \/ @lam@ \/ ... references are canonicalized to
--- @stlc:evar@, @stlc:lam@, ... — the same form the rule heads match,
--- and data rather than function calls.
+-- @stlc:evar@, @stlc:lam@, ... That is the form the rule heads match,
+-- and it is data, not a function call.
 typecheckGoal :: Expr -> Term
 typecheckGoal e = compound "typecheck" [toTerm e, VarTerm "Result"]
 
@@ -198,8 +198,7 @@ renderType paren (TArrow a b) =
   parenthesize paren (renderType True a ++ " -> " ++ renderType False b)
 
 -- | Render a type that is still a raw 'Term' (as it appears inside an
--- error), tolerating the unbound variables an in-progress inference leaves
--- behind.
+-- error). It may hold unbound variables left by the unfinished inference.
 renderTypeTerm :: Term -> String
 renderTypeTerm t = case t of
   CompoundTerm n [] | localName n == "tint" -> "int"

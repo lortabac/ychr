@@ -79,10 +79,9 @@ singleRule mods = do
     [r] -> return r
     rs -> assertFailure $ "expected 1 rule, got " ++ show (length rs)
 
--- | Test-local helper: build a fully-qualified 'Constraint' value to
--- populate raw 'Simplification' / 'Propagation' / 'Simpagation' heads.
--- The DSL itself only exposes the 'Term' constructors 'term' / 'qterm';
--- this helper is the AST-level escape hatch the desugar tests need.
+-- | Build a fully-qualified 'Constraint' for raw 'Simplification' /
+-- 'Propagation' / 'Simpagation' heads. The DSL only exposes the 'Term'
+-- constructors 'term' / 'qterm', so the desugar tests need this.
 qcon :: Text -> Text -> [Term] -> Constraint
 qcon m n args = Constraint (Qualified m n) args
 

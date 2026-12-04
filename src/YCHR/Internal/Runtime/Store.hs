@@ -5,8 +5,8 @@
 -- the observer/reactivation mechanism in "YCHR.Internal.Runtime.Var": when a
 -- constraint of a non-inert type is stored, it registers as an observer
 -- on its variable arguments so that future unification triggers
--- reactivation. Constraints of an inert type — one with no occurrence
--- procedure to run — register nothing, since their reactivation would
+-- reactivation. Constraints of an inert type (one with no occurrence
+-- procedure to run) register nothing, since their reactivation would
 -- be a no-op; see 'storeConstraint'.
 module YCHR.Internal.Runtime.Store
   ( -- * Types
@@ -99,7 +99,7 @@ createConstraint cType cArgs = do
 -- conditions can be answered from. Idempotent: under Late Storage the
 -- compiler emits a reachable 'YCHR.Internal.VM.Store' both per fired
 -- kept occurrence and at the end of every activation, and only the
--- first may take effect — a second append would make the constraint
+-- first may take effect: a second append would make the constraint
 -- match twice as a partner, a second registration would reactivate it
 -- twice per binding, and a second index entry would file it twice.
 -- Returns whether this call stored the constraint, so the
@@ -118,8 +118,8 @@ createConstraint cType cArgs = do
 -- (§5.3); see "YCHR.Internal.Runtime.Index" for the reasoning. The
 -- argument walk that registers observers is the same one that computes
 -- an indexed argument's ground key ('addObserverAndKey'), so a store
--- pays one traversal per argument, not two — and only once the type's
--- bucket is big enough to be worth indexing at all ('indexThreshold').
+-- pays one traversal per argument, not two, and only once the type's
+-- bucket is big enough to be worth indexing ('indexThreshold').
 -- Below that it only registers observers and appends.
 storeConstraint :: SuspensionId -> Chr Bool
 storeConstraint sid = do
@@ -132,7 +132,7 @@ storeConstraint sid = do
       -- in 'killConstraint'. A search choice point only happens at
       -- quiescence, when no activation is in progress, and 'stored'
       -- can only flip inside the activation that created the
-      -- suspension — so a suspension whose flag flips inside a branch
+      -- suspension. So a suspension whose flag flips inside a branch
       -- is also absent from that branch's 'storeById' snapshot and
       -- disappears wholesale on restore. Trailing it anyway keeps the
       -- invariant statable as "suspension flags are trailed" instead
@@ -299,7 +299,7 @@ getStoreSnapshot (ConstraintType idx) = do
   liftIO $ IntMap.findWithDefault Seq.empty idx <$> readIORef storeByType
 
 -- | The argument positions the store can answer an index lookup for
--- right now, or 'Nothing' when it has no index for this type — no
+-- right now, or 'Nothing' when it has no index for this type: no
 -- position of it is ever looked up, or its bucket has not yet reached
 -- 'indexThreshold'. A caller that gets 'Nothing' scans, and skips
 -- computing a lookup key it would not use.
@@ -334,8 +334,8 @@ candidateSuspensions cType pos key =
 -- This is the lookup half of the paper's /Indexing/ optimization
 -- (§5.3): where 'getStoreSnapshot' hands back the whole type bucket,
 -- this hands back one probe's key bucket plus that position's non-ground
--- fallback set — a superset of the suspensions that can match, which
--- the caller's per-candidate condition check then narrows. Ask only
+-- fallback set. That is a superset of the suspensions that can match,
+-- which the caller's per-candidate condition check narrows. Ask only
 -- for @(type, pos)@ pairs 'YCHR.Internal.VM.Index.indexablePositions'
 -- reports: a position the store was not told to index has no entries,
 -- and an empty answer there would lose every candidate. See
@@ -347,13 +347,13 @@ candidateSuspensions cType pos key =
 -- how many candidates get checked, and the result is in store order
 -- either way.
 --
--- A type the store has not indexed — no position of it is ever looked
--- up, or its bucket has not reached 'indexThreshold' — is answered by
+-- A type the store has not indexed (no position of it is ever looked
+-- up, or its bucket has not reached 'indexThreshold') is answered by
 -- the whole bucket, the same answer as 'getStoreSnapshot'. So is a
 -- candidate set that is not smaller than the bucket: the index has to
--- prune to be worth the per-candidate bookkeeping it adds. Between them
--- those two fallbacks keep the index a win-or-neutral change however
--- small the store is.
+-- prune to be worth the per-candidate bookkeeping it adds. With those
+-- two fallbacks the index is never a loss, however small the store
+-- is.
 candidateSuspensionsAmong :: ConstraintType -> NonEmpty IndexProbe -> Chr [Suspension]
 candidateSuspensionsAmong cType (p0 :| ps) = do
   SessionEnv {storeByType, storeIndex} <- ask

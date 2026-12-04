@@ -108,7 +108,7 @@ data SessionInput = SessionInput
     -- 'CompiledProgram' rather than lowered here, so that every session
     -- run against one compiled program shares the table instead of
     -- paying for it per query. Lowering is a full rewrite of the program
-    -- — the compiled type-checker is 901 procedures — and a session is
+    -- (the compiled type-checker is 901 procedures) and a session is
     -- created per goal.
     slotProgram :: SlotProgram,
     -- | The argument positions 'program' looks up through an index
@@ -130,12 +130,12 @@ data SessionInput = SessionInput
 
 -- | Build a 'SessionInput' from the parts a caller can supply out of
 -- band: the VM program, the two export tables and the operator table.
--- The remaining fields are pure functions of the program — the slot
+-- The remaining fields are pure functions of the program (the slot
 -- phase is 'lowerProgram', the indexable positions
--- 'indexablePositions' — and are derived here so that a caller holding
+-- 'indexablePositions') and are derived here, so that a caller holding
 -- only those values (the build step that emits the precompiled
--- type-checker) builds the exact same 'SessionInput' the compiler's own
--- pipeline builds.
+-- type-checker) builds the same 'SessionInput' as the compiler's own
+-- pipeline.
 mkSessionInput ::
   Program ->
   Map Types.UnqualifiedIdentifier ExportResolution ->
@@ -153,7 +153,7 @@ mkSessionInput prog exMap exSet ops =
     }
 
 -- | Project a 'CompiledProgram' down to the slice 'withCHR' /
--- 'withCHRExtra' actually read.
+-- 'withCHRExtra' read.
 toSessionInput :: CompiledProgram -> SessionInput
 toSessionInput cp =
   SessionInput
@@ -188,7 +188,7 @@ withCHRExtra si hc extraProcs extraPairs action
   | otherwise = do
       -- Query-time lambdas are compiled by the same CHR-to-VM compiler, so
       -- they arrive in the VM phase and are lowered here, once per session
-      -- and only for the handful a query actually lifts. 'addProcedures'
+      -- and only for the handful a query lifts. 'addProcedures'
       -- keeps the compiled entries' indices and gives the extras the next
       -- ones, resolving the extras' calls against both name spaces; with
       -- no extras it returns the compiled program unchanged.
@@ -222,9 +222,9 @@ withCHRExtra si hc extraProcs extraPairs action
 --
 -- An extra may call a compiled procedure and one extra may call
 -- another, so the check resolves against the union of the compiled
--- names and the extras' own — the same union 'addProcedures' merges
+-- names and the extras' own. That is the union 'addProcedures' merges
 -- into the interpreter's table, read off the same 'SlotProgram' it
--- extends rather than off the VM program. See
+-- extends and not off the VM program. See
 -- "YCHR.Internal.VM.Closure" and "Closed procedure-name set" in
 -- @dev-docs/INVARIANTS.md@.
 --
@@ -248,8 +248,8 @@ extraClosureFailure si procs callables
 -- interpreter emits 'TraceEvent's at each canonical ωr step (plus
 -- function and host-call boundaries). Used by the REPL's @:trace@
 -- one-shot dispatch. The handler is bound for the duration of the
--- action; the session and its mutable state are fresh, so no clear-up
--- on the way out is needed — including the guard flag, which
+-- action. The session and its mutable state are fresh, so nothing
+-- needs clearing on the way out, not even the guard flag, which
 -- 'initSessionEnv' leaves set to 'False'.
 withCHRExtraTraced ::
   SessionInput ->
@@ -268,8 +268,8 @@ withCHRExtraTraced si hc extraProcs extraCallables handler action =
     action
 
 -- | Install a trace handler around a 'Chr' action inside an existing
--- session, restoring the previous handler (and depth) on the way out
--- — including on exceptions. Used by the REPL's live-mode @:trace@
+-- session, restoring the previous handler (and depth) on the way out,
+-- exceptions included. Used by the REPL's live-mode @:trace@
 -- so that one query traces without affecting subsequent untraced
 -- queries against the same persistent store.
 withTraceHandler :: TraceHandler -> Chr a -> Chr a
@@ -295,8 +295,8 @@ withTraceHandler handler action = do
 
 -- | Install step limits around a 'Chr' action: from here on every rule
 -- fire and function call is counted, and the run stops by throwing
--- 'YCHR.Internal.Runtime.Error.LimitsReached' once a limit is passed —
--- a caller that drives its own session catches that to report the run.
+-- 'YCHR.Internal.Runtime.Error.LimitsReached' once a limit is passed.
+-- A caller that drives its own session catches that to report the run.
 -- With no limit set the action runs untouched.
 --
 -- The counters live in a handler in front of the tracing one, so a
@@ -350,7 +350,7 @@ tellConstraint name args = do
     Right qname -> pure qname
   tellResolvedConstraint resolved args
 
--- | 'tellConstraint' for a name that has already been resolved —
+-- | 'tellConstraint' for a name that has already been resolved:
 -- "YCHR.Internal.Runtime.Goal" resolves a goal in the calling
 -- session, before the fork, and the search driver resolves a choice
 -- point's alternatives without the export check. Re-resolving here

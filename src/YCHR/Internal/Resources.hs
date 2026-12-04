@@ -6,26 +6,26 @@
 -- library ('StdLib') and the compiled type-checker ('SessionInput') are
 -- explicit inputs (see @docs\/how-to\/embed-a-chr-module.md@, §Supplying
 -- the resources). This module builds both from the @libraries\/*.chr@ and
--- @typechecker\/*.chr@ sources on disk, for an embedder that would rather
--- point at a source tree than carry the decoded values in its binary.
+-- @typechecker\/*.chr@ sources on disk, for an embedder that prefers
+-- pointing at a source tree to carrying the decoded values in its
+-- binary.
 --
--- Neither bundled provider takes this path. Under GHC the
--- executable splices the sources in with Template Haskell
--- (@embed\/YCHR\/Embedded.hs@); under MicroHs, which has no Template
--- Haskell (@dev-docs\/MICROHS_GAPS.md@, gap 5) and cannot afford to
--- decode them in every process, it compiles the modules @make resources@
--- emits (@dev-docs\/MICROHS_PERFORMANCE.md@, option B). The bundled
--- executable therefore ignores @YCHR_LIB_DIR@; this loader is
--- for library embedders, and for the GHC test suite.
+-- The @ychr@ executable does not use this loader, so it ignores
+-- @YCHR_LIB_DIR@. Under GHC it splices the sources in with Template
+-- Haskell (@embed\/YCHR\/Embedded.hs@). MicroHs has no Template Haskell
+-- (@dev-docs\/MICROHS_GAPS.md@, gap 5) and decoding in every process is
+-- too slow, so there it compiles the modules @make resources@ emits
+-- (@dev-docs\/MICROHS_PERFORMANCE.md@, option B). This loader is for
+-- library embedders and for the GHC test suite.
 --
 -- The two directories are looked up under the root given by
--- 'resourceRoot' — the @YCHR_LIB_DIR@ environment variable, or the
+-- 'resourceRoot': the @YCHR_LIB_DIR@ environment variable, or the
 -- current directory when it is unset or empty. Set it to a YCHR source
 -- tree (the directory holding @libraries\/@ and @typechecker\/@).
 --
--- 'loadResourcesAt' takes the root as an argument and is what the GHC
--- test suite calls, to compare a run-time load against the values the
--- Template Haskell embedder bakes in.
+-- 'loadResourcesAt' takes the root as an argument. The GHC test suite
+-- calls it to compare a run-time load with the values the Template
+-- Haskell embedder produces.
 module YCHR.Internal.Resources
   ( -- * Types
     Resources (..),
@@ -54,15 +54,14 @@ import YCHR.Internal.StdLib (StdLib, parseStdLib)
 import YCHR.Internal.TypeCheck.Compiled (compileTypeCheckerModules)
 
 -- | The two resources every entry point in this package needs, as one
--- value so a provider can hand them over together.
+-- value so a provider can return them together.
 --
 -- 'typeCheckerProgram' is a lazy binding: it is 'error' when the checker
--- fails to compile, exactly like the compile-time embedder's, and an
--- embedder that never type-checks (the @stlc@ example) never forces it.
--- The @ychr@ CLI forces it for every command except one run with
--- @--no-check@, which never compiles the checker — so the laziness buys
--- the CLI little in practice, but it keeps both providers' failure modes
--- identical.
+-- fails to compile, like the compile-time embedder's, and an embedder
+-- that never type-checks (the @stlc@ example) never forces it. The
+-- @ychr@ CLI forces it for every command not run with @--no-check@, so
+-- the laziness gains the CLI little, but both providers fail the same
+-- way.
 data Resources = Resources
   { -- | The parsed standard library, seeded into every compilation.
     stdlib :: StdLib,
@@ -82,9 +81,9 @@ resourceRoot :: IO FilePath
 resourceRoot = resourceRootFrom <$> lookupEnv "YCHR_LIB_DIR"
 
 -- | Every @.chr@ file in @dir@, paired with its path and contents and
--- sorted by path so the result does not depend on directory listing
+-- sorted by path, so the result does not depend on directory listing
 -- order. @Left@ when @dir@ is not a directory, or when the listing or a
--- source cannot be read; an empty directory is @Right []@, which
+-- source cannot be read. An empty directory is @Right []@, which
 -- 'loadResourcesAt' rejects.
 readChrDir :: FilePath -> IO (Either Text [(FilePath, Text)])
 readChrDir dir = do
@@ -141,9 +140,9 @@ compileChecker lib sources =
             ++ " (check that YCHR_LIB_DIR points at a YCHR source tree)"
         )
 
--- | A missing directory is a configuration error worth naming; an empty
--- one is almost always the same mistake one level down, and an empty
--- standard library would otherwise be accepted silently.
+-- | A missing directory is a configuration error. An empty one is
+-- usually the same mistake one level down, and an empty standard
+-- library would be accepted silently.
 requireSources ::
   FilePath ->
   Either Text [(FilePath, Text)] ->

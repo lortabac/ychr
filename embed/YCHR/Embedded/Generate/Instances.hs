@@ -1,25 +1,25 @@
--- Every instance here is an orphan by construction: the class lives in
+-- Every instance here is an orphan: the class lives in
 -- "YCHR.Embedded.Generate.ToCode" and the types in the library, and
--- neither module should learn about code generation.
+-- neither should know about code generation.
 {-# OPTIONS_GHC -Wno-orphans #-}
 
 -- | 'ToCode' for every type the generated resources contain.
 --
--- The derivation is one @deriving instance Generic@ plus one
--- @instance ToCode T where toCode = genericToCode@ per type. Keeping
--- the two in one file makes the coverage easy to read off: the list
--- below is exactly the closure of 'YCHR.Internal.StdLib.StdLib' and of
--- the fields of 'YCHR.Internal.Runtime.Session.SessionInput' that are
--- not recomputable at load time ('YCHR.Internal.Runtime.Session.mkSessionInput'
--- rebuilds the slot phase and the indexable positions from the program,
--- so no @Slots@ type appears here, and 'YCHR.Embedded.Generate.Emit'
--- emits the operator table as a @mkOpTable@ call over
--- 'YCHR.Internal.PExpr.opTableEntries', so no @OpTable@ instance
--- appears here either).
+-- Each type gets one @deriving instance Generic@ and one
+-- @instance ToCode T where toCode = genericToCode@. The list below is
+-- the closure of 'YCHR.Internal.StdLib.StdLib' and of the fields of
+-- 'YCHR.Internal.Runtime.Session.SessionInput' that cannot be
+-- recomputed at load time. Two things are missing on purpose:
 --
--- A new constructor in one of these types needs no edit — the generic
--- default covers it. A new /field type/ does: it fails to compile until
--- its 'ToCode' instance is added, which is the point.
+--   * the @Slots@ types: 'YCHR.Internal.Runtime.Session.mkSessionInput'
+--     rebuilds the slot phase and the indexable positions from the
+--     program;
+--   * @OpTable@: 'YCHR.Embedded.Generate.Emit' emits the operator table
+--     as a @mkOpTable@ call over 'YCHR.Internal.PExpr.opTableEntries'.
+--
+-- A new constructor in one of these types needs no edit: the generic
+-- default covers it. A new /field type/ fails to compile until its
+-- 'ToCode' instance is added.
 module YCHR.Embedded.Generate.Instances () where
 
 import GHC.Generics (Generic)
@@ -440,12 +440,10 @@ instance ToCode Procedure where
 instance ToCode Program where
   toCode = genericToCode
 
--- | 'HistoryIds' is the one type in the closure whose constructor is
--- deliberately abstract ("YCHR.Internal.VM.Types"): the canonical order
--- of its tuple is an invariant, and
--- 'YCHR.Internal.VM.Types.historyIdsFromSerialized' is the documented
--- trust boundary for rebuilding one from a list that already has it.
--- The generated module is exactly such a producer, so the instance goes
--- through that function rather than the constructor.
+-- | 'HistoryIds' is the one type in the closure with an abstract
+-- constructor ("YCHR.Internal.VM.Types"): the canonical order of its
+-- tuple is an invariant. 'YCHR.Internal.VM.Types.historyIdsFromSerialized'
+-- rebuilds one from a list that already has that order, so the instance
+-- goes through it.
 instance ToCode HistoryIds where
   toCode h = CApp (CName "VM.historyIdsFromSerialized") [toCode (historyIdsList h)]

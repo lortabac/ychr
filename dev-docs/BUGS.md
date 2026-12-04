@@ -1,15 +1,14 @@
 # Known Bugs
 
-This document tracks known correctness bugs in the YCHR implementation
-that have not yet been fixed. Entries are concrete (file:line, code
-snippet, repro) so they can be picked up as standalone tasks.
+Known correctness bugs that are not fixed yet. Entries are concrete
+(file:line, code snippet, repro) so they can be picked up as standalone
+tasks.
 
-Entries that carry an agreed fix plan have the owner's decisions already
-made. A later session can implement straight from the "Fix sketch",
-without re-asking what to do. Line numbers are approximate (the file has
-moved since).
+When an entry has an agreed fix plan, the owner's decisions are already
+made: implement straight from the "Fix sketch" without re-asking what
+to do. Line numbers are approximate (the file has moved since).
 
-Remove entries from this file when the underlying bug is fixed.
+Remove an entry when its bug is fixed.
 
 The entry below came out of the review of the `is` walker rewrite
 (2026-11-28).

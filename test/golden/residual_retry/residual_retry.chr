@@ -8,7 +8,7 @@ s(X) -> X.
 % type, so at `X + X` the overload resolution is still ambiguous and
 % stays pending; `s(X)` then pins X to string, the pending resolution
 % is retried, and its candidate set is empty — reported whenever that
-% happens. The old one-shot resolution discarded the pending check at
-% the ambiguous stage, so the body silently passed.
+% happens. A one-shot resolution would discard the pending check at
+% the ambiguous stage, and the body would silently pass.
 :- function dup/1.
 dup([X | _]) -> [X + X, s(X)].

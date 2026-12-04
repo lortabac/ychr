@@ -2,19 +2,17 @@
 -- phase ('YCHR.Internal.Collect.rewriteImports') and consumed by 'YCHR.Internal.Rename'
 -- and 'YCHR.Internal.Resolve'.
 --
--- It is structurally identical to 'YCHR.Internal.Parsed.Module' except for one
--- field: imports. The parser's 'YCHR.Internal.Parsed.Import' distinguishes a
+-- It is 'YCHR.Internal.Parsed.Module' with a different imports field.
+-- The parser's 'YCHR.Internal.Parsed.Import' distinguishes a
 -- @use_module(M)@ ('ModuleImport') from a @use_module(library(L))@
--- ('LibraryImport'). That distinction matters only inside the collect
--- phase, which resolves the library closure and then rewrites every
--- library import to a plain module import. Once collection is done the
--- two are indistinguishable, so 'CollectedModule' carries a single
--- 'CollectedImport' with no library/module tag — making a stray
--- 'LibraryImport' unrepresentable in everything downstream of
--- 'rewriteImports' rather than relying on convention.
+-- ('LibraryImport'). Only the collect phase cares: it resolves the
+-- library closure and then rewrites every library import to a plain
+-- module import. So 'CollectedModule' carries a single
+-- 'CollectedImport' with no library/module tag, and nothing downstream
+-- of 'rewriteImports' can hold a stray 'LibraryImport'.
 --
--- The shared field names (matched against 'YCHR.Internal.Parsed.Module') let the
--- rename and resolve passes access fields with 'OverloadedRecordDot'
+-- The field names are those of 'YCHR.Internal.Parsed.Module', so the
+-- rename and resolve passes read fields with 'OverloadedRecordDot'
 -- without caring which record they hold.
 module YCHR.Internal.Collected
   ( CollectedModule (..),
@@ -41,16 +39,17 @@ import YCHR.Internal.Parsed
     TypeDefinition,
   )
 
--- | An import after collection: just the source module name and an
--- optional import list. The library-vs-module distinction is gone.
+-- | An import after collection: the source module name and an optional
+-- import list.
 data CollectedImport = CollectedImport
   { importModule :: Text,
     importItems :: Maybe [Declaration]
   }
   deriving (Show, Eq)
 
--- | A module after the collect phase. Mirrors 'YCHR.Internal.Parsed.Module'
--- field-for-field, differing only in the element type of 'imports'.
+-- | A module after the collect phase. Same fields as
+-- 'YCHR.Internal.Parsed.Module', except for the element type of
+-- 'imports'.
 data CollectedModule = CollectedModule
   { name :: Text,
     nameLoc :: SourceLoc,
@@ -70,12 +69,12 @@ data CollectedModule = CollectedModule
   deriving (Show, Eq)
 
 -- | Convert a parsed 'Module' to a 'CollectedModule', collapsing both
--- import kinds into 'CollectedImport'. This is the single boundary at
--- which the library-vs-module distinction is erased; everything
--- downstream sees only 'CollectedImport'. Defined here (rather than in
--- 'YCHR.Internal.Collect') so that callers need not bring 'CollectedModule''s
--- field names into scope: doing so would make their own parsed-'Module'
--- record updates ambiguous (the two records share field names).
+-- import kinds into 'CollectedImport'. This is the only place where the
+-- library-vs-module distinction is erased. It is defined here and not
+-- in 'YCHR.Internal.Collect' so that callers need not bring
+-- 'CollectedModule''s field names into scope: the two records share
+-- field names, so that would make the callers' own parsed-'Module'
+-- record updates ambiguous.
 collectedFromParsed :: Module -> CollectedModule
 collectedFromParsed m =
   CollectedModule

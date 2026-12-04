@@ -11,20 +11,20 @@
 --     either position;
 --   * @fact@: kept only;
 --   * @event@: removed only;
---   * @tell_only@: neither — the constraint may be told, but never
+--   * @tell_only@: neither. The constraint may be told, but never
 --     written in a rule head.
 --
--- The check is deliberately narrow and purely structural: it walks rule
--- heads only (never guards or bodies; an aggregate goal is part of the
--- head), over every rule of the flattened program, and does not ask
--- whether an occurrence can fire.
+-- The check is narrow and structural: it walks the rule heads of the
+-- flattened program (never guards or bodies; an aggregate goal is part
+-- of the head) and does not ask whether an occurrence can fire.
 --
 -- Like "YCHR.Internal.Exhaustiveness", this is an independent pass with
--- its own error type and no dependency on the CHR-encoded type checker.
--- The pass is not run by "YCHR.Internal.Compile.Pipeline":
--- "YCHR.Internal.ProgramCheck" runs it next to 'YCHR.Internal.TypeCheck.typeCheckProgram',
--- so the CLI's @--no-check@ disables it along with the rest of type
--- checking. See docs/reference/type-system.md §Constraint-use checking.
+-- its own error type. It does not depend on the CHR-encoded type
+-- checker. "YCHR.Internal.Compile.Pipeline" does not run it:
+-- "YCHR.Internal.ProgramCheck" does, next to
+-- 'YCHR.Internal.TypeCheck.typeCheckProgram', so the CLI's @--no-check@
+-- disables it too. See docs/reference/type-system.md §Constraint-use
+-- checking.
 module YCHR.Internal.ConstraintUse
   ( ConstraintUseError (..),
     OccurrenceRole (..),

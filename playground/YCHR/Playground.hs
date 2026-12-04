@@ -7,11 +7,11 @@
 -- type checker), and the operations the page offers: reload the editor
 -- contents, run one query, type-check what is loaded.
 --
--- This module is deliberately free of FFI and of any assumption about a
--- browser: the WASM bridge ('YCHR.Playground.Wasm') and the native
--- harness (@playground\/Main.hs@) are thin wrappers over the functions
--- below, so both front ends behave identically and the native one is
--- testable without emscripten.
+-- This module has no FFI and assumes no browser. The WASM bridge
+-- ('YCHR.Playground.Wasm') and the native harness
+-- (@playground\/Main.hs@) are thin wrappers over the functions below,
+-- so both front ends behave the same and the native one can be tested
+-- without emscripten.
 --
 -- Every operation returns a /response/: a status token and a payload,
 --
@@ -19,16 +19,16 @@
 -- > error\n\n<payload>
 --
 -- where the payload is the text the CLI would have printed. Splitting on
--- the first @\\n\\n@ is the whole protocol — no JSON, hence no escaping
--- layer — and the payload keeps the ANSI SGR sequences @displayMsg@
--- produces, which the page renders as HTML.
+-- the first @\\n\\n@ is the whole protocol: no JSON, so no escaping.
+-- The payload keeps the ANSI SGR sequences @displayMsg@ produces, which
+-- the page renders as HTML.
 --
 -- Type checking is never implicit: 'reload' and 'runReplLine' behave
 -- like the CLI's @--no-check@ (goals also print the store, like
 -- @--show-store@), and only 'typecheck' forces
--- 'YCHR.Internal.TypeCheck.typeCheckProgram'. That is deliberate — the
--- checker is itself a CHR program, and running it takes seconds in the
--- browser (see @docs\/how-to\/web-playground.md@).
+-- 'YCHR.Internal.TypeCheck.typeCheckProgram'. The checker is a CHR
+-- program, and running it takes seconds in the browser (see
+-- @docs\/how-to\/web-playground.md@).
 module YCHR.Playground
   ( -- * State
     Playground (..),
@@ -91,14 +91,12 @@ import YCHR.Run
 -- State
 -- ---------------------------------------------------------------------------
 
--- | Everything the page keeps between requests: the two resources and
--- whatever program is currently loaded ('Nothing' until the first
--- successful reload).
+-- | What the page keeps between requests: the two resources and the
+-- loaded program ('Nothing' until the first successful reload).
 --
 -- 'loaded' holds the /last program that compiled/. A reload that fails
--- leaves it alone, so a typo in the editor never costs you the working
--- program — the same policy the terminal REPL applies to
--- @:recompile@.
+-- leaves it alone, so a typo in the editor does not lose the working
+-- program. The terminal REPL does the same for @:recompile@.
 data Playground = Playground
   { stdlib :: StdLib,
     -- | The compiled type checker. Lazy: 'reload' and 'runReplLine'
@@ -156,18 +154,18 @@ response status payload = status ++ "\n\n" ++ payload
 
 -- | Run an operation and force its payload before returning.
 --
--- Everything an operation reports — warnings, diagnostics, query
--- bindings — is built lazily, so an operation that returns normally may
--- still raise while its payload is being rendered (the compiler has
--- partial pure functions on these paths). Past this function the payload
--- is written into a C string and crosses back into JavaScript, where
--- there is no handler: on the WASM side that would abort the
--- module and lose the loaded program. So the payload is forced /here/,
--- inside the same 'try' as the operation itself, and a failure becomes
--- an ordinary error response.
+-- What an operation reports (warnings, diagnostics, query bindings) is
+-- built lazily, so an operation that returns normally may still raise
+-- while its payload is rendered (the compiler has partial pure
+-- functions on these paths). After this function the payload is written
+-- into a C string and goes back to JavaScript, where there is no
+-- handler: on the WASM side a raise there would abort the module and
+-- lose the loaded program. So the payload is forced here, inside the
+-- same 'try' as the operation, and a failure becomes an ordinary error
+-- response.
 --
--- The state a failed operation would have installed is dropped with it:
--- the response describes the 'Playground' the caller still has.
+-- The state a failed operation would have installed is dropped too: the
+-- response describes the 'Playground' the caller still has.
 guarded :: Playground -> IO Step -> IO Step
 guarded pg act = do
   attempt <- try @SomeException $ do
@@ -182,8 +180,8 @@ guarded pg act = do
         }
     Right result -> result
 
--- | Render the warnings of a compilation the way the CLI does — through
--- 'displayMsg', so the payload carries the same ANSI colours.
+-- | Render the warnings of a compilation like the CLI does, through
+-- 'displayMsg', so the payload has the same ANSI colours.
 renderWarnings :: [Warning] -> String
 renderWarnings = concatMap displayMsg
 
@@ -201,16 +199,15 @@ renderException exc = case fromException exc of
 -- | Compile the editor's text as a one-file program and make it the
 -- loaded program. Never type-checks (the CLI's @--no-check@).
 --
--- The synthetic module path @editor.chr@ is what diagnostics print; the
--- file need not exist, since 'compileModules' compiles from text.
+-- Diagnostics print the synthetic module path @editor.chr@. The file
+-- need not exist, since 'compileModules' compiles from text.
 --
--- @includeStdlib@ is 'False', as it is for every CLI command: the
--- standard library is pulled in only as far as the program's own
--- @:- use_module(library(…))@ clauses reach (the prelude is always
--- seeded). Passing 'True' would compile /and type-check/ the whole
--- bundled library on every reload, which is invisible for compilation
--- but dominates type checking — the checker would be handed ~900
--- procedures of library code before the program's own.
+-- @includeStdlib@ is 'False', as for every CLI command: only the
+-- libraries the program's @:- use_module(library(…))@ clauses reach are
+-- pulled in (the prelude always is). 'True' would compile /and
+-- type-check/ the whole bundled library on every reload. Compilation
+-- would not notice, but the checker would get ~900 procedures of
+-- library code before the program's own.
 reload :: Playground -> Text -> IO Step
 reload pg src = guarded pg $ do
   compiled <-
@@ -223,12 +220,12 @@ reload pg src = guarded pg $ do
           output = response statusOk (renderWarnings warnings ++ summary pg prog)
         }
 
--- | The one line a successful reload prints: which constraint types the
--- /user's/ modules declare. Standard-library constraints are left out —
--- the libraries export a hundred names between them, and listing them
--- would bury the program's own declarations.
+-- | The one line a successful reload prints: the constraint types the
+-- /user's/ modules declare. Standard-library constraints are left out:
+-- the libraries export a hundred names, which would bury the program's
+-- own declarations.
 --
--- This line is the playground's own; no CLI command prints it.
+-- No CLI command prints this line.
 summary :: Playground -> CompiledProgram -> String
 summary pg prog =
   case constraints of
@@ -242,7 +239,7 @@ summary pg prog =
         ++ unwords (map render constraints)
         ++ "\n"
   where
-    -- The bundled libraries, by module name: everything else in the
+    -- The bundled libraries, by module name. Everything else in the
     -- program came from the editor.
     libraryModules = case pg.stdlib of StdLib m -> Map.keysSet m
     constraints =
@@ -261,11 +258,11 @@ summary pg prog =
 
 -- | Answer one line from the REPL pane: a colon command, or a goal.
 --
--- A goal runs exactly like the CLI's outer REPL under @--no-check
--- --show-store@ — parse, execute in a fresh CHR session, print the
--- bindings and the constraints left in the store — except
--- that nothing is written to @stdout@; the response carries it. The
--- goal syntax is documented in @docs\/reference\/repl.md@.
+-- A goal runs like in the CLI's outer REPL under @--no-check
+-- --show-store@: parse, execute in a fresh CHR session, print the
+-- bindings and the constraints left in the store. The output goes into
+-- the response, not to @stdout@. The goal syntax is documented in
+-- @docs\/reference\/repl.md@.
 runReplLine :: Playground -> Text -> IO Step
 runReplLine pg line = guarded pg (dispatch (T.strip line))
   where
@@ -278,12 +275,12 @@ runReplLine pg line = guarded pg (dispatch (T.strip line))
 -- | The colon commands the page supports: the terminal REPL's
 -- @:help@\/@:h@, @:list_modules@, @:list_files@,
 -- @:list_declarations@ and @:info@\/@:i@, rendered by the shared
--- helpers in "YCHR.Internal.Repl"; anything else is rejected with a
--- pointer at @:help@. @:quit@ and @:q@ are accepted and ignored —
+-- helpers in "YCHR.Internal.Repl". Anything else is rejected with a
+-- pointer to @:help@. @:quit@ and @:q@ are accepted and ignored, since
 -- there is nothing to exit.
 --
 -- @:begin@, @:trace@, @:time@, @:recompile@ and @:list_operators@ are
--- deliberately absent: the page runs one-shot queries from a buffer it
+-- absent on purpose: the page runs one-shot queries from a buffer it
 -- already owns, and the other three are bound to a terminal (a live
 -- session, a trace stream, a CPU-clock reading).
 runCommand :: Playground -> Text -> String
@@ -291,8 +288,8 @@ runCommand pg command = case words (T.unpack command) of
   (cmd : _) | cmd `elem` [":help", ":h"] -> response statusOk helpText
   (cmd : _) | cmd `elem` [":q", ":quit"] -> response statusOk ""
   (":list_modules" : _) -> withProgram Repl.modulesText
-  -- The page has exactly one input file — the editor buffer — so this
-  -- answers without a program loaded.
+  -- The page has one input file, the editor buffer, so this answers
+  -- without a program loaded.
   (":list_files" : _) -> response statusOk "editor.chr\n"
   (":list_declarations" : _) -> withProgram Repl.declarationsText
   (":info" : rest) -> withProgram (\prog -> Repl.infoText prog (unwords rest))
@@ -390,8 +387,8 @@ typecheck pg = guarded pg $ case pg.loaded of
 -- ---------------------------------------------------------------------------
 
 -- | The @:help@ text. Only the commands the page implements: the
--- terminal REPL's full list would advertise @:begin@, @:trace@ and
--- @:time@, which the page does not run.
+-- terminal REPL's list has @:begin@, @:trace@ and @:time@, which the
+-- page does not run.
 helpText :: String
 helpText =
   unlines
@@ -410,7 +407,6 @@ helpText =
 -- Host calls
 -- ---------------------------------------------------------------------------
 
--- | The host-call registry every session gets: the same default the CLI
--- installs.
+-- | The host-call registry of every session: the CLI's default.
 hostCalls :: HostCallRegistry
 hostCalls = defaultHostCallRegistry

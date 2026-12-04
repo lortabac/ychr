@@ -271,9 +271,8 @@ data Equation = Equation
   { params :: [HeadArg],
     guards :: [Guard],
     -- | Statements executed before evaluating 'rhs'. Empty for
-    -- single-expression bodies. The desugarer is responsible for
-    -- restricting which 'Expr' shapes are accepted in non-final
-    -- position; see 'FunStmt'.
+    -- single-expression bodies. The desugarer restricts which 'Expr'
+    -- shapes are accepted in non-final position; see 'FunStmt'.
     prelude :: [FunStmt],
     rhs :: Expr
   }

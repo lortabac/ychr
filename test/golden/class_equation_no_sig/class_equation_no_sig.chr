@@ -3,7 +3,7 @@
 
 % The equation returns a list, but every declared signature returns
 % int: it type-checks under no signature, which is
-% NoMatchingOverload (class-equation checking used to be vacuous —
-% one flexible-parameter check that every signature survived).
+% NoMatchingOverload. Checking the equation once with flexible
+% parameters would be vacuous, since every signature survives that.
 :- class (size(int) -> int), (size(string) -> int).
 size(N) -> [N].

@@ -5,9 +5,9 @@
 #
 # - `~/.ghcup` — the compiler and cabal binaries. `ghcup install` does
 #   nothing for a version that is already in place, so an exact-key hit skips
-#   downloading and unpacking a GHC installation. The key is the version and
-#   nothing else: if a half-installed tree ever gets cached, the way out is to
-#   delete the entry, not to wait for a source change.
+#   downloading and unpacking a GHC installation. The key is only the
+#   version, so if a half-installed tree ever gets cached, delete the entry:
+#   no source change will replace it.
 # - the cabal store — compiled dependencies, keyed by the cabal files, so an
 #   unchanged dependency set is not rebuilt and a changed one is. The store is
 #   content-addressed: an entry restored under a matching key holds exactly
@@ -23,13 +23,13 @@
 #   ends with. Cabal decides what to rebuild from content hashes, not from
 #   timestamps, so a restored tree of unchanged sources costs nothing (a
 #   checkout that re-stamps every file still gets "Up to date"), and only the
-#   components the commit touched reach the compiler at all. Inside one of
-#   those, GHC's own recompilation check is timestamp-based and the restored
+#   components the commit touched reach the compiler. Inside one of those,
+#   GHC's own recompilation check is timestamp-based and the restored
 #   objects are older than the checkout, so that component rebuilds whole.
 #
-# All of these are caches, never sources of truth. A wrong, stale or missing
-# entry costs time; cabal reconfigures, re-checks and recompiles whatever does
-# not match the working tree.
+# These are only caches. A wrong, stale or missing entry costs time: cabal
+# reconfigures, re-checks and recompiles whatever does not match the working
+# tree.
 
 name: Set up the toolchain
 
@@ -60,8 +60,8 @@ runs:
         ghc-version: ${{ inputs.ghc }}
         cabal-version: "latest"
 
-    # `cabal path` is where the store and the package cache actually are: with
-    # no `CABAL_DIR` they sit under XDG directories, not `~/.cabal`. Fail here
+    # `cabal path` says where the store and the package cache are: with no
+    # `CABAL_DIR` they sit under XDG directories, not `~/.cabal`. Fail here
     # rather than hand an empty path to the cache steps below.
     - name: Locate the store and the package cache
       id: paths

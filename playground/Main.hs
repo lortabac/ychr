@@ -5,8 +5,8 @@
 -- Runs the same operations as the page against the same
 -- "YCHR.Playground" engine, reading a small command script on stdin and
 -- writing one response per command followed by a @---@ framing line.
--- This is what @test\/playground\/test_native.py@ drives, so the bridge
--- can be tested — and debugged — without emscripten or a browser.
+-- @test\/playground\/test_native.py@ drives it, so the bridge can be
+-- tested and debugged without emscripten or a browser.
 --
 -- Commands:
 --
@@ -16,11 +16,11 @@
 -- > :check             type-check the loaded program
 -- > :quit              stop
 --
--- Anything else — a goal, or a colon command such as @:help@ or
--- @:info@ — goes to the same dispatcher the page uses.
+-- Anything else (a goal, or a colon command such as @:help@ or
+-- @:info@) goes to the same dispatcher the page uses.
 --
--- Every script ends with @:quit@: the harness reads with bare 'getLine',
--- which is all MicroHs offers, and an EOF would raise rather than end
+-- Every script ends with @:quit@: the harness reads with 'getLine',
+-- which is all MicroHs offers, and an EOF would raise instead of ending
 -- the loop.
 module Main (main) where
 
@@ -53,13 +53,11 @@ main = do
     Right pg -> readCommand pg
 
 -- | Read commands until @:quit@. The playground is threaded explicitly,
--- so the loaded program survives a failed reload exactly as it does in
--- the browser.
+-- so the loaded program survives a failed reload, as in the browser.
 --
 -- Only the harness's own commands are handled here (file loading and
--- inline text); everything else — goals and the page's colon commands —
--- is forwarded to 'runReplLine', so the harness and the browser go
--- through the same dispatcher.
+-- inline text). Goals and the page's colon commands go to
+-- 'runReplLine', the dispatcher the browser uses.
 readCommand :: Playground -> IO ()
 readCommand pg = do
   line <- getLine

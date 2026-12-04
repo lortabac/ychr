@@ -1,14 +1,13 @@
 -- | Logical variables, compound terms, unification, and equality.
 --
--- This module provides the foundational layer of the CHR Haskell runtime:
+-- This is the base layer of the CHR Haskell runtime:
 -- mutable logical variables with binding chains, Prolog-style unification
 -- (tell semantics) and equality checking (ask semantics), and compound
 -- term construction and inspection.
 --
 -- Unification collects observer IDs from bound variables, enabling
 -- selective constraint reactivation (per the paper, Section 5.3).
--- Path compression is applied during dereferencing to amortize
--- future lookups.
+-- Dereferencing compresses paths to amortize future lookups.
 module YCHR.Internal.Runtime.Var
   ( -- * Types (re-exported from YCHR.Internal.Runtime.Types)
     VarId (..),
@@ -108,8 +107,8 @@ deref val = pure val
 -- 'deref' promises such a cell is unbound, but the promise lives
 -- outside the types. This function makes it structural: the caller
 -- never sees a 'VarState', so there is no impossible arm for it to
--- write, and @onBound@ is an ordinary handler — passed the value the
--- cell turned out to hold — rather than a crash site.
+-- write, and @onBound@ is an ordinary handler (passed the value the
+-- cell turned out to hold) rather than a crash site.
 --
 -- Continuation-passing rather than a returned sum type on purpose:
 -- unification reaches this at every variable of every term it walks,
@@ -149,9 +148,9 @@ unify v1 v2 = do
   unify' d1 d2
 
 -- | Unify two /already dereferenced/ values. The @onBound@ handlers
--- below are unreachable — 'deref' has just been applied to both
--- operands — and simply re-enter 'unify' on what the cell held, which
--- is what unification of that cell means.
+-- below are unreachable ('deref' has just been applied to both
+-- operands) and re-enter 'unify' on what the cell held, which is what
+-- unification of that cell means.
 unify' :: Value -> Value -> Chr (Bool, [SuspensionId])
 unify' (VVar (Var ref1)) (VVar (Var ref2))
   | ref1 == ref2 = pure (True, [])
@@ -179,7 +178,7 @@ unify' (VVar var) v =
         -- Observation is over *reachable* unbound variables, and the
         -- reachable set changes at exactly this moment: without the
         -- transfer, a suspension observing X stops being woken once
-        -- X := f(A) — a later binding of A silently misses the
+        -- X := f(A): a later binding of A silently misses the
         -- ωr /Reactivate/ step (and a stored residual type-checker
         -- constraint would never be retried).
         --
@@ -218,17 +217,17 @@ unifyArgs _ _ = pure (False, [])
 -- writes are hypothetical, reverted from a private trail before it
 -- returns; but a compression write made /through/ one of those
 -- hypothetical bindings is a different cell, is not on that trail, and
--- would survive the revert — leaving a variable bound to a value the
--- check merely supposed.
+-- would survive the revert, leaving a variable bound to a value the
+-- check only supposed.
 --
 -- Concretely, for @W@ aliased to @V@: the check tentatively binds
 -- @V := 1@, then dereferences @W@, walks @W → V → 1@, and compresses
 -- @W := 1@. Reverting @V@ leaves @W@ bound to @1@ and the @V@\/@W@
 -- alias destroyed, whatever the check answered.
 --
--- Losing compression for the duration of the walk is the price of the
--- guarantee, and it is the right trade: the walk is bounded by the
--- chains that already exist, and this is a predicate, not a hot path.
+-- Losing compression during the walk is the price, and it is a small
+-- one: the walk is bounded by the chains that already exist, and this
+-- is a predicate, not a hot path.
 derefNoCompress :: Value -> Chr Value
 derefNoCompress val@(VVar var) = do
   st <- readVarState var
@@ -242,13 +241,13 @@ derefNoCompress val = pure val
 --
 -- Every mutation made during the check is recorded on a local trail
 -- and rolled back before returning, so the operation is observably
--- pure with respect to variable bindings — on both answers. That is
+-- pure with respect to variable bindings, on both answers. That is
 -- what makes it usable as a guard (a guard that says "no" must leave
 -- nothing behind) and what @search:try_unify\/2@ is built on.
 --
--- The walk uses 'derefNoCompress' rather than 'deref' precisely so
--- that the trail is the /only/ writer; see that function for the leak
--- this avoids. Observer lists are never modified.
+-- The walk uses 'derefNoCompress' rather than 'deref' so that the
+-- trail is the /only/ writer; see that function for the leak this
+-- avoids. Observer lists are never modified.
 unifiable :: Value -> Value -> Chr Bool
 unifiable = unifiableWith False
 
@@ -420,11 +419,12 @@ observers keep that order. Reactivation walks the list front to back
 and therefore processes the most recently registered observer first
 (dev-docs/INVARIANTS.md §3).
 
-The order is not incidental. Appending instead of prepending
+The order matters. Appending instead of prepending
 (@obs ++ [oid]@, or otherwise adding at the back) changes which
 observer a later binding wakes first, and that changes the order
-constraints are re-examined and rules fire — observable behaviour, not
-just a list layout. Keep the prepend at every registration site.
+constraints are re-examined and rules fire. That is observable
+behaviour, not just a list layout. Keep the prepend at every
+registration site.
 -}
 
 -- | One traversal with the two jobs a constraint argument needs when it
@@ -435,7 +435,7 @@ just a list layout. Keep the prepend at every registration site.
 -- The jobs share a traversal because they inspect the same term in the
 -- same way; a store that indexes a position would otherwise walk each of
 -- its arguments twice. Meeting an unbound variable does not stop the
--- walk — the variables behind it still need observing — it only
+-- walk (the variables behind it still need observing); it only
 -- discards the key.
 addObserverAndKey :: SuspensionId -> Value -> Chr (Maybe GroundKey)
 addObserverAndKey oid = go

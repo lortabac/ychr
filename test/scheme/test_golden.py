@@ -6,11 +6,11 @@ For each case, this harness compiles the program to Scheme, generates a
 driver script for the case's goal, runs it with Guile 3, and compares
 the output against <case>.expected.
 
-Negative tests are skipped — the Scheme harness only validates positive
+Negative tests are skipped: the Scheme harness only validates positive
 output. A case is negative when its ``.goal`` is paired with an
 ``.error`` instead of an ``.expected`` (in a directory of its own or
 mixed with positive cases); ``discover_cases`` keys on the
-``.expected``, so those goals are simply not collected.
+``.expected``, so those goals are not collected.
 """
 
 import glob
@@ -42,10 +42,10 @@ HASKELL_ONLY = {
 HASKELL_ONLY_CASES: set[tuple[str, str]] = set()
 
 # Test directories where the .chr program or goal deliberately uses
-# bare atoms whose constructor the renamer cannot resolve — the warning
+# bare atoms whose constructor the renamer cannot resolve: the warning
 # is part of what the test exercises (cross-module visibility,
 # canonicalization fallbacks), or the test uses bare sentinel atoms as
-# RHS of `=` (where `quote/1` no longer strips, per the spec).
+# RHS of `=` (where `quote/1` does not strip, per the spec).
 # `--Werror` is omitted for these.
 #
 # Mirrors `expectsWarnings` in test/YCHR/GoldenTest.hs, with one
@@ -232,9 +232,9 @@ def test_gen_driver_over_arity_goal(ychr_bin, project_root, tmp_path):
 
 def test_gen_driver_host_call_mapping(ychr_bin, project_root, tmp_path):
     """A `host:` call in a goal argument must lower to the runtime
-    procedure the compiled library would use — not to a `host__*`
-    identifier, which no Scheme module defines — with the session
-    threaded for session host calls.
+    procedure the compiled library would use, with the session threaded
+    for session host calls. It must not lower to a `host__*` identifier,
+    which no Scheme module defines.
 
     This pins the driver text without Guile, so the mapping stays shared
     with `Scheme.compileHostCall` even when the golden suite is skipped.
@@ -353,7 +353,7 @@ def test_meta_print_store_end_to_end(
     """`library(meta)`'s `print_store/0` and `write_store_to_list/0` must
     read the store on the Scheme backend, matching the Haskell
     interpreter: every alive constraint, module-qualified, type index
-    ascending — and the same constraints as a list from
+    ascending, and the same constraints as a list from
     `write_store_to_list/0`.
 
     Pinned end to end (compile -> gen-driver -> Guile) because the golden
@@ -504,17 +504,17 @@ def test_search_module_host_calls_are_bound(ychr_bin, project_root, tmp_path):
 
 
 def test_gen_driver_dynamic_call_mapping(ychr_bin, project_root, tmp_path):
-    """A `'$call'` in a goal must lower to the runtime's `%apply-closure`
-    — which resolves the closure through the session's callables table —
-    not to a `call_N` identifier that no generated library defines any
-    more.
+    """A `'$call'` in a goal must lower to the runtime's `%apply-closure`,
+    which resolves the closure through the session's callables table,
+    and not to a `call_N` identifier, which no generated library
+    defines.
 
     The callee here is a goal variable. A function reference *as the
-    callee* does not resolve today (`fun double/1` under `'$call'` is
-    reported as an unknown name), a separate, pre-existing gap in the
-    query renamer; the reachable function-reference path — one passed to
-    a declared function — is pinned end to end by the `driver_funref`
-    golden case. This test pins the driver text without Guile.
+    callee* does not resolve (`fun double/1` under `'$call'` is reported
+    as an unknown name): that is a separate gap in the query renamer.
+    The reachable function-reference path, one passed to a declared
+    function, is pinned end to end by the `driver_funref` golden case.
+    This test pins the driver text without Guile.
     """
     program = tmp_path / "gdc.chr"
     program.write_text(
@@ -544,12 +544,11 @@ def test_gen_driver_nested_goal_var_declaration(ychr_bin, project_root, tmp_path
     """A variable nested inside a goal argument must be bound in the
     driver's `let*`, not only the ones appearing at the top level.
 
-    The driver once collected variables with a comprehension over the
-    *top-level* arguments, so a nested variable (then spelled
-    `p(1, X)`, today `quote(p(1, X))`) reached the constraint as a free
-    identifier and Guile rejected the whole script with
-    `Unbound variable: X`. This pins the recursive collection that
-    closed the `type_predicates-grd_no` gap without needing Guile.
+    Collecting variables from the *top-level* arguments only would let a
+    nested variable (as in `quote(p(1, X))`) reach the constraint as a
+    free identifier, and Guile would reject the whole script with
+    `Unbound variable: X`. This pins the recursive collection, which the
+    `type_predicates-grd_no` case needs, without needing Guile.
     """
     program = tmp_path / "gdn.chr"
     program.write_text(

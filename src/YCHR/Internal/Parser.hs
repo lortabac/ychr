@@ -2,10 +2,10 @@
 
 -- | Parser for the CHR surface language.
 --
--- Parses Prolog-compatible CHR syntax into a 'Module' value.
---
--- Implementation: parses source text to generic 'PExpr' terms first
--- (via 'YCHR.Internal.PExpr'), then converts each term to the surface AST.
+-- Parses Prolog-compatible CHR syntax into a 'Module' value: source
+-- text is first parsed to generic 'PExpr' terms
+-- ('YCHR.Internal.PExpr'), then each term is converted to the surface
+-- AST.
 --
 -- Supported syntax:
 --
@@ -98,12 +98,11 @@ type OpTable = P.OpTable
 
 -- | Built-in operators for CHR syntax.
 --
--- This is a minimal table containing only the operators needed for CHR
--- language structure. Arithmetic and comparison operators are provided
--- by the @builtins@ library.
+-- Only the operators the CHR language structure needs. Arithmetic and
+-- comparison operators come from the @builtins@ library.
 --
 -- Directive keywords (@chr_constraint@, @function@, @chr_type@, ...)
--- are prefix operators following standard Prolog convention, so that
+-- are prefix operators, as in standard Prolog, so that
 -- @:- chr_constraint leq\/2.@ parses as a single term.
 builtinOps :: OpTable
 builtinOps =
@@ -257,10 +256,9 @@ parseQuery = parseQueryWith builtinOps
 --
 -- The terminating @.@ is optional: if @src@ (with trailing whitespace
 -- stripped) ends in a dot, the dot-terminated parser is used; otherwise
--- the non-terminated one. Picking the parser up front (rather than
--- retrying on failure) keeps the parse error message attached to the
--- right phase: a missing or extra dot surfaces as a terminator error
--- rather than a term-shape error.
+-- the non-terminated one. The parser is picked up front, not by
+-- retrying on failure, so that a missing or extra dot is reported as a
+-- terminator error and not as a term-shape error.
 parseQueryWith ::
   OpTable ->
   String ->
@@ -299,15 +297,14 @@ firstPassTable =
       (1200, [(P.Fx, ":-")])
     ]
 
--- | Header information collected from a module's leading directives during
--- the lightweight first parsing pass.
+-- | What the first parsing pass reads from a module's leading
+-- directives.
 --
--- The header captures everything needed to compute per-module operator
--- visibility before the full parse: the module's name, the operators it
--- exports, the @use_module@ directives that immediately follow the
--- @module@ directive, and the source location at which header parsing
--- stopped (used to detect misplaced @use_module@ directives later in the
--- file).
+-- It is what per-module operator visibility needs before the full
+-- parse: the module's name, the operators it exports, the @use_module@
+-- directives right after the @module@ directive, and where header
+-- parsing stopped (to detect misplaced @use_module@ directives later
+-- in the file).
 data ModuleHeader = ModuleHeader
   { modName :: Text,
     -- | Source location of the @:- module(...)@ directive. 'dummyLoc' if
@@ -331,9 +328,9 @@ data ModuleHeader = ModuleHeader
 -- | Collect a 'ModuleHeader' from a source file using the minimal first-pass
 -- operator table.
 --
--- Stops at the first directive or rule that cannot be parsed by the
--- first-pass table — which in practice means anything other than
--- @:- module(...)@ or @:- use_module(...)@.
+-- Stops at the first directive or rule the first-pass table cannot
+-- parse, which in practice is anything other than @:- module(...)@ or
+-- @:- use_module(...)@.
 collectModuleHeader :: String -> Text -> Either ParseError ModuleHeader
 collectModuleHeader sourceName src = do
   LeadingTerms terms tloc <- P.parseLeadingTerms firstPassTable sourceName src
@@ -469,8 +466,8 @@ extractOpDecls m = case m.exports of
 The qualified-name forms @module:name@ and @module:name(args)@ are
 intercepted before the generic 'Compound' fallback. Without this, the parser
 would emit a 2-ary @':'@ constructor with two unrelated children, and the
-renamer would have to undo that downstream. The same handling is mirrored in
-'convertConstraint', 'convertTypeExpr', and 'convertBoundSig'.
+renamer would have to undo that. 'convertConstraint', 'convertTypeExpr' and
+'convertBoundSig' do the same.
 
 A reference may be qualified, a definition may not. Anything that
 defines a name in the current module (a declaration, a type or
@@ -1346,10 +1343,10 @@ requiringOnClassErrors loc origin decls =
 -- For @type(name\/arity, [con1, …])@ the constructor list is validated
 -- strictly: a non-list argument or any non-atom element causes the
 -- entire export item to be dropped, with one 'MalformedExportItem'
--- error per offending position. Dropping (rather than salvaging the
--- well-formed atoms) keeps the parser uniform with the rest of the
--- malformed-input policy, and avoids accidentally widening or
--- narrowing the constructor allowlist relative to what the user wrote.
+-- error per offending position. The well-formed atoms are not
+-- salvaged: malformed input is dropped everywhere else too, and a
+-- partial list would widen or narrow the constructor allowlist the
+-- user wrote.
 convertExportItem :: Ann PExpr -> Conv (Maybe Declaration)
 convertExportItem (Ann pexpr loc) = case pexpr of
   Compound "fun" [Ann (Compound "/" [Ann (Atom name) _, Ann (P.Int arity) _]) _] ->
@@ -1608,9 +1605,8 @@ convertFunctionDeclWith open kind (Ann pexpr loc) = case pexpr of
         Right (coreBody name (fromInteger arity) Nothing Nothing)
       _ -> typedCore core
 
--- | Lift a single 'Left' into a singleton list of errors, dropping the
--- 'Right' case. Used when threading 'Either'-based sub-conversion
--- results into an accumulating @[error]@ list.
+-- | The error of a 'Left' as a one-element list; a 'Right' gives none.
+-- For adding an 'Either' sub-conversion's error to an @[error]@ list.
 leftToList :: Either e a -> [e]
 leftToList = either pure (const [])
 
@@ -1750,12 +1746,11 @@ convertOpaqueTypeDefinition (Ann pexpr loc) = case pexpr of
 
 -- | Reserved macro-head names: control-flow and expression symbols the
 -- rest of the language parses specially, and the two construction
--- primitives. A macro head using one of these would be
--- indistinguishable from the built-in form at every use site, so it is
--- rejected at definition time rather than left to collide silently.
--- Mirrors 'YCHR.Internal.Rename.Types.reservedSymbolSet' plus the
--- conjunction\/disjunction\/guard operators, which that set does not
--- need to cover because the renamer never resolves a bare
+-- primitives. A use of a macro with such a head would look exactly
+-- like the built-in form, so the head is rejected at definition time.
+-- This is 'YCHR.Internal.Rename.Types.reservedSymbolSet' plus the
+-- conjunction\/disjunction\/guard operators. That set does not need
+-- them, because the renamer never resolves a bare
 -- @,@\/@;@\/@\\@\/@|@ as a callable name. @:@ is included so that a
 -- qualified head @m:f(...)@ is rejected in one error.
 reservedMacroHeadNames :: Set Text

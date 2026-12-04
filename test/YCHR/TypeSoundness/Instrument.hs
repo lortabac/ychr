@@ -31,16 +31,16 @@ Induction downward from the top stratum. Instances at the top stratum
 can only come from the goal (a rule telling it would need every head
 stratum strictly above it), so there are finitely many. Given finitely
 many instances at all strata above k, each rule whose heads all sit
-above k fires finitely often — a propagation rule at most once per tuple
+above k fires finitely often: a propagation rule at most once per tuple
 of constraint identifiers (propagation history), a simplification or
 simpagation rule at most once per tuple as well, since each firing
 consumes one of the tuple's members. So stratum k receives finitely many
 instances, and the induction goes through.
 
-Termination alone is not enough for a time-bounded test, though: the
-per-level bound is quadratic in the level above, so a four-stratum
-program can in principle derive hundreds of thousands of constraints.
-'pruneTells' caps that statically — see its haddock.
+Termination alone is not enough for a time-bounded test: the per-level
+bound is quadratic in the level above, so a four-stratum program can
+derive hundreds of thousands of constraints. 'pruneTells' caps that
+statically (see its haddock).
 -}
 
 -- | Everything a generated program needs before it is rendered.
@@ -54,18 +54,18 @@ prepare = instrument . pruneTells
 --
 --   [Head, in /guard/ position] @host:ts_obs(c, V…)@ as the first
 --     guard conjunct, over every pattern-bound head variable. This is
---     the store-typing invariant — that head matching really did
---     deliver values of the declared argument types — and putting it
---     in the guard rather than the body checks it at every /candidate
---     match/, not only at the matches that go on to fire. It doubles
---     as the \"this rule was reached\" counter.
+--     the store-typing invariant: head matching delivered values of
+--     the declared argument types. Putting it in the guard rather than
+--     the body checks it at every /candidate match/, not only at the
+--     matches that go on to fire. It doubles as the \"this rule was
+--     reached\" counter.
 --
 --     Its checks come from 'ruleSkHead', not from the rule's final
---     skolem state, and the distinction is load-bearing. A variable
+--     skolem state, and the difference matters. A variable
 --     whose type is known only because an @integer(X)@ guard pinned it
 --     is /not/ known at this point: the guard has not run, the store is
 --     a heterogeneous multiset, and a candidate holding a value of some
---     other instance is exactly what that guard is there to reject.
+--     other instance is what that guard is there to reject.
 --     Asserting the pinned type here would report a violation on a
 --     match the rule correctly declines to fire on.
 --
@@ -73,15 +73,13 @@ prepare = instrument . pruneTells
 --     before the rule's own, over just the variables those guards
 --     pinned. This is the evidence criterion made observable: the
 --     checker allows the body to assume the fact because the guard's
---     success entails it, and this asserts that at run time it really
---     does.
+--     success entails it, and this asserts that at run time it does.
 --
 --   [Fired, in body position] A bare @host:ts_obs(c)@ as the first
 --     body item. The difference between this site's hit count and the
---     head site's is exactly how often the guards rejected a match,
---     and its hit count is what makes the firing rates of
---     @Note [Firing rates]@ assertable with @cover@ instead of
---     measured out of band.
+--     head site's is how often the guards rejected a match, and its
+--     hit count makes the firing rates of @Note [Firing rates]@
+--     assertable with @cover@ instead of measured out of band.
 --
 --   [Binding, in body position] After each @is@ or @=@, over the
 --     variable it just bound.
@@ -107,8 +105,8 @@ instrument prog =
     -- dispatched at a value whose type has no instance. Every use site
     -- either instantiates the bound at a declared instance or
     -- discharges it against an ambient, so in a ground program this
-    -- cannot happen — and if it does, the bound the checker discharged
-    -- did not hold at run time, which is the violation bounded
+    -- cannot happen. If it does, the bound the checker discharged did
+    -- not hold at run time, which is the violation bounded
     -- polymorphism exists to rule out.
     cls =
       [ c {cfObsCode = code}
@@ -168,14 +166,13 @@ instrumentRule code0 r =
       ObsSite {osWhere = r.ruleName <> " fired", osCheck = ExpectPos []}
     -- The variables the leading guards changed something about: an
     -- evidence guard turned rigid into concrete, or a boundness guard
-    -- cleared a possibly-unbound one. Only those — re-observing the
+    -- cleared a possibly-unbound one. Only those: re-observing the
     -- rest would double the observation volume to say nothing new.
     --
-    -- This is where both guard kinds are held to their word. An
-    -- evidence guard claims a type, a boundness guard claims a value
-    -- is there, and the checker lets the body assume both because the
-    -- guards' success entails them; this asserts that at run time it
-    -- really does.
+    -- An evidence guard claims a type, a boundness guard claims a
+    -- value is there, and the checker lets the body assume both
+    -- because the guards' success entails them. This asserts that at
+    -- run time it does.
     pinnedVars =
       [ v
       | v <- ruleVars r,
@@ -273,7 +270,7 @@ capLimit = 1_000_000
 -- counts of the strata above it, so a four-stratum program can derive
 -- six figures' worth of constraints and blow the per-test budget.
 --
--- 'derivationBound' computes that recurrence exactly (it is a genuine
+-- 'derivationBound' computes that recurrence exactly (it is an
 -- upper bound: a rule fires at most once per tuple of head instances,
 -- by propagation history for propagation rules and by consumption for
 -- the others). While the bound is over 'maxInstances', the tells of the
@@ -302,9 +299,9 @@ pruneTells prog
 -- suffices. At stratum @s@ the instances are the goal's own tells there
 -- plus, for each rule whose heads all sit above @s@, its firings times
 -- the tells it makes to @s@. Firings are over-approximated by the
--- product of the head strata's caps — a rule fires at most once per
+-- product of the head strata's caps (a rule fires at most once per
 -- tuple of head instances, by propagation history for a propagation
--- rule and by consumption for the other two — which ignores the
+-- rule and by consumption for the other two), which ignores the
 -- id-distinctness discount and so can only overshoot.
 --
 -- Caps saturate at 'capLimit' so that a program headed for an

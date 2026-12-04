@@ -1,7 +1,7 @@
 % The solver core of the CHR type-checker (typechecker).
 %
 % `walk.chr` walks the encoded AST and tells the `check_*`
-% constraints below; everything here is the solving itself — the type
+% constraints below. Everything here is the solving: the type
 % representation, the meet table, overload resolution, bound discharge
 % and the guard-derived-evidence rules.
 %
@@ -21,8 +21,8 @@
 %   * `Ctx` is the structured `ctx/4` of `'$tc_diag'`, carrying a
 %     diagnostic's checking unit, origin, label and location. The rules
 %     pass it opaquely, so nothing below reads it;
-%   * the diagnostic vocabulary — the report constraints, `error/3`,
-%     `warning/3` and the code and detail types — lives in
+%   * the diagnostic vocabulary (the report constraints, `error/3`,
+%     `warning/3` and the code and detail types) lives in
 %     `'$tc_diag'`, which the declaration checks share, and is
 %     declared rather than `any`: the detail pair is spelled `tpair`
 %     there, so as not to collide with `library(pairs)`, and a
@@ -98,7 +98,7 @@
 % silently type-check without a `requiring` clause.
 %
 % `Cell` is the skolem's *pin slot*: a fresh unbound variable that
-% guard-derived evidence — and nothing else — may bind to a type
+% only guard-derived evidence may bind to a type
 % (docs/reference/type-system.md §Guard-Derived Type Evidence §What
 % evidence does). While the cell is unbound the tvar is *unpinned*
 % and behaves as an opaque constant; once evidence pins it, every
@@ -113,7 +113,7 @@
 % evidence of the same level may pin it.
 %
 % INVARIANT: never `copy_term` a structure containing a live unpinned
-% cell — a copy would get a *different* cell and silently stop
+% cell: a copy would get a *different* cell and silently stop
 % tracking the pin. This holds today because the only structures the
 % rules copy are declared signatures (whose tvars are flexible, never
 % rigid) and constructor signatures; ambient signatures, which do
@@ -137,17 +137,17 @@
 % its fields. Read with `sig_parent` / `sig_fields`.
 :- chr_type con_sig_t ---> csig(ty, list(ty)).
 
-% The diagnostic vocabulary — `error/3`, `warning/3`, the `error_code`
-% and `warning_code` atoms and the `error_detail` payloads — is
+% The diagnostic vocabulary (`error/3`, `warning/3`, the `error_code`
+% and `warning_code` atoms and the `error_detail` payloads) is
 % declared in `'$tc_diag'`, together with the report constraints
 % `report_error/3` and `report_warning/3` that the rules below emit
 % into. It is shared with the declaration checks of `pure.chr`,
 % which produce the same `error/3` terms without going through a
-% solver at all. Both report constraints are declared over those types, so
+% solver. Both report constraints are declared over those types, so
 % `ychr check --Werror` rejects a report site here that invents a
-% code — but not one that hands a code the wrong detail; see the
-% `error/3` declaration there for exactly what the typing does and
-% does not catch, and why the names below are wrapped.
+% code, but not one that hands a code the wrong detail. See the
+% `error/3` declaration there for what the typing does and does not
+% catch, and why the names below are wrapped.
 %
 % `bound_unsatisfied` is emitted from `check_bound` when no declared
 % signature of the bound's named function is consistent with the
@@ -163,7 +163,7 @@
 % determines a type's outermost constructor nominally, but a
 % parameter-erasing value (`[]`, `empty`) leaves the parameters
 % undetermined, so at `ev_param` equality evidence derives nothing
-% about rigid cells — no pins, no merges, no contradiction warnings
+% about rigid cells: no pins, no merges, no contradiction warnings
 % (docs/reference/type-system.md §What evidence does).
 :- chr_type ev_depth ---> ev_top ; ev_param.
 
@@ -180,8 +180,8 @@
 
 % A resolution candidate, tagged with its provenance. Ambient
 % signatures (contributed by an enclosing `requiring` clause) are
-% applied in place — their type variables deliberately share identity
-% with the enclosing declaration's — while declared signatures are
+% applied in place (their type variables share identity with the
+% enclosing declaration's on purpose), while declared signatures are
 % freshly renamed (`copy_term`) at commit time so no use site can
 % pollute the stored declaration. A bounded declared signature
 % additionally carries its bounds (sharing variables with the
@@ -294,17 +294,16 @@ sig_args_consistent(DeclArgs, CallArgs) ->
 
 % A pending resolution fires only when every surviving candidate
 % denotes the same signature after substitution (spec §Resolution:
-% "equal after substitution" — ask-equality `==` is deref-based
+% "equal after substitution": ask-equality `==` is deref-based
 % structural equality with same-unbound-variable identity, which is
-% exactly that relation). In the common case exactly one candidate
-% survives.
+% that relation). In the common case exactly one candidate survives.
 candidates_committable([]) -> false.
 candidates_committable([C | Rest]) ->
     all(fun(C2) -> cand_sig(C) == cand_sig(C2) end, Rest).
 
 % Full-type filtering for function references: unlike a call's
 % resolution, the reference's expected RETURN component participates
-% (spec §Function references — a reference has no argument
+% (spec §Function references: a reference has no argument
 % expressions, so the expected function type is all the checker has).
 :- function (filter_consistent_full(list(cand), list(ty), ty) -> list(cand)).
 filter_consistent_full(Cands, ArgTypes, RetType) ->
@@ -318,17 +317,17 @@ filter_consistent_full(Cands, ArgTypes, RetType) ->
 % type-variable rules of §Type variables and instantiation: deep
 % structural consistency on type constructors and function types, the
 % absorbing rules for `any`, and *unification discipline* for type
-% variables — threaded through an explicit substitution rather than
+% variables, threaded through an explicit substitution rather than
 % by binding, so the matcher never mutates solver state and is safe
 % to call from guards.
 %
 % The substitution is an association list from a type variable to the
-% term it first met, keyed by variable identity — which is exactly
-% what `library(pairs)`' `assoc_get` means by a key, since it compares
-% with `==` and an unbound key therefore matches that same variable
-% and nothing else. A later occurrence of the same variable must be
-% consistent with the recorded term. This is what rejects `g(A, A)`
-% against `(int, string)` — per-position independence would accept it.
+% term it first met, keyed by variable identity. That is what
+% `library(pairs)`' `assoc_get` means by a key: it compares with `==`,
+% so an unbound key matches that same variable and nothing else. A
+% later occurrence of the same variable must be consistent with the
+% recorded term. This is what rejects `g(A, A)` against
+% `(int, string)`; per-position independence would accept it.
 % Known approximation: the repeat check compares with
 % `ty_consistent`, which does not thread the substitution
 % further into the recorded term; nested shared variables are
@@ -347,7 +346,7 @@ filter_consistent_full(Cands, ArgTypes, RetType) ->
 % A failed match absorbs, and this first equation is where: it matches
 % on the incoming result alone, so no later equation ever sees
 % `match_failed`. That is what lets `match_ty_list` fold over the whole
-% pair list without a short-circuit — the remaining elements each cost
+% pair list without a short-circuit: the remaining elements each cost
 % one call that returns immediately.
 match_ty(_, _, match_failed) -> match_failed.
 % §Type variables and instantiation, ahead of the structural rules: a
@@ -375,7 +374,7 @@ match_ty(_, _, _) -> match_failed.
 % [C-Con] / [C-Fun] both require equal argument counts, so this is
 % `zip_exact` rather than `zip`: a length mismatch is an inconsistency,
 % not a match over the common prefix. Pairing and length-checking in
-% the one traversal matters — this is the innermost step of every
+% the one traversal matters: this is the innermost step of every
 % consistency check.
 match_ty_list(Xs, Ys, S) ->
     foldr_maybe(match_failed,
@@ -398,13 +397,12 @@ is_match_ok(match_failed) -> false.
 % The consistency relation of spec §Consistency (τ₁ ~ τ₂), extended
 % with the type-variable rules of §Type variables and instantiation:
 % deep structural consistency between two type-structures, decided
-% position by position with no shared substitution. That last part is
-% what distinguishes it from the matcher above, which threads one —
-% both are equally non-binding.
+% position by position with no shared substitution. That is the
+% difference from the matcher above, which threads one; neither binds.
 % Unlike `tc_unify` it never binds any variable, so it is safe to call
-% from `check_bound`'s discharge guard when we need to know "does any
-% candidate signature exist that is consistent with the substituted
-% bound?" without modifying the surrounding solver state.
+% from `check_bound`'s discharge guard to ask "does any candidate
+% signature exist that is consistent with the substituted bound?"
+% without modifying the surrounding solver state.
 :- function
     (ty_consistent(ty, ty) -> bool),
     (sig_consistent(fun_sig_t, list(ty), ty) -> bool),
@@ -437,9 +435,9 @@ ty_consistent(_, _) -> false.
 % bound when its argument list and return type match under one shared
 % substitution (the matcher above): a declared signature with a
 % repeated type variable, like `g(A, A)`, is NOT consistent with
-% `g(int, string)` — the first occurrence commits `A` and the second
-% must agree. Per-position independence used to accept exactly that,
-% making repeated-variable bounds vacuously satisfiable.
+% `g(int, string)`: the first occurrence commits `A` and the second
+% must agree. Per-position independence would accept that, making
+% repeated-variable bounds vacuously satisfiable.
 sig_consistent(fsig(DeclArgs, DeclRet), SubArgs, SubRet) ->
     is_match_ok(
         match_ty(DeclRet, SubRet,
@@ -456,7 +454,7 @@ any_sig_consistent(Sigs, SubArgs, SubRet) ->
 % bound. Meaningful on a *partial* substitution too: a free variable
 % in the substitution is consistent with anything (the matcher's var
 % rules), so a ruled-out verdict cannot be un-ruled by later
-% bindings — consistency only shrinks as information is added.
+% bindings: consistency only shrinks as information is added.
 :- function (bound_ruled_out(list(fun_sig_t), list(ty), ty) -> bool).
 bound_ruled_out(Sigs, SubArgs, SubRet) ->
     not(any_sig_consistent(Sigs, SubArgs, SubRet)).
@@ -465,7 +463,7 @@ bound_ruled_out(Sigs, SubArgs, SubRet) ->
 % no leaf that could still be bound (rigid counts as solid). Used
 % for ambient candidates, whose variables may be shared with a
 % still-flexible enclosing scope: an ambient that is only consistent
-% because its own variable is unbound must not discharge the bound —
+% because its own variable is unbound must not discharge the bound:
 % a later binding could invalidate the witness with the check
 % already gone, making accept/reject depend on body order.
 :- function
@@ -481,7 +479,7 @@ sig_stable_witness(Sig, SubArgs, SubRet)
 sig_stable_witness(_, _, _) -> false.
 
 % A signature is ground exactly when its own argument list and return
-% type are — the same check `sub_ground` applies to a substitution.
+% type are (the same check `sub_ground` applies to a substitution).
 % The wildcard equation is not reachable through the `fun_sig_t` type
 % (`fsig` is its only constructor); it is what makes an unbound
 % argument answer `false` instead of raising, so that a candidate the
@@ -492,7 +490,7 @@ sig_ground(_) -> false.
 
 % Ground-substitution check: true when every leaf of @SubArgs@ and
 % @SubRet@ is a concrete type (no free type variable). When this is
-% false the bound stays residual — per the gradual guarantee, a check
+% false the bound stays residual: per the gradual guarantee, a check
 % that lacks the information to fail is not a failure.
 :- function
     (sub_ground(list(ty), ty) -> bool),
@@ -511,7 +509,7 @@ ty_concrete(tcon(_, Args)) -> all(fun ty_concrete/1, Args).
 ty_concrete(fun(Args, Ret)) when all(fun ty_concrete/1, Args) -> ty_concrete(Ret).
 % A rigid tvar is treated as concrete for the purpose of
 % `sub_ground`. It is structurally ground (a fully-specified term)
-% even though it stands for an abstract type — the gradual guarantee
+% even though it stands for an abstract type: the gradual guarantee
 % applies to /flexible/ unbound vars, not rigid identities. Without
 % this, `check_bound` at a rigid σ would stay residual forever and
 % its ambient-candidate discharge would never fire. A pinned rigid is
@@ -550,7 +548,7 @@ bounded_constraint_match @
 % declared in the program (including untyped ones, which default to
 % all-any), matching by name AND arity so arity-overloaded
 % constraints each check against their own declaration, and the
-% renamer rejects any rule referencing an undeclared constraint — so
+% renamer rejects any rule referencing an undeclared constraint, so
 % every check_constraint_use always has a matching constraint_sig.
 %
 % Each type parameter of the fresh copy must end up at a determined
@@ -623,7 +621,7 @@ undetermined @
 % Every function fact and use-side constraint carries the arity, and
 % the rule heads pair on (Name, Arity): functions can be
 % arity-overloaded, and name-only pairing would let f/1's signature
-% (or bounds) consume a use of f/2 — silently skipping the check, or
+% (or bounds) consume a use of f/2, silently skipping the check, or
 % attaching another arity's bounds to the wrong signature.
 bounded_function_match @
     function_sig(Name, Arity, Sig), function_bounds(Name, Arity, Bounds) \
@@ -672,13 +670,13 @@ overloaded_function_match @
 % Ret, Ctx)` when the target name (at the call's arity) has at least
 % one ambient signature in the surrounding scope. AmbSigs is the
 % complete list of ambient signatures for that name; the walker
-% computes it at call time — there is no CHR-side ambient store.
+% computes it at call time: there is no CHR-side ambient store.
 
 % With ambient + bounded single declared sig: the declared candidate
 % carries its bounds, so a resolution that commits to the declaration
 % discharges the callee's own bound at the resulting substitution
 % (spec §Equation checking: use-site bound checks of bounded callees
-% run under the enclosing ambient) — while a resolution that commits
+% run under the enclosing ambient), while a resolution that commits
 % to an ambient candidate assumes the enclosing bound and emits none.
 check_with_ambient_bounded @
     function_sig(Name, Arity, DeclSig), function_bounds(Name, Arity, Bounds) \
@@ -701,7 +699,7 @@ check_with_ambient_multi @
     Cands is append(wrap_ambs(AmbSigs), wrap_decls(DeclSigs)),
     resolve_overload(Name, Cands, ArgTypes, RetTypeVar, Ctx).
 
-% No declared sig — the ambient sigs are the only candidates.
+% No declared sig: the ambient sigs are the only candidates.
 check_with_ambient_only @
     check_function_use_with_ambient(Name, _, AmbSigs, _, ArgTypes, RetTypeVar, Ctx) <=>
     resolve_overload(Name, wrap_ambs(AmbSigs), ArgTypes, RetTypeVar, Ctx).
@@ -716,7 +714,7 @@ check_with_ambient_only @
 % the expected type (a mismatch is an ordinary inconsistency), plus
 % the bound-discharge phase for a bounded referent. A reference to a
 % multi-signature class is itself a residual overload resolution,
-% filtered against the FULL expected type — return component
+% filtered against the FULL expected type, return component
 % included (spec §Function references: "a reference has no argument
 % expressions, so the expected type is all the checker has").
 
@@ -797,7 +795,7 @@ emit_bounds_step @ emit_bounds([nbound(GName, BArgs, BRet) | Rest], BoundCands, 
     check_bound(GName, bc_ambs(BC), bc_decls(BC), BArgs, BRet, Ctx),
     emit_bounds(Rest, BoundCands, Ctx).
 
-% `check_bound` is a residual carrying its complete candidate set —
+% `check_bound` is a residual carrying its complete candidate set:
 % the ambient signatures for the bound's named function in the
 % enclosing scope plus that function's declared signatures, assembled
 % by `walk.chr` at emission time (spec §Use-site checking step 4:
@@ -815,9 +813,9 @@ emit_bounds_step @ emit_bounds([nbound(GName, BArgs, BRet) | Rest], BoundCands, 
 %    change), or an ambient candidate whose own leaves are solid.
 %    An ambient that is only consistent because it shares a
 %    still-flexible variable with the enclosing scope leaves the
-%    bound residual instead — a bound still residual at the end of
+%    bound residual instead: a bound still residual at the end of
 %    solving succeeds silently per the gradual guarantee;
-%  - rule-out fires as soon as NO candidate is consistent — sound on
+%  - rule-out fires as soon as NO candidate is consistent: sound on
 %    a partial substitution because consistency only shrinks as
 %    information is added ("reports an error whenever that happens").
 discharge_bound_ok_decl @
@@ -846,8 +844,8 @@ constructor_match @
     tc_unify(ResultTypeVar, FreshParent, Ctx).
 
 % Defensive fallback: unknown constructor. Every site in
-% `walk.chr` that emits check_constructor_use — the two expression
-% walks and the `guard_match` case — gates it on the constructor being
+% `walk.chr` that emits check_constructor_use (the two expression
+% walks and the `guard_match` case) gates it on the constructor being
 % a known declaration, so this rule is unreachable in practice. It is
 % kept (and routed through tc_unify rather than raw `=`) so a future
 % emitter that does not gate is still sound.
@@ -869,7 +867,7 @@ check_arg_cons @
 check_arg_nil @
     check_arg_list([], [], _) <=> true.
 
-% Note: mismatched list lengths (one side exhausted before the other)
+% Mismatched list lengths (one side exhausted before the other)
 % are left unsolved rather than reported as errors. The shape is
 % unreachable from valid programs: constraint and function facts both
 % match uses by name AND arity, constructors (which cannot be
@@ -906,14 +904,14 @@ delegate_guard_bool @
 % does):
 %
 %  - unpinned rigid: the match pins the skolem to the parent type at
-%    the fresh rigid `Betas` — the matched value's field types are
+%    the fresh rigid `Betas`: the matched value's field types are
 %    store-chosen, so nothing downstream may assume more about them
 %    than the match proved;
 %  - pinned rigid: re-dispatch on the pinned type;
 %  - `any`: inert on the scrutinee (nothing narrows `any`) while the
 %    fields are typed at a fresh all-flexible instantiation;
 %  - known type or flexible: the ordinary constructor-typing meet,
-%    which is declaration-derived information rather than evidence —
+%    which is declaration-derived information rather than evidence:
 %    a flexible scrutinee binds to the parent type, a known one has
 %    its instantiation read off (matching `[X | Xs]` against
 %    `list(T)` gives `X : T`, `Xs : list(T)`);
@@ -929,7 +927,8 @@ tcon_args(tcon(_, Args)) -> Args.
 tcon_args(_) -> [].
 
 % A function's skolem pins to any parent; a constraint's only to a
-% non-parametric one here (a determining one is `guard_match_rigid_determining`).
+% non-parametric one here (a determining one is
+% `guard_match_rigid_determining`).
 :- function rigid_may_pin(ctx, ty) -> bool.
 rigid_may_pin(Ctx, _) when ctx_in_function(Ctx) -> true.
 rigid_may_pin(_, tcon(_, [])) -> true.
@@ -1035,8 +1034,8 @@ unknown_guard_getarg @
 % Occurs check (shared by tc_unify, ev_unify and eq_unify)
 % ==========================================================================
 %
-% True when the variable `C` — a flexible slot, or a skolem's pin
-% cell — occurs anywhere inside `T`. Compares by variable identity
+% True when the variable `C` (a flexible slot, or a skolem's pin
+% cell) occurs anywhere inside `T`. Compares by variable identity
 % (ask-`==`, which is false for two distinct unbound variables) and
 % looks through already-pinned cells, so an alias chain cannot hide
 % an occurrence.
@@ -1044,10 +1043,9 @@ unknown_guard_getarg @
 % Every relation below that BINDS a type variable guards its binding
 % rules with this. A binding whose right-hand side contains the
 % variable being bound has no finite solution and would build a
-% cyclic term, which hangs the next deref that walks it — and the
+% cyclic term, which hangs the next deref that walks it. The
 % runtime's observer transfer walks the same terms, so a cyclic type
-% term hangs the compiler outright rather than merely producing a
-% strange type.
+% term hangs the compiler rather than just producing a strange type.
 
 :- function (ty_occurs(ty, ty) -> bool).
 
@@ -1068,19 +1066,19 @@ ty_occurs(_, _) -> false.
 % The meet table of docs/reference/type-system.md §Type states, rule
 % for rule: what each pair of type states does to the two slots, and
 % what it reports when the pair has no meet. The rules below are
-% ordered by that table's rows — `any` first, then the solid forms,
+% ordered by that table's rows: `any` first, then the solid forms,
 % then the rigid rows, then the flexible ones.
 
 % --- any handling (must come first) ---
 %
 % Per the meet table (type-system.md §Type states): `any` is only ever
-% checked against — it never binds a type variable and never
+% checked against: it never binds a type variable and never
 % propagates. All three rules below therefore succeed WITHOUT binding
 % anything. The invariant this preserves: a `ty` value equal to the
 % atom `any` in a source-variable slot can only originate from the
 % declaration-position stamping in `skel.chr` (`skeleton_of`,
 % allocated by `alloc_var_types`). No CHR rule may bind a var to
-% `any` — `walk.chr`'s `check_fun_stmt` relies on this to tell
+% `any`: `walk.chr`'s `check_fun_stmt` relies on this to tell
 % "declared any" apart from "still flexible", since it keeps a rebound
 % local's `any`.
 
@@ -1094,7 +1092,7 @@ tc_unify_any_right @
 
 % (3) Var on left, any on right -> succeed, do NOT bind. The flexible
 % variable stays flexible: a later solid source may still bind it,
-% and if none does it simply remains unconstrained (spec: "flexible
+% and if none does it stays unconstrained (spec: "flexible
 % α, any -> succeeds; α is not bound").
 tc_unify_var_any @
     tc_unify(T1, T2, _) <=> var(T1), nonvar(T2), T2 == ty_any | true.
@@ -1124,7 +1122,7 @@ tc_unify_type_name @
 % `tc_unify_list` rule and silently stays an inert residual. (For
 % tcon the mismatch is defensive: the renamer resolves type names by
 % name+arity, so a well-formed program never produces two same-named
-% tcons of different arity — but declaration-validation gaps can.)
+% tcons of different arity, but declaration-validation gaps can.)
 
 tc_unify_tcon @
     tc_unify(tcon(C, Args1), tcon(C, Args2), Ctx) <=>
@@ -1152,8 +1150,8 @@ tc_unify_fun_arity @
 % flexible var meeting a rigid is handled by the var rules below
 % (the flex side binds to the rigid term).
 %
-% A *pinned* rigid — one whose cell guard-derived evidence has bound
-% — is not opaque any more: the ordinary meet sees the type the cell
+% A *pinned* rigid (one whose cell guard-derived evidence has bound)
+% is not opaque any more: the ordinary meet sees the type the cell
 % holds. This is how an evidence guard enables an operation the
 % skolem would otherwise reject (`show(X) when integer(X) -> ...`).
 % Pinning is the only sanctioned exception to the meet table's rigid
@@ -1174,7 +1172,7 @@ tc_unify_rigid_pinned_right @
 % uses: a slot that would be bound to a type containing itself has no
 % finite solution, so the fact is dropped and nothing is reported.
 % The slot is flexible, which means the values reaching it are typed
-% `any` somewhere upstream — rejecting here would move the checker in
+% `any` somewhere upstream: rejecting here would move the checker in
 % the rejecting direction on unannotated code. The point is to not
 % build the cyclic term; see the occurs-check block above.
 
@@ -1216,21 +1214,21 @@ tc_unify_list_cons @
 % ==========================================================================
 %
 % A gensym for rigid type variables allocated from *inside* the
-% rules. Declaration-site skolems get ids 0, 1, 2, ... — from
-% `decl_rigid_supply` in `walk.chr` — and this supply counts DOWN
+% rules. Declaration-site skolems get ids 0, 1, 2, ... (from
+% `decl_rigid_supply` in `walk.chr`), and this supply counts DOWN
 % from -1 so the two ranges can never collide (rigid identity
 % comparisons look at the cell and the id, and negative ids surface
 % only cosmetically, as `T#-1` in messages). `main.chr` seeds it with
 % `new_rigid_supply(-1)` once per check.
 %
-% Both ranges are user-visible — an unpinned skolem renders as `T#n`
-% — so the ids and the *order* they are handed out in are part of what
+% Both ranges are user-visible (an unpinned skolem renders as `T#n`),
+% so the ids and the *order* they are handed out in are part of what
 % a diagnostic says. `sort_unique_tvars` and `make_decl_rigid` in
 % `walk.chr` fix the declaration-site order;
 % `test/golden/typecheck_tvar_order/` covers it.
 %
 % The pin cell of the freshly built skolem is `Cell`, a body-only
-% variable — which is exactly a fresh unbound logical variable, so the
+% variable, which is a fresh unbound logical variable, so the
 % pin rules can fill it in later. The level is the one of the evidence
 % that made the skolem.
 
@@ -1293,9 +1291,9 @@ base_type(_) -> false.
 %    exactly, to a parametric application or function type only at
 %    FRESH rigid parameters (the guard_match_rigid discipline), and
 %    merges with another skolem; at `ev_param` evidence derives
-%    nothing about rigid cells at all — a parameter-erasing value
+%    nothing about rigid cells at all: a parameter-erasing value
 %    may account for the equality;
-%  - it never binds a flexible variable and never narrows `any` —
+%  - it never binds a flexible variable and never narrows `any`:
 %    at those states evidence is inert, so it cannot restrict
 %    unannotated code (the asymmetry is the design principle: at a
 %    rigid variable evidence is purely enabling, elsewhere it could
@@ -1304,8 +1302,8 @@ base_type(_) -> false.
 %    `check_bound`: while either side is still an unsolved variable
 %    no rule below fires, so the constraint stays in the store and is
 %    re-tried when solving binds it. Evidence acts on the type's
-%    state per the spec's model — "solve the gathered constraints,
-%    then dispatch on the state" — which is what keeps the verdict
+%    state per the spec's model ("solve the gathered constraints,
+%    then dispatch on the state"), which keeps the verdict
 %    independent of the order constraints were gathered in. A fact
 %    still pending when solving ends was inert: its slot never became
 %    anything but flexible;
@@ -1316,8 +1314,8 @@ base_type(_) -> false.
 %    (YCHR-20106); `report_dead` picks one by the context's mode.
 %    The contradicting fact binds nothing and checking continues
 %    with the declared types. A mismatch confined to `ev_param`
-%    positions is NOT a contradiction — `box(int)` and `box(bool)`
-%    positions can share the value `empty` — and derives nothing;
+%    positions is NOT a contradiction (`box(int)` and `box(bool)`
+%    positions can share the value `empty`) and derives nothing;
 %  - it may only bind the cell of a skolem of its own level, the one in
 %    its context (§Aggregates §Goal occurrences and levels). Any other
 %    pin or merge is blocked: the fact is dropped, without a warning.
@@ -1332,7 +1330,7 @@ ev_unify_same_rigid @
     ev_unify(rigid(C, N, _), rigid(C, N, _), _, _) <=> true.
 
 % Parameter depth: an unpinned skolem on either side means the fact
-% is vacuous — drop it. (A *pinned* skolem is no longer opaque and
+% is vacuous: drop it. (A *pinned* skolem is no longer opaque and
 % falls through to the deref rules below.)
 ev_unify_param_rigid_left @
     ev_unify(rigid(C, _, _), _, ev_param, _) <=> var(C) | true.
@@ -1345,7 +1343,7 @@ ev_unify_param_rigid_right @
 % polymorphic constraint). These fire ahead of the pinned-deref rules
 % so a merge reaches THROUGH a pin: "pin then merge" and "merge then
 % pin" leave the same shared structure. The alias guards stop a
-% cyclic merge — `ty_occurs` looks through pinned cells, so a skolem
+% cyclic merge: `ty_occurs` looks through pinned cells, so a skolem
 % already reachable from the other side's alias/pin chain is the same
 % skolem and the fact is spent.
 ev_unify_rigid_alias_left @
@@ -1564,29 +1562,28 @@ ev_unify_list_cons @
 % carries both readings at once:
 %
 %  - a source variable repeated across head (or parameter) positions,
-%    split by HNF into two variables — so the two type slots belong
+%    split by HNF into two variables, so the two type slots belong
 %    to ONE source variable, and §Type states' "a variable with a
 %    concrete or type-parameter source keeps that source, and the
 %    `any` positions are merely checked" applies across the split;
 %  - a non-variable head argument (`p(0)`), where the match against
 %    the literal is a genuine run-time fact.
 %
-% Accordingly `eq_unify` binds like `tc_unify` where a slot is still
-% flexible — that is the declaration-source merge, not evidence, and
-% it neither restricts unannotated code (an `any`-stamped slot is
-% disposed of first) nor reports anything — and delegates to
-% `ev_unify` where both sides are solid, which is where the evidence
-% reading matters: two skolems merge (the multi-head idiom of a
-% polymorphic constraint), a literal pins one, and a contradiction
-% between known types marks the rule dead (YCHR-20104) rather than
-% inconsistent.
+% So `eq_unify` binds like `tc_unify` where a slot is still flexible.
+% That is the declaration-source merge, not evidence: it neither
+% restricts unannotated code (an `any`-stamped slot is disposed of
+% first) nor reports anything. Where both sides are solid it delegates
+% to `ev_unify`, which is where the evidence reading matters: two
+% skolems merge (the multi-head idiom of a polymorphic constraint), a
+% literal pins one, and a contradiction between known types marks the
+% rule dead (YCHR-20104) rather than inconsistent.
 %
 % The flexible merge has to reach INSIDE type constructors, because a
 % slot's two halves are routinely structured: matching `p([E | X])`
 % at an untyped `p` types X as `list(alpha)` with alpha flexible, and
 % a partner `q(X)` at `q(list(int))` is what says alpha is int. So
 % `eq_unify` recurses through `tcon`/`fun` itself and hands only
-% LEAVES to `ev_unify` — delegating the whole structure would lose
+% LEAVES to `ev_unify`: delegating the whole structure would lose
 % the merge at every flexible component, since evidence is
 % deliberately inert there. The descent switches the depth to
 % `ev_param`, which changes nothing for flexibles (they bind at every
@@ -1599,7 +1596,7 @@ ev_unify_list_cons @
 %
 % OPEN QUESTION (inference axis, not evidence): the flexible binding
 % at `ev_param` is itself justified only by the declaration-source
-% reading — the two halves are one variable. Where a half is
+% reading: the two halves are one variable. Where a half is
 % flexible-inside-a-constructor and the other half's parameter is
 % concrete, the bound type may over-commit for a parameter-erasing
 % witness (the same argument that makes rigid parameter pins
@@ -1617,11 +1614,11 @@ eq_unify_any_right @
 % and hang every later deref. It reports NOTHING: the slot is
 % flexible, so the values reaching it are typed `any` somewhere
 % upstream, and an improper list like `[1 | 1]` really can match the
-% pattern at run time. Dropping the fact is the accepting disposition
-% — the checker does not move in the rejecting direction on
+% pattern at run time. Dropping the fact is the accepting disposition:
+% the checker does not move in the rejecting direction on
 % unannotated code. (The rigid analogue needs no occurs check at all:
 % a skolem pin never copies the other side's structure beyond the
-% outermost constructor, so no cycle can be built — `T` against
+% outermost constructor, so no cycle can be built: `T` against
 % `list(T)` pins `T := list(beta)` with a fresh `beta`.)
 eq_unify_occurs_left @
     eq_unify(T1, T2, _, _) <=> var(T1), nonvar(T2), ty_occurs(T1, T2) | true.
@@ -1820,19 +1817,19 @@ ty_escapes(_, _) -> false.
 % store, re-filtering on every activation as solving adds
 % information (the runtime reactivates it whenever a variable
 % reachable from its arguments is bound; when a binding makes new
-% variables reachable — X := f(A) — the runtime transfers X's
+% variables reachable (X := f(A)), the runtime transfers X's
 % observers onto them, so multi-step chains re-trigger too).
 %
-%  - It FIRES — commits to the surviving signature and propagates —
+%  - It FIRES (commits to the surviving signature and propagates)
 %    only when all surviving candidates are equal after substitution
 %    (`candidates_committable`); firing may enable other pending
 %    checks, which the reactivation queue re-runs.
 %  - An empty surviving set reports `no_matching_overload` whenever
 %    it occurs (sound eagerly: with only flexible variables in play,
 %    consistency shrinks monotonically as information is added).
-%  - A resolution that never fires simply stays in the store: that
+%  - A resolution that never fires stays in the store: that
 %    IS the "still ambiguous when solving ends succeeds silently"
-%    disposition — its result type stays flexible and nothing is
+%    disposition. Its result type stays flexible and nothing is
 %    propagated.
 %  - A fired commitment is never retracted; if later information
 %    contradicts it, the contradiction surfaces as an ordinary

@@ -5,8 +5,8 @@
 -- The type checker solves types inside a CHR program and decodes them
 -- on the way out ("YCHR.Internal.TypeCheck"). Their representation
 -- ('tcon', 'fun', 'rigid', the @ty_@-prefixed base types) is declared
--- in the solver's CHR module, so every functor carries that module's
--- runtime-mangled prefix; 'typeModule' is the one place that knows it.
+-- in the solver's CHR module, so every functor has that module's
+-- runtime-mangled prefix. Only 'typeModule' knows it.
 module YCHR.Internal.TypeCheck.Render
   ( -- * Rendering
     displayQualifiedAtom,
@@ -38,23 +38,22 @@ typeModule :: Text
 typeModule = "$typechecker"
 
 -- | Runtime functor name of a constructor declared in the solver's
--- type module — the flattened @m__n@ form the renamer produces.
+-- type module: the flattened @m__n@ form the renamer produces.
 typeAtom :: Text -> Text
 typeAtom n = typeModule <> "__" <> n
 
 -- | Convert a runtime-flattened qualified atom (@m__n@) back to the
--- source-level display form (@m:n@). No-op when the atom doesn't
--- contain @__@. Used in error messages so users see familiar syntax.
--- Inverse of the runtime name mangling. A type name's prefix
--- and arity ('typeRefAtomParts') come off, so a type reads as its plain name.
+-- source-level display form (@m:n@), for error messages. No-op when
+-- the atom doesn't contain @__@. A type name's prefix and arity
+-- ('typeRefAtomParts') come off, so a type reads as its plain name.
 displayQualifiedAtom :: Text -> Text
 displayQualifiedAtom t = T.replace "__" ":" (maybe t fst (typeRefAtomParts t))
 
--- | Like 'displayQualifiedAtom', but additionally undoes the internal
--- spelling of the built-in types: the solver's module qualifier and
--- the @ty_@ constructor prefix both come off, so @$typechecker__ty_int@
--- renders as @int@. User-defined types stay module-qualified. This is
--- the only place that knows about the @ty_@ prefix.
+-- | Like 'displayQualifiedAtom', but also undoes the internal spelling
+-- of the built-in types: the solver's module qualifier and the @ty_@
+-- constructor prefix both come off, so @$typechecker__ty_int@ renders
+-- as @int@. User-defined types stay module-qualified. This is the only
+-- place that knows about the @ty_@ prefix.
 displayTypeAtom :: Text -> Text
 displayTypeAtom t =
   let q = displayQualifiedAtom t
@@ -63,8 +62,8 @@ displayTypeAtom t =
         Just base -> fromMaybe base (T.stripPrefix "ty_" base)
 
 -- | Render a solved type value as the source syntax a user would
--- write. Pure, so callers deep-dereference first ('deepDerefType') —
--- otherwise a solved variable prints as @_@ rather than as its type.
+-- write. Pure, so callers deep-dereference first ('deepDerefType').
+-- Otherwise a solved variable prints as @_@ and not as its type.
 showType :: Value -> Text
 showType (VAtom a) = displayTypeAtom a
 showType (VTerm functor [a, b])
@@ -82,15 +81,14 @@ showType (VTerm functor [a, b])
             <> ") -> "
             <> showType b
         Nothing -> "fun(?) -> " <> showType b
--- Rigid type variable: rendered with its synthetic id so distinct
--- rigids are distinguishable in inconsistency messages. The
--- source-level tvar name (@T@, @A@, ...) is not preserved because the
--- checker maintains no id-to-name map; @T#<n>@ is enough to
--- communicate "this is a polymorphic type variable" to the reader. A
--- skolem pinned by guard-derived evidence is rendered as the type it
--- was pinned to — that is the type the reader's guard established.
--- (Callers deep-dereference first, so a bound cell arrives here as a
--- concrete type rather than a variable.)
+-- Rigid type variable: rendered with its synthetic id, so that
+-- distinct rigids can be told apart in inconsistency messages. The
+-- source-level tvar name (@T@, @A@, ...) is lost because the checker
+-- keeps no id-to-name map. @T#<n>@ is enough to say "this is a
+-- polymorphic type variable". A skolem pinned by guard-derived
+-- evidence is rendered as the type it was pinned to, which is the type
+-- the guard established. (Callers deep-dereference first, so a bound
+-- cell arrives here as a concrete type and not as a variable.)
 showType (VTerm functor [cell, VInt n, _level])
   | functor == typeAtom "rigid" = case cell of
       VVar _ -> "T#" <> T.pack (show n)
@@ -112,8 +110,8 @@ showValue v = do
     VAtom a -> pure (displayQualifiedAtom a)
     _ -> pure "?"
 
--- | One-line description of a runtime 'Value''s outer shape, used only
--- in 'error' messages for broken-invariant cases while decoding the
+-- | One-line description of a runtime 'Value''s outer shape. Used only
+-- in 'error' messages for broken invariants while decoding the
 -- diagnostic lists.
 showValueShape :: Value -> String
 showValueShape (VTerm f xs) =
@@ -125,11 +123,10 @@ showValueShape (VText _) = "VText"
 showValueShape (VBool _) = "VBool"
 showValueShape (VVar _) = "VVar"
 
--- | Dereference a type value through every nesting level, so
--- 'showType' (a pure function) sees the solved types rather than
--- bound-variable placeholders. This is what lets a pinned rigid's
--- cell, or a solved type-constructor argument, print as its type
--- instead of @_@.
+-- | Dereference a type value at every nesting level, so 'showType' (a
+-- pure function) sees the solved types and not bound variables. This
+-- makes a pinned rigid's cell, or a solved type-constructor argument,
+-- print as its type instead of @_@.
 deepDerefType :: Value -> Chr Value
 deepDerefType v = do
   v' <- deref v

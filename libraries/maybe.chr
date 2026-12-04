@@ -51,14 +51,14 @@ M >>= F -> maybe_and_then(M, F).
 
 F =<< M -> maybe_and_then(M, F).
 
-% Whether a value is one of the two `maybe` constructors. Unlike
-% `is_just/1` and `is_nothing/1` below, which already take a `maybe(A)`
-% and so leave a guard nothing to learn, this one takes `any`: its
-% `refining` clause types a variable it guards
-% (docs/reference/type-system.md). The payload of a `just` is never
-% inspected, which is what lets that promise be `maybe(A)` for a fresh
-% `A`. An unbound argument is `false` -- a variable is not a `maybe`
-% yet -- and a rule whose guard that blocked is retried once it is.
+% Whether a value is one of the two `maybe` constructors. `is_just/1`
+% and `is_nothing/1` below already take a `maybe(A)`, so a guard learns
+% nothing from them. This one takes `any`: its `refining` clause types
+% a variable it guards (docs/reference/type-system.md). The payload of
+% a `just` is never inspected, so that promise can be `maybe(A)` for a
+% fresh `A`. An unbound argument is `false`, since a variable is not a
+% `maybe` yet, and a rule whose guard that blocked is retried once it
+% is one.
 is_maybe(nothing) -> true.
 is_maybe(just(_)) -> true.
 is_maybe(_) -> false.

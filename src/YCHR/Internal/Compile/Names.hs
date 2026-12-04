@@ -4,8 +4,8 @@
 -- Module      : YCHR.Internal.Compile.Names
 -- Description : Naming conventions for compiler-generated VM identifiers.
 --
--- Centralizes every name the CHR-to-VM compiler bakes into the generated
--- 'YCHR.Internal.VM.Program'. Two flavours of name live here:
+-- Every name the CHR-to-VM compiler puts into the generated
+-- 'YCHR.Internal.VM.Program'. There are two kinds:
 --
 -- * /Procedure-name builders/ ('tellProcName', 'activateProcName',
 --   'occProcName', 'funcProcName'): pure functions
@@ -173,8 +173,8 @@ encodeIdentifier = T.concatMap encodeChar
           T.singleton c
       | otherwise = "__u" <> T.pack (showHex (ord c) "") <> "__"
 
--- | Predicate that classifies a character as safe as the /first/
--- character of an identifier. Letters, @_@, and @$@ qualify; digits
+-- | Whether a character is safe as the /first/ character of an
+-- identifier. Letters, @_@, and @$@ qualify; digits
 -- do not. Used by alias builders, where the encoded component lands
 -- at the start of an identifier and a leading digit would be
 -- syntactically illegal.
@@ -587,7 +587,7 @@ chrErrorName = "__chr_error"
 -- Deliberately /not/ the prelude's @var\/1@: the Scheme backend maps
 -- @var@ to the raw @var?@ record predicate, which does not dereference.
 -- This name gets a runtime procedure with the semantics the compiler
--- actually needs on both backends.
+-- needs on both backends.
 chrIsUnboundName :: Name
 chrIsUnboundName = "__chr_is_unbound"
 

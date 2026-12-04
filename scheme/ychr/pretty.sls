@@ -380,8 +380,7 @@
         ((eq? kind 'float)
          ;; The host's own float format, not Haskell's `show`: this is
          ;; the printer divergence recorded under "Float pretty-printing"
-         ;; in dev-docs/SCHEME_BACKEND_GAPS.md, and it pre-dates this
-         ;; port.
+         ;; in dev-docs/SCHEME_BACKEND_GAPS.md.
          (let* ((x (vector-ref p 1))
                 (s (number->string x)))
            (if (negative? x) (string-append "(" s ")") s)))

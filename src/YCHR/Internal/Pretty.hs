@@ -191,7 +191,7 @@ commaSepPExpr (x : xs) = PE.Compound "," [noAnn x, noAnn (commaSepPExpr xs)]
 -- ---------------------------------------------------------------------------
 
 -- | Render a 'Term' as valid surface-language source text.
--- Unlike 'prettyTerm', variable names are preserved rather than collapsed to @_@.
+-- Unlike 'prettyTerm', it keeps variable names instead of printing @_@.
 prettyTermSrc :: Term -> String
 prettyTermSrc = PE.prettyPExpr prettyOps . termToPExpr
 
@@ -216,10 +216,10 @@ renderAtom = PE.renderAtom prettyOps.wordOpSet
 -- ---------------------------------------------------------------------------
 
 -- | Render a 'Term' as a Prolog-compatible string.
--- 'Wildcard' is shown as @_@; 'VarTerm' is shown by its name (it
--- appears here only when 'YCHR.Internal.Meta.valueToTerm' decided to surface
--- an alias for an unbound variable).
--- Operators are displayed using their declared fixity and precedence.
+-- 'Wildcard' is shown as @_@. 'VarTerm' is shown by its name (it
+-- appears here only when 'YCHR.Internal.Meta.valueToTerm' gave an
+-- unbound variable an alias).
+-- Operators use their declared fixity and precedence.
 prettyTerm :: Term -> String
 prettyTerm = PE.prettyPExpr prettyOps . runtimeToPExpr
 
@@ -232,11 +232,10 @@ runtimeToPExpr (VarTerm v) = PE.Var v
 runtimeToPExpr Wildcard = PE.Wildcard
 runtimeToPExpr (CompoundTerm (Unqualified "__closure") (_ : sourceForm : _)) =
   unquoteToPExpr sourceForm
--- Canonicalized cons/nil: render as the surface list syntax. This
--- mirrors the analogous case in 'YCHR.Internal.Meta.valueToTerm', kept here too
--- because Term values constructed without going through 'valueToTerm'
--- (e.g. round-trips of already-rendered runtime values) still hit
--- this path.
+-- Canonicalized cons/nil: render as the surface list syntax.
+-- 'YCHR.Internal.Meta.valueToTerm' has the same case. It is needed
+-- here too for Term values not built by 'valueToTerm' (e.g.
+-- round-trips of already-rendered runtime values).
 runtimeToPExpr (CompoundTerm (Unqualified "prelude__[]") []) = PE.Atom "[]"
 runtimeToPExpr (CompoundTerm (Qualified "prelude" "[]") []) = PE.Atom "[]"
 runtimeToPExpr (CompoundTerm (Unqualified "prelude__.") args) =
@@ -291,10 +290,10 @@ isHiddenBindingName = T.isPrefixOf "_"
 
 -- | Serialize a variable binding map to the golden file format.
 --
--- Keys are sorted alphabetically for determinism, and @_@-prefixed
--- names are omitted (see 'isHiddenBindingName'). Each remaining line
--- has the form @K = V@ followed by a newline, matching the output of
--- 'unlines'. If nothing is visible, returns @\"\"@.
+-- Keys are sorted alphabetically, and @_@-prefixed names are omitted
+-- (see 'isHiddenBindingName'). Each remaining line is @K = V@ followed
+-- by a newline, as 'unlines' would produce. If nothing is visible,
+-- returns @\"\"@.
 prettyBindings :: Map Text Term -> String
 prettyBindings m =
   unlines
@@ -360,13 +359,12 @@ declKindKeyword DKClass = "class"
 declKindKeyword DKOpenClass = "open_class"
 
 -- | Convert a 'TypeExpr' to a 'PE.PExpr' for pretty-printing. The
--- module qualifier on 'Qualified' constructors is intentionally
--- dropped: declaration-body rendering follows the user-facing
--- source form where types are usually written unqualified. The
--- qualified name is still shown on the header line of @:info@
--- output, so no information is lost. The special case for
--- @TypeCon (Unqualified ".") args@ preserves the surface @[H|T]@
--- list-cons syntax.
+-- module qualifier on 'Qualified' constructors is dropped on purpose:
+-- a declaration body reads like source, where types are usually
+-- written unqualified. The header line of @:info@ output still shows
+-- the qualified name. The special case for
+-- @TypeCon (Unqualified ".") args@ keeps the surface @[H|T]@ list-cons
+-- syntax.
 typeExprToPExpr :: TypeExpr -> PE.PExpr
 typeExprToPExpr (TypeVar v) = PE.Var v
 typeExprToPExpr (TypeCon (Unqualified ".") args) =
@@ -379,14 +377,14 @@ typeExprToPExpr (TypeCon name args) =
 prettyTypeExpr :: TypeExpr -> String
 prettyTypeExpr = PE.prettyPExpr prettyOps . typeExprToPExpr
 
--- | Render a 'QualifiedName' as @mod:name@ with both halves atom-quoted
--- where necessary (so @prelude:'+'@ comes out correctly).
+-- | Render a 'QualifiedName' as @mod:name@, quoting each half where
+-- needed (as in @prelude:'+'@).
 prettyQualifiedName :: QualifiedName -> String
 prettyQualifiedName (QualifiedName m n) = renderAtom m ++ ":" ++ renderAtom n
 
 -- | Render a function signature @name(T1, ..., Tn) -> Tret@, given the
--- name already rendered to source text. Used for both standalone
--- declarations and elements of a multi-sig @:- class@ list.
+-- name already rendered to source text. Used for standalone
+-- declarations and for the elements of a multi-sig @:- class@ list.
 prettyFunSigNamed :: String -> [TypeExpr] -> TypeExpr -> String
 prettyFunSigNamed renderedName argTys retTy =
   renderedName
@@ -396,8 +394,7 @@ prettyFunSigNamed renderedName argTys retTy =
     ++ prettyTypeExpr retTy
 
 -- | Render a function signature @name(T1, ..., Tn) -> Tret@. The name
--- is rendered through 'renderAtom' so operator names like @'+'@ quote
--- correctly.
+-- goes through 'renderAtom', so operator names like @'+'@ are quoted.
 prettyFunSig :: Text -> [TypeExpr] -> TypeExpr -> String
 prettyFunSig name = prettyFunSigNamed (renderAtom name)
 
@@ -417,9 +414,9 @@ prettyBoundSig home b =
 
 -- | Render a list of bounds as the @requiring B1, B2, ..., Bn@ trailer,
 -- with a leading space when non-empty (no trailing period). Empty
--- input renders as the empty string so callers can append
--- unconditionally. @home@ is the module the bounds are declared in
--- (see 'prettyBoundName').
+-- input renders as the empty string, so callers can always append it.
+-- @home@ is the module the bounds are declared in (see
+-- 'prettyBoundName').
 --
 -- With two or more bounds each one gets parens
 -- (@requiring (B1), (B2)@): @,@ binds tighter than @->@, so bare
@@ -433,17 +430,16 @@ prettyRequiring home bs =
     parenthesized s = "(" ++ s ++ ")"
 
 -- | Render a refinement type as the @refining T@ trailer (no leading
--- space, no trailing period). 'Nothing' renders as the empty string so
--- callers can append unconditionally.
+-- space, no trailing period). 'Nothing' renders as the empty string, so
+-- callers can always append it.
 prettyRefining :: Maybe TypeExpr -> String
 prettyRefining Nothing = ""
 prettyRefining (Just t) = " refining " ++ prettyTypeExpr t
 
--- | Render a @:- chr_constraint@ declaration. The base name (not the
--- qualified form) is used inside the declaration body, matching the
--- surface syntax users write. Untyped constraints use the @name/arity@
--- form; typed constraints use the @name(T1, ..., Tn)@ form, optionally
--- followed by a @requiring@ clause.
+-- | Render a @:- chr_constraint@ declaration. The body uses the base
+-- name, not the qualified one, as in source. Untyped constraints use
+-- the @name/arity@ form. Typed constraints use the @name(T1, ..., Tn)@
+-- form, optionally followed by a @requiring@ clause.
 prettyConstraintDecl :: QualifiedName -> Int -> Maybe [TypeExpr] -> [BoundSig] -> String
 prettyConstraintDecl qn arity mArgTys bounds = case mArgTys of
   Nothing ->
@@ -459,13 +455,12 @@ prettyConstraintDecl qn arity mArgTys bounds = case mArgTys of
 
 -- | Render a function-flavored declaration (@:- function@,
 -- @:- open_function@, @:- class@, @:- open_class@). Single-signature
--- forms stay on one line; multi-signature forms switch to the indented
--- per-line layout used in @libraries\/prelude.chr@. A @requiring@ clause
--- is only emitted for function-flavored kinds; it is rejected on
--- classes by the parser, so a non-empty bound list there is silently
--- dropped. A @refining@ clause is only valid on a closed
--- single-signature @:- function@, which is the only place it is
--- emitted.
+-- forms stay on one line. Multi-signature forms use the indented
+-- per-line layout of @libraries\/prelude.chr@. A @requiring@ clause is
+-- only emitted for function-flavored kinds: the parser rejects it on
+-- classes, so a non-empty bound list there is dropped. A @refining@
+-- clause is only valid on a closed single-signature @:- function@, so
+-- it is only emitted there.
 prettyFunctionDecl :: D.Function -> DeclKind -> String
 prettyFunctionDecl f kind =
   let qn = f.name
@@ -477,9 +472,9 @@ prettyFunctionDecl f kind =
       refStr = if kind == DKFunction then prettyRefining f.refining else ""
    in case sigs of
         [] ->
-          -- An unsignatured function declaration falls back to the
-          -- @name/arity@ form. This shape is not currently produced by
-          -- the resolver but is handled here so the printer is total.
+          -- A function declaration with no signature falls back to the
+          -- @name/arity@ form. The resolver does not produce this shape,
+          -- but handling it keeps the printer total.
           ":- " ++ keyword ++ " " ++ renderAtom qn.baseName ++ "/" ++ show arity ++ "."
         [sig] ->
           ":- "
@@ -500,12 +495,11 @@ prettyFunctionDecl f kind =
                 ++ "."
 
 -- | Render a @:- chr_type@ declaration: the type head (with its type
--- variables) followed by @--->@ and the list of data constructors
--- separated by @;@. The type's base name is used unqualified, matching
--- the surface form. Constructor rendering is routed through 'PE.PExpr'
--- so the empty-list atom and cons-cell list constructor render with
--- their surface @[]@ \/ @[H|T]@ syntax rather than as quoted @'[]'@ \/
--- @'.'(H, T)@.
+-- variables) followed by @--->@ and the data constructors separated by
+-- @;@. The type's base name is unqualified, as in source. Constructors
+-- are rendered through 'PE.PExpr', so the empty-list atom and the
+-- cons-cell constructor print as @[]@ \/ @[H|T]@ and not as quoted
+-- @'[]'@ \/ @'.'(H, T)@.
 prettyTypeDecl :: TypeDefinition -> String
 prettyTypeDecl td =
   let tname = renderAtom (unqualifiedText td.name)

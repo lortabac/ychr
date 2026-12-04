@@ -35,11 +35,11 @@ functions `fail/0`, `solve/1`, `findall/2`, `fold_solutions/4`,
 `search:continue(1)`. Constructors match by name alone, at any arity:
 a bare `stop` at the prompt is `search:stop` too (and a type error,
 `YCHR-60008`), and if a loaded file exports its own `stop` it is
-ambiguous (`YCHR-20012`). Qualify it. `library(state)` declares no constraints: it puts
-the functions `run_state/3` and `run_states/2` in query scope, while
-`:- state(Key, Type).` is a declaration macro that can only be used in a
-file, so a state key must come from a loaded module
-([state.md](state.md)).
+ambiguous (`YCHR-20012`). Qualify it. `library(state)` declares no
+constraints: it puts the functions `run_state/3` and `run_states/2` in
+query scope, while `:- state(Key, Type).` is a declaration macro that
+can only be used in a file, so a state key must come from a loaded
+module ([state.md](state.md)).
 
 `--quiet` drops the prompt, the warnings and the type-check report,
 except under `--Werror`,
@@ -54,8 +54,7 @@ startup or `:recompile`, and every query runs unchecked, so a goal the
 checker would reject reaches the runtime instead. Compilation errors —
 parse, collect, rename, resolve, desugar — still fail, and `--Werror`
 still treats the remaining compile and rename warnings as fatal.
-`ychr check` — whose whole purpose is type checking — does not accept
-the flag.
+`ychr check` does not accept the flag: type checking is all it does.
 
 `--show-store` prints the constraints left in the store after each
 query; see [Showing the store](#showing-the-store).
@@ -73,7 +72,7 @@ report what it was doing; see [Step limits](#step-limits).
 `--repl-backend` selects where queries run. The values are `interpreter`
 (the default) and `chez`.
 
-`interpreter` runs everything in the Haskell runtime, as before.
+`interpreter` runs everything in the Haskell runtime.
 
 `chez` starts one persistent Chez Scheme process with the `scheme`
 command and runs every query there. Haskell still parses, renames,
@@ -319,9 +318,9 @@ doing. You may set one without the other, but they catch different
 loops — a rule that loops makes no function calls, so `--max-calls`
 alone does not stop it. `0` stops at the first step.
 
-The report is the part that names the loop — the last 20 events, and the
-rules that fired most. Here `grow/1` tells a constraint its own rule can
-match again, so it never stops:
+The report names the loop: the last 20 events and the rules that fired
+most. Here `grow/1` tells a constraint its own rule can match again,
+so it never stops:
 
 ```prolog
 :- module(grow).
@@ -393,10 +392,10 @@ ychr>
 
 ## Showing the store
 
-With `--show-store`, every query also prints the
-constraints left in the store, one per line, after the bindings. The
-format is `print_store`'s. A variable that is a visible query variable
-(not `_`-prefixed) shows under its name; any other unbound variable is `_G1`, `_G2`, … in order
+With `--show-store`, every query also prints the constraints left in
+the store, one per line, after the bindings. The format is
+`print_store`'s. A visible query variable (not `_`-prefixed) shows
+under its name; any other unbound variable is `_G1`, `_G2`, … in order
 of first appearance. With `ychr repl --show-store examples/leq.chr`:
 
 ```ychr-repl
@@ -442,8 +441,8 @@ every alive constraint, module-qualified. Transcript:
 
 If that history file cannot be used — the data directory is not
 writable, so it cannot be created, or the file itself is read-only,
-unreadable, or a directory — the REPL starts with history disabled
-rather than failing to start. It reports `REPL history not available` on
+unreadable, or a directory — the REPL still starts, with history
+disabled. It reports `REPL history not available` on
 stderr; `--quiet` suppresses the report, as it does compile warnings.
 Everything else about the session (queries, prompts, live sessions, tab
 completion) is unaffected.

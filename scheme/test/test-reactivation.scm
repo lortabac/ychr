@@ -5,7 +5,7 @@
 
 (test-begin "reactivation")
 
-;;; The queue holds suspensions now, not raw ids: `enqueue!` drops a dead
+;;; The queue holds suspensions, not raw ids: `enqueue!` drops a dead
 ;;; suspension and one belonging to another session's store, so it has to
 ;;; read the record. These helpers make suspensions that pass both tests.
 

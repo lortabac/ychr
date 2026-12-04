@@ -14,7 +14,7 @@
 -- = Two things to know before you start
 --
 -- __Constraint positions are partial.__ '<=>', '==>', @\\\\@ and 'runDSL'
--- expect each rule-head and goal 'Term' to be a compound or an atom — the
+-- expect each rule-head and goal 'Term' to be a compound or an atom, the
 -- shapes 'term', 'qterm' and 'atom' build. A bare 'var' or 'int' there
 -- throws an 'error': a pure combinator has no failure channel. (The same
 -- mistake through "YCHR.Convert" is a @MalformedGoal@
@@ -29,7 +29,7 @@
 -- Negative literals work (@-1 :: Term@ is @'IntTerm' (-1)@: GHC routes
 -- them through 'negate', which folds them into the literal). 'negate' on a
 -- /non-literal/, 'abs', and 'signum' build @-(x)@, @abs(x)@, @sign(x)@,
--- which the prelude does not declare — they work only if your module
+-- which the prelude does not declare: they work only if your module
 -- declares @-\/1@, @abs\/1@, @sign\/1@. Prefer '.-' and friends. There is
 -- no 'Fractional' instance; use 'float' for fractional literals.
 module YCHR.DSL
@@ -187,8 +187,8 @@ library m libName =
 -- | Append declarations to a module. Constraint and function forms are
 -- the ones the compiler reads out of @decls@; operators and type
 -- exports describe entries of an export or import list and belong in
--- 'exporting' (or an import list). The declaration walks ignore an
--- operator appended here rather than crashing on it.
+-- 'exporting' (or an import list). An operator appended here is
+-- ignored.
 declaring :: Module -> [Declaration] -> Module
 declaring m ds = m {decls = m.decls ++ map noAnn ds}
 

@@ -2,9 +2,9 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | Pass and receive Haskell values at the CHR boundary instead of
--- hand-building 'Term's. The boundary is the pure 'Term' type — a goal is
+-- hand-building 'Term's. The boundary is the pure 'Term' type: a goal is
 -- a 'Term', a result is a @'Map' 'Text' 'Term'@ keyed by goal-variable
--- name — so both classes target 'Term' and never see runtime values.
+-- name. So both classes target 'Term' and never see runtime values.
 -- Reference and examples:
 -- <https://github.com/lortabac/ychr/blob/master/docs/reference/convert.md>.
 --
@@ -392,14 +392,14 @@ lookupBinding = Map.lookup
 
 {- Note [Goal argument canonicalization]
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-A goal's arguments are renamed before the goal runs, exactly like the
+A goal's arguments are renamed before the goal runs, like the
 arguments of a rule head: a bare reference to a data constructor the
 program declares *and exports* becomes its qualified form, which is
 what the compiled head patterns match.
 
   * A type the program declares but does not export is invisible to
     the query: its constructors stay unqualified and rules written
-    against them silently never fire. That warns (YCHR-20101), but the
+    against them never fire. That warns (YCHR-20101), but the
     typed wrappers have no warning channel and discard it. Use
     YCHR.Run.runProgramWithGoalDSLWithWarnings to see it.
 
@@ -417,7 +417,7 @@ what the compiled head patterns match.
 -- host-call registry, decode one goal variable's binding. The goal is a
 -- compound built like a rule head; its arguments are canonicalized and
 -- evaluated at tell time, so a constructor of a type the program does not
--- export never matches a rule — see Note [Goal argument canonicalization].
+-- export never matches a rule. See Note [Goal argument canonicalization].
 -- Compilation and rename failures are thrown as 'Error'; decoding failures
 -- come back as 'Left'.
 --
@@ -491,8 +491,8 @@ runQueryCompiledWithHostCallRegistry hostCalls cp goal decode =
       bindings <- runProgramWithGoalDSL cp hostCalls constraint
       pure (decode bindings)
 
--- | A goal must be a compound (a constraint occurrence); otherwise
--- 'MalformedGoal', as data — unlike "YCHR.DSL", which throws.
+-- | A goal must be a compound (a constraint occurrence). Otherwise
+-- 'MalformedGoal', as data. "YCHR.DSL" throws instead.
 goalConstraint :: Term -> Either ConvertError Constraint
 goalConstraint (CompoundTerm n args) = Right (Constraint n args)
 goalConstraint t = Left (MalformedGoal t)

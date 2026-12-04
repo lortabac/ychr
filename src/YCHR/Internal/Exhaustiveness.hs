@@ -4,31 +4,30 @@
 --
 -- Warns when a function's pattern-matching equations cannot match some
 -- value of a declared algebraic type. The check is type-directed and
--- deliberately narrow:
+-- narrow on purpose:
 --
 --   * Only /functions/ are checked, never rules.
 --
 --   * Only positions whose declared type is a declared /algebraic/ type
 --     (@:- chr_type t ---> c1 ; c2 ; …@) contribute. Positions of
 --     @int@\/@float@\/@string@\/opaque\/type-variable\/@any@\/unknown
---     type can't be enumerated, so they are treated as always covered
---     and are never the source of a warning.
+--     type can't be enumerated, so they count as always covered and
+--     never cause a warning.
 --
 --   * Only /closed/, /single-signature/ functions are checked. Open
 --     functions/classes may gain equations in modules outside the
 --     compilation unit (so a local gap might be filled elsewhere), and
 --     multi-signature classes have ambiguous column types.
 --
---   * An equation carrying a user guard does not count as covering its
---     pattern: the guard may fail at runtime, so the pattern is not
---     guaranteed handled.
+--   * An equation with a user guard does not count as covering its
+--     pattern: the guard may fail at runtime.
 --
 -- The core is Maranget's matrix/usefulness algorithm
 -- (<http://moscova.inria.fr/~maranget/papers/warn/index.html>),
 -- restricted so that only algebraic columns have an enumerable
 -- constructor signature. It handles multi-argument functions and
--- nested constructor patterns uniformly, and produces a witness — an
--- example unmatched call — for the warning message.
+-- nested constructor patterns, and produces a witness (an example
+-- unmatched call) for the warning message.
 module YCHR.Internal.Exhaustiveness
   ( ExhaustivenessWarning (..),
     checkExhaustiveness,
@@ -118,13 +117,12 @@ checkFunction conEnv typeMap fd
               null eq.guard.node
             ]
        in case findMissing classify colTypes matrix of
-            -- Only warn when the witness commits to a concrete constructor:
-            -- a 'PCon' can only come from an uncovered /algebraic/ column,
-            -- so its presence is what makes the gap attributable to a
-            -- declared algebraic type. An all-wildcard witness means the
-            -- non-exhaustiveness stems entirely from non-enumerable columns
-            -- (e.g. an @int@ argument with no catch-all, or a function whose
-            -- every equation is guarded), which is not flagged.
+            -- Only warn when the witness names a constructor: a 'PCon'
+            -- can only come from an uncovered /algebraic/ column. An
+            -- all-wildcard witness means the gap comes only from
+            -- non-enumerable columns (e.g. an @int@ argument with no
+            -- catch-all, or a function whose every equation is guarded),
+            -- which is not flagged.
             Just witness
               | any hasCon witness ->
                   let warning =
@@ -138,8 +136,8 @@ checkFunction conEnv typeMap fd
     label = "function " <> displayName
 
 -- | Build the witness call term @f(w1, …, wn)@ from a witness pattern
--- vector. The functor is the function's unqualified base name so the
--- rendering reads like a source call.
+-- vector. The functor is the function's unqualified base name, so it
+-- reads like a source call.
 witnessCall :: R.FunctionDef -> [Pat] -> Term
 witnessCall fd witness =
   CompoundTerm (qualifiedToName fd.name) (map patToTerm witness)
@@ -150,8 +148,8 @@ patToTerm PWild = Wildcard
 patToTerm (PCon name sub) = CompoundTerm name (map patToTerm sub)
 
 -- | Whether a witness pattern contains a constructor anywhere. A 'PCon'
--- only ever originates from an uncovered algebraic column, so this is
--- the test for "this gap is attributable to a declared algebraic type".
+-- only comes from an uncovered algebraic column, so this tests whether
+-- the gap is due to a declared algebraic type.
 hasCon :: Pat -> Bool
 hasCon PWild = False
 hasCon (PCon _ _) = True
@@ -177,9 +175,8 @@ colTypeOf _ (TypeVar _) = OtherCol
 -- Constructors of the position's algebraic type survive (recursing into
 -- their fields with the field types); everything else collapses to
 -- 'PWild'. A constructor that does not belong to the expected type
--- (only possible in a type-incorrect program, diagnosed elsewhere) is
--- treated conservatively as 'PWild' so it cannot manufacture a spurious
--- warning.
+-- (only possible in a type-incorrect program, diagnosed elsewhere)
+-- becomes 'PWild' too, so it cannot cause a spurious warning.
 termToPat :: ConEnv -> Map Name TypeDefinition -> ColType -> Term -> Pat
 termToPat _ _ OtherCol _ = PWild
 termToPat conEnv typeMap (AlgCol cs) term = case term of
@@ -187,9 +184,8 @@ termToPat conEnv typeMap (AlgCol cs) term = case term of
     case lookupCon conEnv name of
       Just dc
         -- The constructor must belong to this position's type and be
-        -- applied at its declared arity; otherwise the program is
-        -- type-incorrect (diagnosed elsewhere), so stay conservative
-        -- with a wildcard.
+        -- applied at its declared arity. Otherwise the program is
+        -- type-incorrect (diagnosed elsewhere), so use a wildcard.
         | dc.conName `elem` [c.conName | c <- cs],
           length sub == length (conArgs dc) ->
             PCon dc.conName (zipWith subPat (conArgs dc) sub)
@@ -205,8 +201,8 @@ termToPat conEnv typeMap (AlgCol cs) term = case term of
 -- | Search for a witness vector that no row of the matrix matches, given
 -- the column types. 'Nothing' means the matrix is exhaustive. The
 -- @classify@ argument turns a constructor's field types into column
--- types when specializing, so nested patterns are checked with the same
--- type-directed restriction as the top level.
+-- types when specializing, so nested patterns get the same type-directed
+-- restriction as the top level.
 --
 -- This is the usefulness of the all-wildcard vector against the matrix,
 -- specialized to return a concrete witness. The three cases follow
@@ -240,7 +236,7 @@ completeSignature (AlgCol ctors) present
 -- | Recurse into one constructor of a complete signature, rebuilding the
 -- witness head if the specialized matrix is non-exhaustive. The
 -- constructor's field types become the new leading columns, classified
--- through @classify@ so nested algebraic fields are themselves checked.
+-- through @classify@ so nested algebraic fields are checked too.
 specializeWitness ::
   (TypeExpr -> ColType) -> [ColType] -> [[Pat]] -> DataConstructor -> Maybe [Pat]
 specializeWitness classify ts matrix dc =

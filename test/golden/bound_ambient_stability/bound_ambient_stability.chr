@@ -22,11 +22,10 @@ h(X) -> X.
 %   * `s(X)` passes the skolem to a string-typed parameter: an
 %     ordinary inconsistency, YCHR-60001.
 %
-% Before rule heads became implementation sites, T was a flexible var
-% shared with X's type, and this program tested something else — that
-% an ambient candidate consistent only because its own variable was
-% still unbound must not discharge a bound early. That hazard is what
-% `sig_stable_witness` in `typechecker/solver.chr` guards; it is unreachable
-% while every ambient signature is encoded at rigid tvars.
+% `sig_stable_witness` in `typechecker/solver.chr` guards another
+% hazard: an ambient candidate that is consistent only because its own
+% variable is still unbound must not discharge a bound early. This
+% program cannot reach it, and nothing can while every ambient
+% signature is encoded at rigid tvars.
 :- chr_constraint c(T) requiring (g(T) -> T).
 c(X) <=> _Z is h(1), _W is s(X).

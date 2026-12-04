@@ -161,10 +161,10 @@ data STy = SCon TyCon [STy] | SSk Skolem
   deriving (Eq, Show)
 
 -- | Is this type a bare skolem? Shallow on purpose: a constructor
--- application over skolems is /not/ one, which is what makes this the
--- shared test for a skolem-to-skolem merge in 'skBind' (used by the
--- generator's alias draw, its pin bookkeeping, and the coverage
--- labels — they must agree on it).
+-- application over skolems is /not/ one, so this is the shared test
+-- for a skolem-to-skolem merge in 'skBind' (used by the generator's
+-- alias draw, its pin bookkeeping, and the coverage labels, which
+-- must agree on it).
 isSkTy :: STy -> Bool
 isSkTy t = case t of
   SSk _ -> True
@@ -228,11 +228,11 @@ separable:
 
   * allocate a fresh skolem per implementation site;
   * merge two skolems when HNF emits a `GuardEqual` for a variable
-    shared between head positions — "at every depth, not just at the
-    top level" (§Evidence forms), so `list(T1)` merging with `list(T2)`
+    shared between head positions ("at every depth, not just at the
+    top level", §Evidence forms), so `list(T1)` merging with `list(T2)`
     has to merge `T1` with `T2`;
   * pin a skolem to a constructor application whose
-    parameters are themselves *fresh skolems* — `T := box(beta)` —
+    parameters are themselves *fresh skolems* (`T := box(beta)`),
     which is what a `GuardMatch` at a rigid scrutinee does.
 
 The third is why a flat union-find plus a `Skolem -> GTy` map is the
@@ -248,21 +248,21 @@ generator *chooses* every instantiation rather than inferring it.
 data SkolemEnv = SkolemEnv
   { skBind :: Map Skolem STy,
     skNext :: Int,
-    -- | How each pinned skolem came to be pinned. Coverage only —
-    -- nothing in the generator dispatches on it — but the evidence
+    -- | How each pinned skolem came to be pinned. Coverage only
+    -- (nothing in the generator dispatches on it), but the evidence
     -- forms differ enough that a label per source is the only way to
-    -- tell which of them a run actually exercised.
+    -- tell which of them a run exercised.
     skPinned :: Map Skolem PinSource,
     -- | Runtime-only identifications: bindings the shared /value/ of
     -- an alias forces on skolem instances that the checker derives
-    -- nothing about — the parameter positions of a shared type
+    -- nothing about: the parameter positions of a shared type
     -- constructor, and the fresh betas of a parametric pin
     -- (§What evidence does: at parameter depth equality evidence is
     -- vacuous for rigid variables). 'skBind' is the checker's
     -- knowledge and drives every typing decision downstream;
     -- 'skForce' is consulted only when a rule instance is grounded
-    -- ('runtimeView'), so the store really holds values the alias
-    -- can match.
+    -- ('runtimeView'), so the store holds values the alias can
+    -- match.
     skForce :: Map Skolem STy
   }
   deriving (Eq, Show)
@@ -271,7 +271,7 @@ data SkolemEnv = SkolemEnv
 --
 -- The three that HNF emits from a head are guaranteed by matching
 -- itself, so they hold before any user guard runs. 'PinTypePred' is a
--- user guard, so its fact holds only to the right of it — which is why
+-- user guard, so its fact holds only to the right of it, which is why
 -- the two are observed at different points (see
 -- 'YCHR.TypeSoundness.Instrument.instrument').
 data PinSource
@@ -326,8 +326,8 @@ stripSTy env t = case resolveSTy env t of
 -- occurs check.
 --
 -- 'Nothing' means the two types cannot be equal. The generator never
--- asks for a merge that would fail — it picks candidate pairs from
--- types it has already checked are mergeable — so a 'Nothing' reaching
+-- asks for a merge that would fail (it picks candidate pairs from
+-- types it has already checked are mergeable), so a 'Nothing' reaching
 -- a caller is a bug in the generator, not a program it could emit.
 mergeSTy :: STy -> STy -> SkolemEnv -> Maybe SkolemEnv
 mergeSTy a b env0 = go (resolveSTy env0 a) (resolveSTy env0 b) env0
@@ -355,18 +355,19 @@ mergeSTy a b env0 = go (resolveSTy env0 a) (resolveSTy env0 b) env0
 --     other);
 --   * skolem ~ non-parametric application: the exact pin;
 --   * skolem ~ parametric application: a pin to that constructor at
---     __fresh__ skolems, unrelated to the partner's parameters — only
---     for a determining constructor. At any other the checker reports
---     the rule dead (§Determined types), so the pair is not offered;
---   * inside a shared constructor: nothing — a parameter-erasing
+--     __fresh__ skolems, unrelated to the partner's parameters, and
+--     only for a determining constructor. At any other the checker
+--     reports the rule dead (§Determined types), so the pair is not
+--     offered;
+--   * inside a shared constructor: nothing, since a parameter-erasing
 --     value may account for the equality.
 --
--- What the /store/ must satisfy for the alias to actually fire — the
--- parameter identifications the checker deliberately does not assume
--- — goes into 'skForce' via 'forceSTy'. 'Nothing' means the
+-- What the /store/ must satisfy for the alias to fire (the parameter
+-- identifications the checker deliberately does not assume) goes
+-- into 'skForce' via 'forceSTy'. 'Nothing' means the
 -- generator cannot arrange a firing instance (an outermost-
 -- constructor mismatch, an occurs violation, or a forcing conflict);
--- such a pair is simply not aliased. The checker may accept shapes
+-- such a pair is not aliased. The checker may accept shapes
 -- the generator declines to build (a parameter mismatch is live via
 -- a parameter-erasing witness), but the generator only emits aliases
 -- whose firing it can arrange with plain value draws.
@@ -452,7 +453,7 @@ occursRt env s t = case resolveRt env t of
 
 -- | The environment a rule /instance/ is grounded under: the checker
 -- bindings with the runtime forcings filled in behind them. Only
--- instance generation may look at this — every typing decision uses
+-- instance generation may look at this: every typing decision uses
 -- the plain env, or the generator would rely on facts the checker
 -- deliberately does not derive.
 runtimeView :: SkolemEnv -> SkolemEnv
@@ -538,10 +539,10 @@ groundD sub t = case t of
 -- generator picks and reasons with throughout; 'argErased' renders the
 -- position as @any@ instead.
 --
--- The soundness property never erases — the fragment under test is
--- fully typed by definition — but the gradual-guarantee property works
--- by flipping exactly this field, so it is retained as data here
--- rather than collapsed into 'DTy'.
+-- The soundness property never erases (the fragment under test is
+-- fully typed by definition), but the gradual-guarantee property works
+-- by flipping this field, so it is kept as data here rather than
+-- collapsed into 'DTy'.
 data ArgSpec = ArgSpec
   { argTy :: DTy,
     argErased :: Bool,
@@ -561,11 +562,11 @@ drawn when the signature is drawn. Generation reads it; the runtime
 observer is told it, and tolerates a term holding no value yet exactly
 where the contract allows one.
 
-This is a *mode* discipline, not a typing one — the axis
+This is a *mode* discipline, not a typing one: the axis
 `docs/reference/type-system.md` §No mode checking says YCHR does not
-track. A `MayBeUnbound` position is what makes the store-interleaving
-shapes reachable at all: something has to be willing to hold an unbound
-value before another unit can bind it.
+track. A `MayBeUnbound` position makes the store-interleaving shapes
+reachable: something has to be willing to hold an unbound value before
+another unit can bind it.
 -}
 
 -- | Whether a position may hold a term that is not bound yet.
@@ -603,7 +604,7 @@ twoOrMoreList (TwoOrMore x y zs) = x : y : zs
 --
 -- The instance types are non-parametric so that each one can be
 -- discriminated by a refinement predicate or a constructor pattern,
--- which is what makes the equations partial in exactly the declared
+-- which makes the equations partial in exactly the declared
 -- set (see 'YCHR.TypeSoundness.Render.renderClass').
 data ClassFn = ClassFn
   { cfName :: Text,
@@ -630,7 +631,7 @@ data BoundSig = BoundSig {bsClass :: Text, bsTv :: TvName}
 
 -- | A constraint declaration. 'stratum' is the symbol's position in the
 -- program's stratification: rule bodies may only tell strata strictly
--- below every stratum in their head, which is what makes every
+-- below every stratum in their head, which makes every
 -- generated program terminate (see @Note [Termination]@ in
 -- "YCHR.TypeSoundness.Instrument").
 --
@@ -641,7 +642,7 @@ data Sig = Sig
     sigTvs :: [TvName],
     sigArgs :: NonEmpty ArgSpec,
     -- | A @requiring@ clause. Each bound makes an overloaded operation
-    -- available at the named parameter — at a rule head, as an
+    -- available at the named parameter: at a rule head, as an
     -- /ambient/ signature the body may call through; at a use site, as
     -- an obligation the caller must discharge.
     sigBounds :: [BoundSig],
@@ -681,7 +682,7 @@ data CmpOp = CLt | CGt | CGe | CLe
 
 -- | The fixed hand-written predicate library the module preamble
 -- defines (see "YCHR.TypeSoundness.Preamble"). Every one of them is
--- total and fully typed, which is what lets the oracle stay strict.
+-- total and fully typed, which lets the oracle stay strict.
 data LibFn
   = FnLt
   | FnLte
@@ -698,8 +699,8 @@ data LibFn
 -- entails that its argument has it (§Evidence forms). Only the two
 -- the fragment has types for; @float@ and @string@ are outside it.
 --
--- Distinct from 'ECall' because the argument is always a variable —
--- evidence attaches to a variable, not to an arbitrary expression —
+-- Distinct from 'ECall' because the argument is always a variable
+-- (evidence attaches to a variable, not to an arbitrary expression)
 -- and because the generator has to know which conjuncts change what is
 -- known to their right.
 data TypePred = PredInteger | PredBoolean
@@ -710,7 +711,7 @@ data TypePred = PredInteger | PredBoolean
 -- which is a mode fact, not a typing one. It contributes nothing to
 -- the skolem model and pins nothing.
 --
--- What it does do is make the rest of the rule safe: a term the guard
+-- It does make the rest of the rule safe: a term the guard
 -- has established is bound may be evaluated, which is the discipline
 -- §No mode checking prescribes for a program that stores unbound
 -- values.
@@ -724,8 +725,8 @@ data ModePred = PredNonvar | PredGround
 -- @any@ (no host calls, no @quote@, no unknown constructors) except
 -- 'EHostObs', which is instrumentation.
 --
--- The 'STy' carried by 'EVar' and 'EEq' — like the one on 'PVar' and
--- 'SVar' — is written but never read: with fully-typed declarations
+-- The 'STy' carried by 'EVar' and 'EEq' (like the one on 'PVar' and
+-- 'SVar') is written but never read: with fully-typed declarations
 -- every position's type is recoverable from the signature it sits
 -- under. It is there for the gradual-guarantee property, where erased
 -- positions make that positional recovery impossible and each variable
@@ -742,10 +743,9 @@ data Expr
   | ECall LibFn [Expr]
   | -- | A call to a generated @:- class@. Renders exactly like
     -- 'ECall'; kept distinct because the /reason/ it type-checks
-    -- differs — at a rigid argument it resolves only through an
-    -- ambient signature contributed by a @requiring@ clause, which is
-    -- the one route by which an overloaded operation reaches a rigid
-    -- type at all.
+    -- differs: at a rigid argument it resolves only through an
+    -- ambient signature contributed by a @requiring@ clause, the only
+    -- way an overloaded operation reaches a rigid type.
     EClass Text [Expr]
   | -- | @integer(V)@ \/ @boolean(V)@ at a rigid-typed variable. The
     -- 'STy' is the variable's type /before/ the pin.
@@ -837,9 +837,9 @@ data Rule = Rule
     -- | The variables that may hold no value yet /at head-match time/:
     -- those matched at a 'MayBeUnbound' position. This is what the
     -- head observation must be judged against, for the same reason it
-    -- uses 'ruleSkHead' — the boundness guards have not run yet, and a
-    -- candidate holding a free value there is exactly what they are
-    -- there to reject.
+    -- uses 'ruleSkHead': the boundness guards have not run yet, and a
+    -- candidate holding a free value there is what they are there to
+    -- reject.
     ruleTaintedHead :: Set Text,
     -- | The variables that may /still/ hold no value yet after the
     -- boundness guards: head variables no guard cleared, plus anything
@@ -882,10 +882,10 @@ data Goal = Goal
     -- with the static type of the position they went into.
     --
     -- These come back in the goal's bindings, which makes them the
-    -- cheapest possible check on the store-interleaving path: whatever
-    -- the run eventually bound the variable to has to inhabit the type
-    -- the declaration gave that position. A variable still free at the
-    -- end is fine — that is the mode axis, not this one.
+    -- cheapest check on the store-interleaving path: whatever the run
+    -- eventually bound the variable to has to inhabit the type the
+    -- declaration gave that position. A variable still free at the
+    -- end is fine: that is the mode axis, not this one.
     unbounds :: [UnboundVar]
   }
   deriving (Eq, Show)
@@ -931,7 +931,7 @@ data ObsCheck
 -- | What the observer can say about the value at one position.
 data PosCheck
   = -- | The position has a ground static type, so the value must
-    -- inhabit it — /if it is bound/. The 'Boundness' says whether a
+    -- inhabit it, /if it is bound/. The 'Boundness' says whether a
     -- term holding no value yet is acceptable here.
     --
     -- This is the sharpened claim of §Soundness: every value that is
@@ -940,12 +940,12 @@ data PosCheck
     -- position's contract said it would be ground.
     MustInhabit GTy Boundness
   | -- | The position's type is a rigid variable, so there is no static
-    -- type to compare against — the store chose the instance and the
+    -- type to compare against: the store chose the instance and the
     -- rule was checked for /every/ instance. All that can be asserted
-    -- is that a value is there at all.
+    -- is that a value is there.
     --
-    -- The obvious stronger check — that the values sharing one merged
-    -- skolem agree in type — is not worth its cost: a merge only
+    -- The obvious stronger check (that the values sharing one merged
+    -- skolem agree in type) is not worth its cost: a merge only
     -- arises from a variable shared between head positions, HNF turns
     -- that into a @GuardEqual@, and ask-equality succeeds only on
     -- structurally /identical/ terms. So agreement of type is implied
@@ -1049,8 +1049,8 @@ data TypedVar = TypedVar {name :: Text, ty :: STy}
 --
 -- The type comes from the position, not from the variable's own 'STy'
 -- field, and an ill-shaped pattern is an 'error' rather than an empty
--- result: this is what decides which variables get observed, so
--- silently returning fewer would silently weaken the oracle.
+-- result: this decides which variables get observed, so returning
+-- fewer would silently weaken the oracle.
 patVars :: SkolemEnv -> STy -> Pat -> [TypedVar]
 patVars env ty p = case p of
   PVar n _ -> [TypedVar n ty]

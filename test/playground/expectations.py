@@ -4,8 +4,8 @@ The web playground has two ways in: the native harness
 (``playground/Main.hs``) and the WASM module (``playground/build/ychr-pg.js``,
 driven by ``playground/test/smoke.cjs``). Both go through the same engine,
 ``YCHR.Playground``, and this module is the single place the responses are
-asserted — so a divergence between them is a test failure rather than
-something only a browser would notice.
+asserted, so a divergence between them fails a test instead of showing up
+only in a browser.
 
 ``SCENARIO`` is the ordered list of steps. Each step names the operation
 the runner performs, not the command: the native runner turns it into
@@ -58,8 +58,7 @@ SCENARIO = [
     # Non-ASCII text has to survive the C-string boundary in both
     # directions; the two front ends marshal it by different means (the
     # WASM bridge through UTF-8 C strings, the harness through GHC's
-    # stdout encoding), so this is exactly the case worth pinning in the
-    # shared table.
+    # stdout encoding), so the shared table pins this case.
     {"label": "query-utf8", "op": "query", "arg": 'X = "café ☕"'},
     {"label": "compile-broken", "op": "compile-broken"},
     {"label": "query-after-failed-reload", "op": "query", "arg": "leq(1, 1)"},

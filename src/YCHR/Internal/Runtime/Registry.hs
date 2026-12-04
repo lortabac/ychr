@@ -186,8 +186,8 @@ baseHostCallRegistry =
           "== host call: expected 2 arguments, got " ++ show (length args)
     -- Both read exactly what a number literal spells in source: an
     -- optional @-@, then digits (int), or digits, a dot and digits
-    -- (float). Nothing else -- no surrounding whitespace, no @+@, no
-    -- exponent -- so the two backends agree. Scheme's @string->number@
+    -- (float). Nothing else (no surrounding whitespace, no @+@, no
+    -- exponent), so the two backends agree. Scheme's @string->number@
     -- is far wider than this and not portable between implementations,
     -- so it validates the shape first too.
     stringToInt = HostCallFn $ \case
@@ -469,7 +469,7 @@ valueList (x : xs) = VTerm "prelude__." [x, valueList xs]
 -- both the canonicalized cons form (@prelude__.@/@prelude__[]@,
 -- emitted by the renamer-driven pipeline) and the bare form
 -- (@.@/@[]@) that Haskell-side code produces when it constructs values
--- without going through the renamer — e.g. test fixtures and the DSL.
+-- without going through the renamer (e.g. test fixtures and the DSL).
 -- Returns 'Nothing' if the value is not a well-formed list.
 fromValueList :: Value -> Maybe [Value]
 fromValueList (VAtom "prelude__[]") = Just []

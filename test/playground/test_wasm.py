@@ -16,8 +16,8 @@ marshalling layer: ``newCString``/``peekCString`` are MicroHs's UTF-8
 pair, and the 8-bit ``…AString`` pair would silently truncate any
 character the compiler generates outside Latin-1.
 
-When the module has not been built — the usual case, since that needs the
-emscripten SDK — the test skips rather than failing.
+The test skips when the module has not been built, which is the usual
+case since the build needs the emscripten SDK.
 """
 
 import json
@@ -104,9 +104,8 @@ def test_menu_matches_presets():
     Nothing else ties the options in ``index.html`` to ``PLAYGROUND_PRESETS`` in
     the Makefile and to :data:`expectations.PRESETS`: an option added to the
     page but not to the Makefile would 404 at runtime, and an option dropped
-    from the page would leave a preset untested. Reading the markup is a blunt
-    instrument, but it is the file the browser actually loads, and it needs no
-    build.
+    from the page would leave a preset untested. Reading the markup is crude,
+    but it is the file the browser loads, and it needs no build.
     """
     with open(INDEX, encoding="utf-8") as f:
         markup = f.read()

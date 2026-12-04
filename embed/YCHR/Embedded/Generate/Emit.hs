@@ -3,27 +3,25 @@
 -- | Assembling the generated modules.
 --
 -- Two values are emitted: the standard library ('emitStdLib') and the
--- type-checker ('emitTypeChecker'). Both are literal data — constructor
--- applications, no Template Haskell — so MicroHs can compile them
--- without a staged-compilation facility, which is the whole rationale
--- of @dev-docs\/MICROHS_PERFORMANCE.md@ option B.
+-- type-checker ('emitTypeChecker'). Both are literal data (constructor
+-- applications, no Template Haskell), so MicroHs can compile them. See
+-- @dev-docs\/MICROHS_PERFORMANCE.md@, option B.
 --
--- One problem shapes this module: the type-checker's compiled program
--- is about 1.5 MB of @Show@ output, and MicroHs is not built for a
--- single expression that size. 'hoist' therefore flattens the tree into
--- many small top-level bindings before it is rendered:
+-- The type-checker's compiled program is about 1.5 MB of @Show@ output,
+-- and MicroHs cannot handle one expression of that size. So 'hoist'
+-- flattens the tree into many small top-level bindings before it is
+-- rendered:
 --
 --   * a list literal longer than 'chunkSize', or rendered larger than
---     'maxBindingBytes', is split into groups, each of which becomes its
+--     'maxBindingBytes', is split into groups. Each group becomes its
 --     own binding, and the groups are concatenated with @concat@;
 --   * any other sub-expression rendered larger than 'maxBindingBytes'
 --     is lifted to its own binding.
 --
--- Every lifted expression is closed (there are no local binders in the
--- tree), so lifting one to a top-level CAF is a pure re-association, not
--- a change of meaning. Empty lists are never lifted: a bare @[]@ would
--- be polymorphic and the monomorphism restriction would have to
--- default it.
+-- Every lifted expression is closed (the tree has no local binders), so
+-- lifting it to a top-level CAF does not change the meaning. Empty
+-- lists are never lifted: a bare @[]@ would be polymorphic and the
+-- monomorphism restriction would have to default it.
 module YCHR.Embedded.Generate.Emit
   ( -- * Options
     EmitOptions (..),
@@ -52,9 +50,8 @@ import YCHR.Internal.PExpr (OpDecl (..), OpTable, opTableEntries)
 import YCHR.Internal.Runtime.Session (SessionInput (..))
 import YCHR.Internal.StdLib (StdLib (..))
 
--- | Knobs for 'hoist'. They exist so that a module MicroHs chokes on
--- can be split finer without touching the emitter; the defaults were
--- chosen for the compiled type-checker.
+-- | Knobs for 'hoist', to split a module finer when MicroHs chokes on
+-- it. The defaults were chosen for the compiled type-checker.
 data EmitOptions = EmitOptions
   { -- | Maximum number of elements in one list-literal binding.
     chunkSize :: Int,
@@ -65,19 +62,17 @@ data EmitOptions = EmitOptions
   deriving (Show, Eq)
 
 -- | Thirty-two elements and 8 KB per binding. The element cap only
--- binds for short elements (constraint and rule names, which cost a
--- few characters each); anything substantial reaches the byte budget
--- first, so a wide cap mostly saves bindings without inflating any of
--- them.
+-- matters for short elements (constraint and rule names, a few
+-- characters each). Larger elements reach the byte budget first, so a
+-- wide cap saves bindings without making any of them bigger.
 defaultEmitOptions :: EmitOptions
 defaultEmitOptions = EmitOptions {chunkSize = 32, maxBindingBytes = 8192}
 
 -- | One top-level definition of a generated module.
 data TopBinding = TopBinding
   { name :: String,
-    -- | Written above the definition when present; used for the
-    -- module's exported entry points, whose types are otherwise only
-    -- visible through inference in a file nobody reads.
+    -- | Written above the definition when present. Used for the
+    -- module's exported entry points.
     signature :: Maybe String,
     body :: Code
   }
@@ -105,11 +100,9 @@ emitStdLib opts (StdLib modules) =
         exports = ["stdlib"],
         prologue = "The bundled standard library, decoded by ychr-codegen.",
         fixedImports =
-          [ -- Belt-and-braces: the emitter renders 'Maybe' as the bare
-            -- @Just@/@Nothing@, and both hosts resolve those without this
-            -- import today. It is spelled out because two compilers read
-            -- the file and only one of them would notice the day that stops
-            -- being true.
+          [ -- The emitter renders 'Maybe' as the bare @Just@/@Nothing@.
+            -- Both compilers resolve those without this import, but
+            -- don't rely on it.
             "import Data.Maybe (Maybe (..))",
             "import YCHR.Internal.StdLib (StdLib (..))"
           ],
@@ -128,14 +121,12 @@ emitStdLib opts (StdLib modules) =
 -- | The module holding the precomputed type-checker, as
 -- @typeCheckerProgram :: SessionInput@.
 --
--- Only the parts that are not recomputable are emitted: the VM program,
--- the two export tables and the operator table (the VM program carries
--- no operator information, so the runtime reader's table has to be
--- spelled out). 'YCHR.Internal.Runtime.Session.mkSessionInput'
+-- Only the parts that cannot be recomputed are emitted: the VM program,
+-- the two export tables and the operator table (the VM program has no
+-- operator information). 'YCHR.Internal.Runtime.Session.mkSessionInput'
 -- rebuilds the slot phase and the indexable positions from the program,
--- exactly as the compiler's own pipeline does, which keeps the
--- generated module about 1.3 MB smaller than serializing the full
--- 'SessionInput'.
+-- as the compiler's pipeline does. This makes the generated module
+-- about 1.3 MB smaller than serializing the full 'SessionInput'.
 emitTypeChecker :: EmitOptions -> SessionInput -> GeneratedModule
 emitTypeChecker opts (SessionInput program _ _ exportMap exportedSet ops) =
   buildModule
@@ -144,10 +135,8 @@ emitTypeChecker opts (SessionInput program _ _ exportMap exportedSet ops) =
         exports = ["typeCheckerProgram"],
         prologue = "The bundled type-checker, decoded by ychr-codegen.",
         fixedImports =
-          [ -- Unused today, but the emitted AST is the same literal
-            -- vocabulary as 'emitStdLib''s, so a field that becomes a
-            -- 'Maybe' must not have to remember this import to keep
-            -- MicroHs compiling.
+          [ -- Unused, but kept so that a field that becomes a 'Maybe'
+            -- does not break the MicroHs build. See 'emitStdLib'.
             "import Data.Maybe (Maybe (..))",
             "import YCHR.Internal.Runtime.Session (SessionInput)"
           ],
@@ -174,16 +163,16 @@ emitTypeChecker opts (SessionInput program _ _ exportMap exportedSet ops) =
         )
 
 -- | Render an operator table as the @PExpr.mkOpTable@ call that rebuilds
--- it. The table is a derived structure — buckets keyed by fixity plus
--- three lookup maps — so it is emitted from 'opTableEntries' and
--- reconstructed by 'YCHR.Internal.PExpr.mkOpTable' rather than written
--- field by field. The reconstruction is behaviourally identical: a name
--- may not be declared twice at different fixities in one category, so
--- the three lookup maps and the word-operator set are reproduced
--- exactly. Only the order of entries within a fixity bucket may differ
--- ('mkOpTable' prepends with @fromListWith (++)@), which is unobservable
--- because that order is unspecified ('YCHR.Internal.Parser.opTableEntries'
--- documents it as such) and only the maps are consulted when parsing.
+-- it. The table is derived (buckets keyed by fixity plus three lookup
+-- maps), so it is emitted from 'opTableEntries' and rebuilt by
+-- 'YCHR.Internal.PExpr.mkOpTable', not written field by field. The
+-- rebuilt table behaves the same: a name may not be declared twice at
+-- different fixities in one category, so the three lookup maps and the
+-- word-operator set come out identical. Only the order of entries
+-- within a fixity bucket may differ ('mkOpTable' prepends with
+-- @fromListWith (++)@). That order is unspecified (see
+-- 'YCHR.Internal.Parser.opTableEntries') and parsing only reads the
+-- maps.
 opTableCode :: OpTable -> Code
 opTableCode table =
   CApp
@@ -210,10 +199,10 @@ data HoistState = HoistState
 
 -- | Flatten a tree into a body and the bindings it refers to.
 --
--- The invariant is that no binding body exceeds 'maxBindingBytes', with
--- one exception: a node whose bulk is literal cannot be split further
--- without giving the lifted literal a type, so a constructor application
--- (or tuple) holding a very long string is emitted whole.
+-- No binding body exceeds 'maxBindingBytes', with one exception: a
+-- node that is mostly literal cannot be split without giving the lifted
+-- literal a type. So a constructor application (or tuple) holding a
+-- very long string is emitted whole.
 hoist :: EmitOptions -> Code -> Hoisted
 hoist opts root = Hoisted {body = root', bindings = reverse final.bindings}
   where
@@ -245,11 +234,11 @@ hoist opts root = Hoisted {body = root', bindings = reverse final.bindings}
       | otherwise = pure c
 
     -- Lifting a node does not shrink it: a constructor application of
-    -- a dozen large arguments is still over budget once its binding is
-    -- written. Give its structured arguments bindings of their own, so
-    -- that what remains is a head and a dozen names. Literal leaves are
-    -- deliberately left in place — a top-level binding holding a bare
-    -- literal would be ambiguous under the monomorphism restriction.
+    -- a dozen large arguments is still over budget. Give its structured
+    -- arguments their own bindings, so that a head and a dozen names
+    -- remain. Literal leaves stay in place: a top-level binding holding
+    -- a bare literal would be ambiguous under the monomorphism
+    -- restriction.
     shrink (CApp f args) = CApp f <$> traverse liftArg args
     shrink c = pure c
 
@@ -288,20 +277,18 @@ isEmptyList :: Code -> Bool
 isEmptyList (CList []) = True
 isEmptyList _ = False
 
--- | @concat [v0, v1, …]@, the empty list for no chunks. A flat list
--- application rather than a right-nested @v0 ++ (v1 ++ …)@: a procedure
--- list reaches about two hundred chunks, and a chain that deep is both
--- unreadable in the output and a needless recursion depth for the
--- MicroHs parser.
+-- | @concat [v0, v1, …]@, the empty list for no chunks. Not a
+-- right-nested @v0 ++ (v1 ++ …)@: a procedure list reaches about two
+-- hundred chunks, and a chain that deep is unreadable and makes the
+-- MicroHs parser recurse deeply.
 concatLists :: [Code] -> Code
 concatLists [] = CList []
 concatLists [v] = v
 concatLists vars = CApp (CName "concat") [CList vars]
 
--- | Greedily split a list so that no group exceeds either budget, so
--- that every group can become one reasonably sized binding. The running
--- size is the /rendered/ size, separators included, and the budget
--- leaves room for the surrounding brackets.
+-- | Greedily split a list so that no group exceeds either budget. The
+-- running size is the /rendered/ size, separators included, and the
+-- budget leaves room for the surrounding brackets.
 chunkBySize :: EmitOptions -> [Code] -> [[Code]]
 chunkBySize opts = goChunks [] 0 0
   where
@@ -337,7 +324,7 @@ data ModuleSpec = ModuleSpec
   }
 
 -- | Assemble a module from its spec. Imports are derived from the
--- aliases the code actually mentions.
+-- aliases the code mentions.
 buildModule :: ModuleSpec -> GeneratedModule
 buildModule spec =
   GeneratedModule

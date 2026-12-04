@@ -138,10 +138,10 @@
 
 % The four `refining` clauses below declare refinement predicates: a
 % guard calling one on a bare variable types that variable (see
-% docs/reference/type-system.md). `atom/1` deliberately has none — a
+% docs/reference/type-system.md). `atom/1` has none on purpose: a
 % nullary constructor inhabits many types (`red`, `[]`, `true`) and the
-% type grammar has no unions — and neither do `var`/`nonvar`/`ground`,
-% whose success entails boundness rather than a type.
+% type grammar has no unions. Neither do `var`/`nonvar`/`ground`, whose
+% success entails boundness rather than a type.
 :- function
     ('/'(float, float) -> float),
     ('div'(int, int) -> int),
@@ -188,13 +188,13 @@
 :- function max(T, T) -> T requiring '>='(T, T) -> bool.
 :- function min(T, T) -> T requiring '=<'(T, T) -> bool.
 
-% Every one of these is a thin wrapper around a single host call (or,
-% for the arithmetic/comparison classes, the same wrapper shared by
-% every overload), or for `call/N` around a single `'$call'`, so each
-% is eligible for `:- inline`: one equation,
-% no guard, no prelude statement. `not/1` and `max`/`min` are not
-% listed — each has two equations (one per pattern), so neither
-% qualifies.
+% Each of these is a thin wrapper around one host call (one wrapper
+% shared by every overload, for the arithmetic and comparison classes),
+% or for `call/N` around one `'$call'`. So each is eligible for
+% `:- inline`: one equation, no guard, no prelude statement.
+%
+% `not/1` and `max`/`min` are not listed: each has two equations (one
+% per pattern), so they do not qualify.
 :- inline
     '+'/2, '-'/2, '*'/2, '/'/2, div/2, mod/2, rem/2,
     '<'/2, '>'/2, '>='/2, '=<'/2, '=='/2, '\\=='/2,
@@ -227,8 +227,8 @@ X == Y -> host:'=='(X, Y).
 
 % Boolean negation; `not(1)` matches no equation (YCHR-60001). `==` never
 % binds, and two distinct unbound variables are not `==`. `\==` (below)
-% is its ask-disequality counterpart; there is no `\=` (unifiability
-% negation) — write `not(unifiable(X, Y))` for that.
+% is its ask-disequality counterpart. There is no `\=` (unifiability
+% negation): write `not(unifiable(X, Y))` for that.
 % `bool` is an ordinary algebraic type, so this needs no host primitive:
 % the two constructors are matchable in equation patterns like any other.
 not(true) -> false.

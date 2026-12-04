@@ -2,7 +2,7 @@
 {-# LANGUAGE OverloadedStrings #-}
 
 -- | The search driver: @solve\/1@, @findall\/2@, @fold_solutions\/4@
--- and @fail\/0@, the host calls behind @library(search)@ — and
+-- and @fail\/0@, the host calls behind @library(search)@, plus
 -- @library(meta)@'s @run_chr_session_ep\/1@ ('hostSolve' on a fresh
 -- session) and @run_chr_session\/1@ (that, made total).
 --
@@ -22,7 +22,7 @@
 -- == What survives a search
 --
 -- Every exit unwinds to the base mark taken when the search was
--- entered — commit included — so the caller's store, its constraints'
+-- entered, commit included, so the caller's store, its constraints'
 -- flags, and every variable the search bound are as they were. A
 -- commit keeps exactly one thing, the values of the /goal's
 -- variables/: the unbound variables reachable from the goal at entry.
@@ -60,7 +60,7 @@
 --
 -- == Undo
 --
--- Two mechanisms, split by what a session reference actually holds:
+-- Two mechanisms, split by what a session reference holds:
 --
 --   * The store, its index, the suspension map, the propagation
 --     history and the reactivation queue are single references over
@@ -180,7 +180,7 @@ searchHostCallRegistry =
       (Name "run_chr_session_ep", HostCallFn hostRunChrSessionEp)
     ]
 
--- | The default host-call registry — base builtins, the @meta@
+-- | The default host-call registry: base builtins, the @meta@
 -- library's host calls, and the search driver (which also provides
 -- @run_chr_session@). This is what the @ychr@ CLI and the default
 -- 'YCHR.Convert' / 'YCHR.DSL' entry points use. Defined here rather
@@ -287,8 +287,8 @@ restoreBranchState st = do
 data SearchCtx = SearchCtx
   { -- | The constraint type of @search:alt@. Resolved once per
     -- search rather than per quiescence. 'Nothing' when the
-    -- program never declares @alt\/1@, in which case the goal simply
-    -- has no choice points and quiescence is a solution.
+    -- program never declares @alt\/1@, in which case the goal has no
+    -- choice points and quiescence is a solution.
     altType :: !(Maybe ConstraintType),
     -- | Called at each solution, with the solution's bindings still
     -- live and nothing yet undone. Its answer decides whether the
@@ -338,9 +338,9 @@ data Choice = Choice
 --
 -- 'AltDone' means 'onSolution' ended the search, one way or the
 -- other. 'AltFailed' means this subtree yielded no such end, and
--- carries why — which the caller reports and a nesting caller
--- propagates, so the reason a trace shows is the one that actually
--- happened at the bottom rather than a summary invented on the way up.
+-- carries why. The caller reports the reason and a nesting caller
+-- propagates it, so a trace shows what happened at the bottom and not
+-- a summary invented on the way up.
 searchFrom :: SearchCtx -> StoreSlot -> Chr AltOutcome
 searchFrom ctx cursor =
   findChoice ctx cursor >>= \case
@@ -402,13 +402,13 @@ tryAlternatives ctx choice altNum (goal : rest) = do
     -- a lifted disjunct is a module-internal constraint, so the check
     -- that guards a caller-supplied goal would reject exactly the
     -- goals the compiler generated. A name that resolves to nothing is
-    -- still a runtime error and escapes the search — 'withoutFailure'
+    -- still a runtime error and escapes the search: 'withoutFailure'
     -- catches 'SearchFailure' and nothing else.
     tells <- altGoalConstraints "alt" goal
     mapM_ tellResolved tells
     -- Past this choice, not from the front: this one is killed just
-    -- above, and everything before it is already dead — see
-    -- 'findChoice' for why. Each alternative gets the same starting
+    -- above, and everything before it is already dead (see
+    -- 'findChoice' for why). Each alternative gets the same starting
     -- point, because 'restoreBranchState' puts the sequence back
     -- exactly as it was.
     searchFrom ctx (afterIndex choice.index)
@@ -445,14 +445,14 @@ withoutFailure act = do
 -- Nothing in that subtree can revive one. A suspension\'s @alive@ flag
 -- only goes back to 'True' by trail undo, and every undo reachable from
 -- inside the subtree is to a mark taken at or after it was entered. So
--- the subtree may start at @i + 1@ — which is what keeps a path of
+-- the subtree may start at @i + 1@, which keeps a path of
 -- depth @k@ from rescanning @k@ dead choice points at every
 -- quiescence.
 --
 -- A search's first cursor is the length of the @alt@ sequence at the
 -- moment it forked. A forking search copies its caller's store, so the
--- prefix below that cursor holds the caller's @alt@s — inert outside
--- a search, or pending choices of an enclosing driver — and a live one
+-- prefix below that cursor holds the caller's @alt@s (inert outside
+-- a search, or pending choices of an enclosing driver), and a live one
 -- among them is skipped on purpose: only the choice points the search
 -- told itself are its to take.
 findChoice :: SearchCtx -> StoreSlot -> Chr (Maybe Choice)
@@ -567,8 +567,8 @@ checkUnwatched who vars = do
 -- | Fork a search session, tell the already-resolved goal, and drive
 -- it.
 --
--- Returns how the search ended. Every exit — a commit, a @stop@ step,
--- exhaustion, or an escaping runtime error — unwinds the search to the
+-- Returns how the search ended. Every exit (a commit, a @stop@ step,
+-- exhaustion, or an escaping runtime error) unwinds the search to the
 -- mark taken here before returning or rethrowing. A caller that
 -- catches the error ('hostRunChrSession', which turns it into
 -- @false@) therefore resumes with the bindings it had, the way ISO
@@ -685,11 +685,11 @@ hostRunChrSessionEp _ =
 
 -- | @run_chr_session(Goal)@: 'hostRunChrSessionEp' made total.
 --
--- Same fresh session, same base mark, same commit-on-first-solution —
--- the one difference is that a runtime error escaping @Goal@ becomes
+-- Same fresh session, same base mark, same commit-on-first-solution.
+-- The one difference is that a runtime error escaping @Goal@ becomes
 -- @false@ instead of propagating. That makes this the language's only
--- error catcher, which is the whole reason it is a host call rather
--- than written in CHR over @run_chr_session_ep@.
+-- error catcher, which is why it is a host call and not written in CHR
+-- over @run_chr_session_ep@.
 --
 -- Every @false@ is fully rolled back: 'driveSearch' unwinds to its
 -- base mark on every exit, so a failed sub-session leaves no half-made
@@ -697,11 +697,11 @@ hostRunChrSessionEp _ =
 --
 -- The price is that @false@ does not tell a bug in the goal from a
 -- deliberate failure. That is acceptable here because the caller gets a
--- boolean it has to test — unlike search itself, where the same
+-- boolean it has to test, unlike search itself, where the same
 -- conflation would silently turn a bug into a dead end.
 --
--- Only 'RuntimeErrorThrown' is caught. A 'SearchFailure' — from
--- @search:fail\/0@ in the goal, or from an exhausted choice point —
+-- Only 'RuntimeErrorThrown' is caught. A 'SearchFailure' (from
+-- @search:fail\/0@ in the goal, or from an exhausted choice point)
 -- never reaches here: 'withoutFailure' inside 'driveSearch' absorbs
 -- it into 'SearchExhausted', which is @false@ by the same rule.
 hostRunChrSession :: [Value] -> Chr Value
@@ -729,9 +729,9 @@ hostRunChrSession _ = runtimeErrorS "run_chr_session: expected 1 argument"
 --
 -- The copies are what survive: the search is fully unwound afterwards,
 -- so no binding it made is visible to the caller. Accumulating into an
--- 'IORef' is safe across backtracking precisely because the trail
--- covers variable cells and suspension flags and nothing else — an
--- ordinary reference the driver owns is not rolled back.
+-- 'IORef' is safe across backtracking because the trail covers
+-- variable cells and suspension flags and nothing else: an ordinary
+-- reference the driver owns is not rolled back.
 hostFindAll :: [Value] -> Chr Value
 hostFindAll [template, goalArg] = do
   acc <- liftIO (newIORef [])
@@ -766,8 +766,8 @@ hostFindAll _ = runtimeErrorS "findall: expected 2 arguments"
 -- solution, which is quadratic for the fold that accumulates a list
 -- and would make this strictly slower than @findall\/2@ at
 -- @findall@'s own job. So the witness is copied and the accumulator
--- is not, and the contract — carry the witness, or widen the template
--- or @copy_term@ anything else you take from the branch — is stated in
+-- is not, and the contract (carry the witness, or widen the template
+-- or @copy_term@ anything else you take from the branch) is stated in
 -- @docs\/reference\/search.md@ and in @libraries\/search.chr@.
 hostFoldSolutions :: [Value] -> Chr Value
 hostFoldSolutions [template, goalArg, f, acc0] = do
@@ -778,7 +778,7 @@ hostFoldSolutions [template, goalArg, f, acc0] = do
         -- A branch failure inside @F@ (@fail\/0@) escapes here as a
         -- 'SearchFailure' and is caught by the enclosing
         -- 'withoutFailure', which backtracks with the accumulator
-        -- untouched — exactly a 'StepContinue'.
+        -- untouched, exactly like a 'StepContinue'.
         result <- applyClosure f [copied, acc]
         reply <- readStep result
         liftIO (writeIORef accRef reply.acc)

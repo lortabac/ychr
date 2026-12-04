@@ -638,9 +638,9 @@ programWithStmt stmt =
 -- newtypes), so an encoder or decoder case that is missing or
 -- asymmetric fails here rather than during review.
 --
--- The generated text fields span the codec's escaping — lowercase
+-- The generated text fields span the codec's escaping (lowercase
 -- letters and digits plus @_@, @.@, @-@, space, quote, backslash,
--- newline and tab — and the double literals stay finite because the
+-- newline and tab), and the double literals stay finite because the
 -- printer appends @.0@ to a 'show' with no decimal point and re-parses
 -- with 'readMaybe', which NaN and infinities do not survive.
 prop_stmtRoundtrip :: Property

@@ -1,6 +1,6 @@
 % A goal variable named X_1 must not shadow the slot holding the active
-% conjunct's second argument: it did, and the s(U) index condition then
-% read r's argument instead of U, losing the combination. The compiler
+% conjunct's second argument. If it did, the s(U) index condition would
+% read r's argument instead of U and lose the combination. The compiler
 % reserves the slot names ($X_0, $X_1, ...), which source cannot spell.
 :- module(aggregates_goal_shadow, [go/1]).
 :- use_module(library(aggregates)).

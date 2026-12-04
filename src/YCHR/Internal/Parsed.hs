@@ -2,24 +2,21 @@
 
 -- | Surface Language AST
 --
--- This module defines the AST that is the direct output of the parser.
--- It represents CHR programs in a form close to the Prolog-compatible
--- surface syntax, before any desugaring or semantic analysis.
+-- The AST the parser produces. It stays close to the Prolog-compatible
+-- surface syntax: no desugaring or semantic analysis has happened yet.
 --
--- Key differences from the internal AST ('YCHR.Internal.Desugared'):
+-- Differences from the internal AST ('YCHR.Internal.Desugared'):
 --
---   * All three rule kinds (simplification, propagation, simpagation)
---     are represented explicitly, not yet desugared to simpagation.
+--   * The three rule kinds (simplification, propagation, simpagation)
+--     are kept apart, not yet desugared to simpagation.
 --
---   * Guards and bodies are both lists of 'Term', with no type
---     distinction. The classification of goals into guard-specific
---     and body-specific forms happens during desugaring.
+--   * Guards and bodies are both lists of 'Term'. Desugaring classifies
+--     the goals into guard-specific and body-specific forms.
 --
---   * Goals are just terms. For example, @X = Y@ is represented as
+--   * Goals are just terms. For example, @X = Y@ is
 --     @CompoundTerm "=" [VarTerm "X", VarTerm "Y"]@, and @leq(X, Z)@
---     as @CompoundTerm "leq" [VarTerm "X", VarTerm "Z"]@.
---     The atom @true@ is represented as
---     @CompoundTerm (Unqualified "true") []@.
+--     is @CompoundTerm "leq" [VarTerm "X", VarTerm "Z"]@.
+--     The atom @true@ is @CompoundTerm (Unqualified "true") []@.
 module YCHR.Internal.Parsed
   ( -- * Source locations
     SourceLoc (..),
@@ -112,13 +109,13 @@ data AnnP a = AnnP
   deriving (Show, Eq, Functor, Foldable, Traversable)
 
 -- | Wrap a node with a dummy source location and a dummy parsed origin.
--- Useful for constructing values in tests where provenance is irrelevant.
+-- For values whose provenance does not matter, as in tests.
 noAnnP :: a -> AnnP a
 noAnnP x = AnnP x dummyLoc (Atom "")
 
 -- | Wrap a node with a real source location but a dummy parsed origin.
--- Used by the parser to synthesize annotations (e.g. empty guard lists)
--- that have a meaningful location but no underlying surface 'PExpr'.
+-- The parser uses it for nodes (e.g. empty guard lists) that have a
+-- location but no surface 'PExpr'.
 noAnnPAt :: SourceLoc -> a -> AnnP a
 noAnnPAt loc x = AnnP x loc (Atom "")
 
@@ -169,9 +166,9 @@ data Module = Module
     -- | Equations contributed by @:- extend_class@ directives.
     -- Each must target an @:- open_class@.
     classExtensions :: [AnnP FunctionEquation],
-    -- | @:- inline name\/arity, ...@ directives naming functions, declared
-    -- elsewhere in this same module, whose calls should be substituted
-    -- inline at eligible call sites. See 'YCHR.Internal.Desugar.Inline'.
+    -- | @:- inline name\/arity, ...@ entries. Each names a function
+    -- declared in this same module, whose calls are inlined at
+    -- eligible call sites. See 'YCHR.Internal.Desugar.Inline'.
     inlines :: [Ann InlineDecl],
     -- | @:- constraint_use Tag(name\/arity), ...@ entries naming
     -- constraints declared elsewhere in this same module. See
@@ -237,11 +234,9 @@ data FunctionDeclBody = FunctionDeclBody
 
 -- | Fields of an @:- extend_class_type@ declaration: it adds an
 -- overloaded type signature to an @:- open_class@ declared in another
--- module. The renamer fills in @target@ with the class's resolved
--- qualified name. After the rename phase, @target@ is always
--- @Just (Qualified _ _)@; @Nothing@ only appears in the freshly-parsed
--- AST, before the renamer has run. @name@ is the target as written,
--- and may be qualified.
+-- module. @target@ is @Nothing@ as parsed. The renamer sets it to the
+-- class's resolved name, always @Just (Qualified _ _)@. @name@ is the
+-- target as written, and may be qualified.
 data ExtendClassTypeDeclBody = ExtendClassTypeDeclBody
   { name :: Name,
     arity :: Int,
@@ -348,11 +343,10 @@ data MacroExportDeclBody = MacroExportDeclBody
 
 -- | A parsed declaration item.
 --
--- Each constructor carries its fields in a dedicated single-constructor
--- record rather than declaring them on 'Declaration' itself. A field
--- shared by only some of the alternatives would make its projection
--- partial ('-Wincomplete-record-selectors'), so keeping the records
--- separate makes every field total. Pattern-match the constructor and
+-- Each constructor carries its fields in its own single-constructor
+-- record, not on 'Declaration' itself: a field that only some of the
+-- alternatives have would be a partial selector
+-- ('-Wincomplete-record-selectors'). Pattern-match the constructor and
 -- project from the payload.
 --
 -- 'OperatorDecl' and 'TypeExportDecl' describe entries of a module's
@@ -394,8 +388,8 @@ data Rule = Rule
 -- | A rule head: the constraints to match, split by rule kind, plus the
 -- rule's aggregates.
 --
--- The parser never produces an aggregate — it sees only the @Term@s a
--- macro expanded to — so a freshly parsed head has an empty
+-- The parser never produces an aggregate (it sees only the @Term@s a
+-- macro expanded to), so a freshly parsed head has an empty
 -- 'aggregates' list. The renamer fills it in when it recognizes the
 -- aggregate core form or a selection form. See
 -- docs/reference/aggregates.md.

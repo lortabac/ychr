@@ -136,17 +136,16 @@ data ResolveError
   | -- | The same name and arity is declared as both
     -- @:- chr_constraint@ and @:- function@ / @:- open_function@ /
     -- @:- class@ / @:- open_class@ in a single module. Constraints
-    -- and functions share the symbol namespace, so the collision is
-    -- ambiguous regardless of whether the name is ever referenced.
+    -- and functions share the symbol namespace, so this is rejected
+    -- even if the name is never referenced.
     ConstraintFunctionCollision Name
   | -- | The same name is declared as a data constructor (via
     -- @:- chr_type@) and as a function-like form in a single module.
-    -- Unlike the cross-module case — which stays legal, because
-    -- @m:name@ says which namespace is meant and is reported per bare
-    -- use as @ConstructorFunctionAmbiguity@ — qualification cannot
-    -- tell these two apart: both spell as @m:name@. So the collision
-    -- is rejected at the declaration, regardless of arity and
-    -- regardless of whether the name is ever used.
+    -- The cross-module case stays legal: there @m:name@ says which
+    -- namespace is meant, and only a bare use is reported, as
+    -- @ConstructorFunctionAmbiguity@. Here both spell as @m:name@, so
+    -- the collision is rejected at the declaration, whatever the
+    -- arity and even if the name is never used.
     ConstructorFunctionCollision Name
   | -- | A @refining@ clause appears on a declaration that cannot
     -- carry one, or names a type that is not a valid refinement.
@@ -154,25 +153,22 @@ data ResolveError
     -- declaration with several gets one error per violation.
     InvalidRefining Text RefiningViolation
   | -- | A lambda parameter is neither a variable nor a wildcard.
-    -- Lambda params must be patterns; literals and compound terms
-    -- are rejected here so the resolved AST guarantees well-formed
-    -- 'R.LambdaExpr' values.
+    -- Literals and compound terms are rejected here, so every
+    -- 'R.LambdaExpr' in the resolved AST is well-formed.
     LambdaParamError Term
   | -- | A lambda was written with an empty parameter list
-    -- (@fun() -> Body end@). Lambdas must take at least one
-    -- parameter; users who want a no-arg helper should declare a
-    -- named function via @:- function@. The 'R.LambdaExpr' parameter
-    -- list is 'NonEmpty', so the resolver substitutes a single
-    -- wildcard for recovery.
+    -- (@fun() -> Body end@). A lambda takes at least one parameter;
+    -- a no-arg helper has to be a named @:- function@. The
+    -- 'R.LambdaExpr' parameter list is 'NonEmpty', so the resolver
+    -- puts in a single wildcard to recover.
     EmptyLambdaParams
   | -- | A @'$call'@ was used at an unsupported arity: zero (a missing
     -- callee, or a callee applied to nothing) or more than
     -- 'R.maxCallArity'. Carries the number of applied arguments, so
-    -- a bare @'$call'@ and @'$call'(F)@ both report zero. That range
-    -- is the surface language's supported dynamic-call arity, so an
-    -- out-of-range call is rejected here, where the @'$call'@ shape is
-    -- recognized, so that programs, queries and generated drivers all
-    -- see the error.
+    -- a bare @'$call'@ and @'$call'(F)@ both report zero. The limit
+    -- belongs to the surface language, so the call is rejected here,
+    -- where the @'$call'@ shape is recognized: programs, queries and
+    -- generated drivers all see the error.
     UnsupportedCallArity Int
   | -- | An @:- inline@ directive names a @name\/arity@ that this
     -- module does not itself declare with @:- function@ \/
@@ -670,12 +666,11 @@ checkMixedDeclKinds mods =
 -- | Reject same name+arity declared as both @:- chr_constraint@ and a
 -- function-like form (@:- function@, @:- open_function@, @:- class@,
 -- @:- open_class@) in a single module. Constraints and functions share
--- the symbol namespace, so the collision is ambiguous regardless of
--- whether the name is ever referenced. One diagnostic per
--- @(module, name, arity)@ collision, pointed at the first
--- function-side declaration (subsequent function-side declarations of
--- the same name are suppressed to avoid duplicate diagnostics when a
--- name is declared as e.g. both @:- function@ and @:- class@).
+-- the symbol namespace, so this is rejected even if the name is never
+-- referenced. One diagnostic per @(module, name, arity)@ collision,
+-- pointed at the first function-side declaration. Later ones are
+-- skipped, so a name declared as e.g. both @:- function@ and
+-- @:- class@ is not reported twice.
 checkConstraintFunctionCollision :: [CollectedModule] -> [Diagnostic ResolveError]
 checkConstraintFunctionCollision mods =
   map (declDiag ConstraintFunctionCollision) (firstPerKey entryKey entries)
@@ -702,19 +697,18 @@ checkConstraintFunctionCollision mods =
 -- 'Name' alone), and a reader cannot tell which namespace @foo(X)@
 -- means from the arity anyway.
 --
--- Constraints are not compared here, and deliberately so: nothing is
--- ambiguous between them and constructors. 'termToExpr' never
--- resolves a compound to a constraint call, so the two never contend
--- for one reading, and a constraint may share a name with a data
--- constructor. Constraint-versus-/function/ is a third question
--- again, handled by 'checkConstraintFunctionCollision'.
+-- Constraints are not compared here: nothing is ambiguous between
+-- them and constructors. 'termToExpr' never resolves a compound to a
+-- constraint call, so a constraint may share a name with a data
+-- constructor. Constraint versus /function/ is handled by
+-- 'checkConstraintFunctionCollision'.
 --
--- The cross-module case is deliberately /not/ handled here. There the
--- two names are distinguishable — @a:foo@ calls, @b:foo@ builds data —
--- so only a bare reference is ambiguous, and the renamer reports that
+-- The cross-module case is /not/ handled here either. There the two
+-- names can be told apart (@a:foo@ calls, @b:foo@ builds data), so
+-- only a bare reference is ambiguous, and the renamer reports that
 -- per use site as @ConstructorFunctionAmbiguity@ (YCHR-20020). Within
--- one module both spell as @m:foo@ and nothing can separate them, so
--- the declaration itself is the error.
+-- one module both spell as @m:foo@, so the declaration itself is the
+-- error.
 --
 -- One diagnostic per @(module, constructorName)@, pointed at the type
 -- declaration that introduces the constructor.
@@ -757,9 +751,9 @@ firstPerKey key = go Set.empty
 -- (not @:- open_function@ \/ @:- open_class@). One diagnostic per
 -- offending entry.
 --
--- The remaining eligibility checks — exactly one equation, no guards,
--- no prelude, no inline-to-inline cycle — need the post-HNF shape of
--- the function's equations, which only exists after desugaring; see
+-- The other eligibility checks (exactly one equation, no guards, no
+-- prelude, no inline-to-inline cycle) need the post-HNF shape of the
+-- function's equations, which only exists after desugaring. See
 -- 'YCHR.Internal.Desugar.Inline'.
 checkInlineDeclarations :: [CollectedModule] -> [Diagnostic ResolveError]
 checkInlineDeclarations mods =
@@ -958,16 +952,15 @@ declDiag mkErr entry =
     )
 
 -- | Group every @FunctionDecl@ in the program by module, name and
--- arity. Used by the kind / cardinality checks above. Per-group
--- entries appear in source order (left-to-right across modules, then
--- top-to-bottom within each module), so callers that want "the
--- first/second offending declaration" can rely on list position.
+-- arity. Used by the kind / cardinality checks above. Each group is
+-- in source order (left-to-right across modules, then top-to-bottom
+-- within each module), so the first or second offending declaration
+-- can be picked by list position.
 groupedFunctionDecls :: [CollectedModule] -> [[FunctionDeclEntry]]
 groupedFunctionDecls mods =
-  -- 'Map.fromListWith (++)' would build groups in reverse source order
-  -- (right-associative accumulation). To keep source order, build a
-  -- difference list (left-to-right append) and materialize each group
-  -- at the end.
+  -- 'Map.fromListWith (++)' would build groups in reverse source
+  -- order. A difference list, materialized at the end, keeps source
+  -- order.
   [vs [] | vs <- Map.elems grouped]
   where
     grouped =
@@ -981,7 +974,7 @@ groupedFunctionDecls mods =
 -- open function. The instance set of a bounded open function is
 -- determined by its bound-named functions, not by enumerated extensions.
 -- @:- extend_function@ / @:- extend_class@ (equation extension) are
--- /not/ rejected here — new equations of a bounded open function are
+-- /not/ rejected here: new equations of a bounded open function are
 -- valid and are checked under the same ambient bound as the original
 -- equations.
 checkExtendsBounded ::
@@ -1014,8 +1007,8 @@ checkExtendsBounded funcRequiring mods =
 --     and bounded constraint, and edges from each declaration to the
 --     functions named in its @requiring@ clause) contains a cycle.
 --
--- All three checks run together so the user sees every shape of bound
--- error in a single pass.
+-- The three checks run together, so the user sees every bound error
+-- in one pass.
 checkBoundedDeclarations ::
   Set QualifiedName ->
   Set QualifiedIdentifier ->
@@ -1113,14 +1106,13 @@ checkBoundedDeclarations functionNames constraintNames dataConNames mods =
 --
 -- A @refining@ clause is an /axiom/: it promises that a successful
 -- call of the function on a bare variable proves that variable's type,
--- and the checker never inspects the equations. The declaration's
--- shape is therefore all that can be enforced. It must be a closed
+-- and the checker never inspects the equations. So only the
+-- declaration's shape can be enforced. It must be a closed
 -- @:- function@ carrying a single typed signature of the exact shape
 -- @name(any) -> bool@, and the refined type must be a base type or a
--- type constructor applied to distinct type variables — the solver
+-- type constructor applied to distinct type variables. The solver
 -- pins only the outermost constructor, so @refining list(int)@ could
--- only ever mean @refining list(A)@ and is rejected rather than
--- silently widened.
+-- only mean @refining list(A)@: it is rejected, not silently widened.
 --
 -- Every violation of a single declaration is reported, so one
 -- compilation shows the user all of them.
@@ -1461,15 +1453,14 @@ resolveFunctions visMap inlineSet mods = traverse build (Map.toList grouped)
           -- a program that went through
           -- 'YCHR.Internal.Compile.Pipeline.finalizeCompilation',
           -- which rejects duplicates, so a group normally comes from
-          -- one module and gathering once per declaration would
-          -- suffice. Deduplicating by input position anyway keeps
+          -- one module. Deduplicating by input position keeps
           -- 'resolveProgram' safe for a direct caller that bypasses
-          -- that check: the two same-named modules' equations are
-          -- then both gathered rather than one module's being
-          -- silently dropped. (A multi-signature @:- class@
-          -- contributes one declaration per signature; gathering per
-          -- distinct module, not per declaration, is what stops
-          -- every equation being repeated N times.)
+          -- that check: both same-named modules' equations are
+          -- gathered, and neither is silently dropped. (A
+          -- multi-signature @:- class@ contributes one declaration
+          -- per signature. Gathering per distinct module, not per
+          -- declaration, stops every equation being repeated N
+          -- times.)
           declModules =
             Map.elems (Map.fromList [(entry.moduleIndex, entry) | entry <- entries])
       eqss <-
@@ -1521,11 +1512,10 @@ collectExtensionSignatures mods qn ar =
 -- | Gather equations for a function declaration, stripping the funName.
 -- Free-floating equations only come from the declaring module
 -- (orphans are rejected by 'checkOrphanEquations'). Extension equations
--- contributed via @:- extend_function@ or @:- extend_class@ are pulled
--- from every module's @extensions@ and @classExtensions@ lists; the
--- @checkExtensionKinds@ pass rejects mismatches between the directive
--- and the target's kind, so by the time we get here either list is a
--- legitimate source for this declaration.
+-- (@:- extend_function@, @:- extend_class@) come from every module's
+-- @extensions@ and @classExtensions@ lists. @checkExtensionKinds@
+-- rejects a directive that does not fit the target's kind, so both
+-- lists are valid sources for this declaration.
 gatherEquations ::
   Map Text FunVisibility ->
   [CollectedModule] ->
@@ -1570,7 +1560,7 @@ flattenTermComma t = case t of
 
 -- | Translate a renamed surface 'Term' into the structurally typed
 -- 'R.Expr'. The 'FunVisibility' says which qualified compounds
--- are static calls — every other qualified compound is a data
+-- are static calls; every other qualified compound is a data
 -- constructor. '$call', 'fun name/arity', lambdas, 'host:f' calls,
 -- and the @quote/1@ quoting form are recognized by their canonical
 -- post-rename shape.
@@ -1578,11 +1568,10 @@ flattenTermComma t = case t of
 -- See Note [FunVisibility vs renamer visibility] for why this pass
 -- recomputes function visibility instead of relying on the renamer.
 --
--- Diagnostics accumulate in the writer; the translator always returns
--- an 'R.Expr', substituting plausible placeholders so traversal can
--- continue. The enclosing call sites use the accumulated diagnostics
--- (combined with the rest of 'resolveProgram''s checks) to decide
--- whether to fail.
+-- Diagnostics go to the writer. The translator always returns an
+-- 'R.Expr', with placeholders where needed, so traversal can
+-- continue. The callers decide whether to fail from the diagnostics
+-- (together with the rest of 'resolveProgram''s checks).
 termToExpr ::
   FunVisibility ->
   P.SourceLoc ->
@@ -1597,18 +1586,17 @@ termToExpr vis loc origin = go
       FloatTerm n -> pure (R.FloatExpr n)
       TextTerm s -> pure (R.TextExpr s)
       Wildcard -> pure R.WildcardExpr
-      -- '$call'(F, A1..An) — surface dynamic dispatch. The callee is
-      -- the first argument; the rest are the call's actual arguments.
-      -- The supported dynamic-call arities are @1 .. 'R.maxCallArity'@
-      -- (a surface-language limit aligned with the prelude's
-      -- @call\/N@ family), so any other shape of the reserved
-      -- @'$call'@ symbol is rejected here rather than silently
-      -- becoming a data term. That includes @'$call'(F)@ (no
-      -- applied arguments), a bare @'$call'@ atom, and @'$call'/12@ or
-      -- wider. The arity counts the applied arguments only, so the
-      -- callee does not count and the diagnostic says so.
-      -- Traversal still yields an 'ApplyExpr' so later checks see the
-      -- call's operands.
+      -- '$call'(F, A1..An): surface dynamic dispatch. The callee is
+      -- the first argument; the rest are the call's arguments.
+      -- The supported arities are @1 .. 'R.maxCallArity'@ (a
+      -- surface-language limit aligned with the prelude's @call\/N@
+      -- family). Any other shape of the reserved @'$call'@ symbol is
+      -- rejected here, or it would silently become a data term. That
+      -- includes @'$call'(F)@ (no applied arguments), a bare
+      -- @'$call'@ atom, and @'$call'/12@ or wider. The arity counts
+      -- the applied arguments only, not the callee, and the
+      -- diagnostic says so. Traversal still yields an 'ApplyExpr' so
+      -- later checks see the call's operands.
       CompoundTerm (Unqualified "$call") args -> do
         let callee = case args of
               f : _ -> f
@@ -1628,12 +1616,12 @@ termToExpr vis loc origin = go
         (Unqualified "type")
         [CompoundTerm (Unqualified "/") [CompoundTerm name [], IntTerm arity]] ->
           pure (R.TypeRefExpr name (fromInteger arity))
-      -- Lambda 'fun(P1..Pn) -> body'. Params are patterns; invalid
-      -- params get reported here and replaced with 'HeadWildcard' so
-      -- traversal can keep going. An empty parameter list is rejected
-      -- here ('EmptyLambdaParams', YCHR-16018) and replaced with a single
-      -- wildcard, so the resulting 'R.LambdaExpr' satisfies the
-      -- 'NonEmpty' invariant and downstream stages can continue.
+      -- Lambda 'fun(P1..Pn) -> body'. Params are patterns. An invalid
+      -- param is reported here and replaced with 'HeadWildcard', so
+      -- traversal can keep going. An empty parameter list is reported
+      -- too ('EmptyLambdaParams', YCHR-16018) and replaced with a
+      -- single wildcard, so the 'R.LambdaExpr' parameter list is
+      -- 'NonEmpty' and later stages can continue.
       CompoundTerm
         (Unqualified "->")
         [CompoundTerm (Unqualified "fun") params, body] -> do
@@ -1662,10 +1650,9 @@ termToExpr vis loc origin = go
       CompoundTerm (Qualified "host" f) args ->
         R.HostExpr f <$> traverse go args
       -- Qualified compound: call if declared as a function visible to
-      -- this module, else a data constructor application. Qualified
-      -- references that survived the renamer are already
-      -- visibility-validated, so the @elem@ check here is effectively
-      -- a function-vs-constructor distinction.
+      -- this module, else a data constructor application. The renamer
+      -- has validated the visibility of qualified references, so the
+      -- @elem@ check here only tells a function from a constructor.
       CompoundTerm name@(Qualified m b) args
         | QualifiedName m b
             `elem` Map.findWithDefault [] (UnqualifiedIdentifier b (length args)) vis ->
@@ -1674,13 +1661,12 @@ termToExpr vis loc origin = go
             R.CtorExpr name <$> traverse go args
       -- Unqualified compound. If exactly one declared function with
       -- this local name is visible to the current module, canonicalize
-      -- to a 'CallExpr'; this is how nested function-call arguments
+      -- to a 'CallExpr'. This is how nested function-call arguments
       -- of tell-side body constraints (and top-level goals) get
       -- evaluated, since the renamer's 'NoResolveEvaluated' mode leaves
       -- body-compound children unqualified. Zero matches (the name
-      -- is genuinely a data constructor or undefined) and ambiguous
-      -- matches both fall through to 'CtorExpr'; the renamer is
-      -- responsible for the corresponding diagnostics
+      -- is a data constructor or undefined) and ambiguous matches
+      -- both fall through to 'CtorExpr'. The renamer reports them
       -- (@UnknownName@/@AmbiguousName@ in @ResolveAll@ positions,
       -- @UndeclaredDataConstructor@ in @NoResolveEvaluated@).
       CompoundTerm name@(Unqualified n) args ->

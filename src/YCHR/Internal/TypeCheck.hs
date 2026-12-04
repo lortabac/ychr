@@ -3,25 +3,26 @@
 
 -- | Haskell side of the YCHR type checker.
 --
--- The checker itself is a CHR program (@typechecker\/@). This module
--- is everything around it: it hands a desugared program over as one
--- ground term ("YCHR.Internal.TypeCheck.Encode"), tells one of the two
--- CHR entry points, and decodes the two diagnostic lists that come
--- back. Everything in between — declaration collection, slot
--- skeletons, the walkers, overload resolution, warning suppression —
--- happens in CHR.
+-- The checker is a CHR program (@typechecker\/@). This module passes
+-- it a desugared program as one ground term
+-- ("YCHR.Internal.TypeCheck.Encode"), tells one of the two CHR entry
+-- points, and decodes the two diagnostic lists that come back. The
+-- rest (declaration collection, slot skeletons, the walkers, overload
+-- resolution, warning suppression) happens in CHR.
 --
--- The checker is optional in the sense that matters to a user: a
--- program that carries no type annotations types clean.
+-- The checker is optional for the user: a program with no type
+-- annotations has no type errors.
 --
 -- What it checks is specified in @docs\/reference\/type-system.md@.
 -- The two rules that shape the implementation most are documented
--- where they are implemented: declaration positions stamping @any@ (a
--- per-/position/ judgement, which is why a unit's variable slots are
--- shaped before the solver sees them) in @typechecker\/skel.chr@,
--- and guard-derived evidence — a guard whose operational success
--- entails a typing fact tells that fact, and may pin a rigid type
--- variable — in @typechecker\/solver.chr@.
+-- where they are implemented:
+--
+--   * declaration positions stamping @any@, in @typechecker\/skel.chr@.
+--     This is a per-/position/ judgement, which is why a unit's
+--     variable slots are shaped before the solver sees them;
+--   * guard-derived evidence, in @typechecker\/solver.chr@: a guard
+--     whose operational success entails a typing fact tells that fact,
+--     and may pin a rigid type variable.
 module YCHR.Internal.TypeCheck
   ( -- * Results
     TypeCheckError (..),
@@ -82,8 +83,8 @@ diagAtom n = "$tc_diag__" <> n
 -- ---------------------------------------------------------------------------
 
 -- | Type-check a desugared program. An empty error list means the
--- program is well-typed (or carries no type annotations, which is the
--- same thing to a gradual checker).
+-- program is well-typed (or has no type annotations, which is the same
+-- to a gradual checker).
 --
 -- The 'SessionInput' is the compiled type-checker, an explicit input
 -- because the @ychr@ library embeds nothing at compile time. Build it
@@ -101,12 +102,10 @@ typeCheckProgram typeChecker prog =
 -- | Type-check a query's body goals against an already-compiled
 -- program's declarations.
 --
--- The encoded program is an explicit argument of the CHR entry point
--- rather than a set of signatures re-told into the session: there is
--- only one way into the checker, and it is the program term. The price
--- is that a query re-encodes the whole program; caching that is
--- deliberately left to a general mechanism rather than a per-caller
--- one.
+-- The encoded program is an argument of the CHR entry point, not a
+-- set of signatures re-told into the session: the program term is the
+-- only way into the checker. So a query re-encodes the whole program.
+-- Caching that is left to a general mechanism, not to each caller.
 typeCheckGoals ::
   SessionInput ->
   D.Program ->
@@ -153,9 +152,9 @@ runChecker typeChecker origins enter =
 -- Decoding
 -- ---------------------------------------------------------------------------
 
--- | Everything a diagnostic's @ctx@ says about where it came from. The
--- unit id the term also carries is not decoded: warning suppression
--- already ran CHR-side, so the lists that reach here are final.
+-- | What a diagnostic's @ctx@ says about where it came from. The unit
+-- id in the term is not decoded: warning suppression already ran
+-- CHR-side, so the lists that reach here are final.
 data CtxInfo = CtxInfo
   { label :: Maybe Text,
     loc :: SourceLoc,
@@ -202,12 +201,11 @@ decodeCtx origins val = do
       pure CtxInfo {label = lbl, loc = l, origin = o}
     _ -> malformed "ctx" val'
 
--- | Recover the source echo a diagnostic carries. An @origin_ann@ id
--- has to be one the encoder handed out: anything else means a rule
--- invented an id, which no rule may do. An @origin_atom@ is a
--- synthesized origin — a declaration-level diagnostic naming its
--- enclosing type — and unmangles to the same 'Atom' a source-level
--- name flattens to.
+-- | Recover the source echo of a diagnostic. An @origin_ann@ id must
+-- be one the encoder allocated: anything else means a rule invented an
+-- id, which no rule may do. An @origin_atom@ is a synthesized origin (a
+-- declaration-level diagnostic naming its enclosing type). It
+-- unmangles to the same 'Atom' a source-level name flattens to.
 decodeOrigin :: IntMap PExpr -> Value -> Chr PExpr
 decodeOrigin origins val = do
   val' <- deref val
@@ -228,11 +226,10 @@ decodeOrigin origins val = do
     VAtom a | a == diagAtom "origin_none" -> pure (Atom "")
     _ -> malformed "diag_origin" val'
 
--- | Render a structured label. The wording here is what a user reads
--- at the head of a diagnostic — including the name spelling, which is
--- why a function's mangled name goes back through the real inverse
--- rather than through 'displayQualifiedAtom' (that one leaves the
--- @%%u@ escapes of a non-ASCII name in place).
+-- | Render a structured label. A user reads this text at the head of
+-- a diagnostic, so a function's mangled name goes through the real
+-- inverse and not through 'displayQualifiedAtom', which leaves the
+-- @%%u@ escapes of a non-ASCII name in place.
 decodeLabel :: Value -> Chr (Maybe Text)
 decodeLabel val = do
   val' <- deref val
@@ -255,11 +252,11 @@ decodeLabel val = do
     VAtom a | a == diagAtom "label_none" -> pure Nothing
     _ -> malformed "diag_label" val'
 
--- | A runtime-mangled name back in source spelling, escapes and all.
--- 'decodeName' is the inverse of the mangling; it builds a 'Term'
--- because that is what its other caller wants, and a 0-arity one is
--- exactly a name. A type name's prefix and arity ('typeRefAtomParts')
--- come off first, so a type reads as its plain name.
+-- | A runtime-mangled name back in source spelling, escapes included.
+-- 'decodeName' is the inverse of the mangling. It builds a 'Term'
+-- because its other caller wants one, and a 0-arity 'Term' is a name.
+-- A type name's prefix and arity ('typeRefAtomParts') come off first,
+-- so a type reads as its plain name.
 unmangleName :: Text -> Text
 unmangleName a0 = case decodeName a [] of
   CompoundTerm n [] -> flattenName n
@@ -285,13 +282,12 @@ decodeError code detail = case code of
   VAtom c
     | c == diagAtom "inconsistent" ->
         decodeTypePair InconsistentTypes detail
-  -- The two producers of this code spell the name differently, and
-  -- deliberately: a @mangled_name@ renders with the mangling only half
-  -- undone, which is what the solver reports, while a @source_name@
-  -- asks for the real inverse, which is what the class-function
-  -- overload search reports. The two differ only for a name the
-  -- mangling escaped, and the difference is user-visible, so unifying
-  -- them would be a change to the messages rather than a cleanup.
+  -- The two producers of this code spell the name differently, on
+  -- purpose. The solver reports a @mangled_name@, rendered with the
+  -- mangling only half undone. The class-function overload search
+  -- reports a @source_name@, rendered with the real inverse. The two
+  -- differ only for a name the mangling escaped. Users see the
+  -- difference, so unifying them would change the messages.
   VAtom c | c == diagAtom "no_matching_overload" -> case detail of
     VTerm f [n] | f == diagAtom "source_name" -> NoMatchingOverload <$> name n
     VTerm f [n] | f == diagAtom "mangled_name" -> NoMatchingOverload <$> showValue n
@@ -305,8 +301,8 @@ decodeError code detail = case code of
           UndefinedType <$> name t <*> name con <*> name ref
     _ -> malformed "undefined_type detail" detail
   VAtom c | c == diagAtom "unbound_type_var" -> case detail of
-    -- The type-variable name is a source spelling the encoder carries
-    -- as a string, so it is read verbatim rather than unmangled.
+    -- The encoder passes the type-variable name as a string in source
+    -- spelling, so it is read as is, not unmangled.
     VTerm f [t, con, tv]
       | f == diagAtom "unbound_type_var_d" ->
           UnboundTypeVar <$> name t <*> name con <*> text tv
@@ -403,9 +399,9 @@ decodeTypePair mk detail = case detail of
 -- Value helpers
 -- ---------------------------------------------------------------------------
 
--- | Decompose a list value, dereferencing the spine as it goes: the
+-- | Decompose a list value, dereferencing the spine on the way: the
 -- CHR side builds these lists by unification, so a cell can be a bound
--- variable rather than a cons term.
+-- variable instead of a cons term.
 derefList :: Value -> Chr (Maybe [Value])
 derefList val = do
   val' <- deref val
@@ -422,9 +418,8 @@ intOf :: Value -> Maybe Int
 intOf (VInt n) = Just (fromInteger n)
 intOf _ = Nothing
 
--- | A shape the CHR checker is not allowed to produce. Every one of
--- these is a bug in @typechecker\/@ or in this decoder, never
--- something a user program can trigger.
+-- | A shape the CHR checker must not produce. It means a bug in
+-- @typechecker\/@ or in this decoder. No user program can trigger it.
 malformed :: Text -> Value -> Chr a
 malformed what val =
   error

@@ -1,13 +1,13 @@
 :- module(is_evaluable_host_term, [go/2, name_base_term/1, user_value/2]).
 :- use_module(library(prelude)).
 
-% Regression test: `is` on a *bound* compound evaluates it when the
-% compound's functor names a declared function or a host call. A
-% `host:` call in data position stores the vmName `host__F` as its
-% functor, which the host-call registry (keyed by the bare name `F`)
-% did not match, so `R is X` reported `is: functor is not evaluable:
-% host__+/2` on both backends. The deep evaluator now decodes the
-% functor before the host-call fallback, and both backends agree.
+% `is` on a *bound* compound evaluates it when the compound's functor
+% names a declared function or a host call. A `host:` call in data
+% position stores the vmName `host__F` as its functor, which the
+% host-call registry (keyed by the bare name `F`) does not match. So
+% the deep evaluator decodes the functor before the host-call
+% fallback, on both backends. Without that, `R is X` would report
+% `is: functor is not evaluable: host__+/2`.
 %
 % The rule bodies evaluate the argument through the `is`-on-a-variable
 % path (`SEvalIs` / `deep-eval-value`), which is the path under test:
@@ -19,8 +19,8 @@
 % prelude operation are evaluated, and a constructor argument keeps its
 % shape with its own arguments walked. The discriminating case for the
 % argument walk is the list in test/golden/is_evaluable_host_term_args/,
-% whose cons cells the old walker dispatched before checking the
-% enclosing `member/2`.
+% whose cons cells must not be dispatched before the enclosing
+% `member/2` is checked.
 %
 % The `user_value` case pins the first tier: a declared function's
 % functor is qualified (`is_evaluable_host_term__user_value`), so the

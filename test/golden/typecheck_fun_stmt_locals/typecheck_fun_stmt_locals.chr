@@ -10,11 +10,11 @@
 % prelude would leave all four at `any`, which never narrows, and every
 % one of those errors would disappear.
 %
-% Note that the per-form arms of that collector are mutually
-% redundant here: each of these names is picked up both by the `is`
-% that introduces it and by the form that uses it, so breaking either
-% one alone changes nothing. Only dropping the prelude walk as a whole
-% is observable, and that is what this pins.
+% The per-form arms of that collector are mutually redundant here:
+% each of these names is picked up both by the `is` that introduces
+% it and by the form that uses it, so breaking either one alone
+% changes nothing. Only dropping the prelude walk as a whole is
+% observable, and that is what this pins.
 :- module(typecheck_fun_stmt_locals, []).
 :- use_module(library(prelude)).
 

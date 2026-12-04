@@ -357,18 +357,16 @@ atomP table = lexeme (unquotedP <|> quotedAtomP)
   where
     unquotedP = do
       t <- identifierP
-      -- Reject only word operators that are prefix operators.
-      -- Infix-only word operators (like div, mod) are valid atoms.
       if Set.member t table.wordOpSet && Map.member t table.prefixByName
         then fail ("reserved word: " ++ T.unpack t)
         else pure t
 
 -- | Parse an unquoted lowercase identifier.  Does not reject word operators
--- or double underscores — callers are responsible for validation.
+-- or double underscores: callers validate.
 --
 -- Unquoted identifiers cannot contain @%@ (it's not in 'alphaNum' or
--- @_@), so the reserved @%%u@ unicode-escape marker can only sneak in
--- via 'quotedAtomP' — which checks for it.
+-- @_@), so the reserved @%%u@ unicode-escape marker can only come in
+-- via 'quotedAtomP', which checks for it.
 identifierP :: Parser Text
 identifierP = do
   name <- (:) <$> lower <*> many (alphaNum <|> char '_')
@@ -555,10 +553,10 @@ atomicTermP table =
 
 -- | Parse a term with a maximum allowed fixity.
 --
--- Only operators with fixity @<= maxFix@ are consumed.  This is the
--- mechanism that makes @,@ (fixity 1000) act as a separator inside
--- compound-term arguments (parsed at 'maxArgPrec' = 999) while being
--- a real operator at the top level (parsed at 'maxPrec' = 1200).
+-- Only operators with fixity @<= maxFix@ are consumed.  This is what
+-- makes @,@ (fixity 1000) a separator inside compound-term arguments
+-- (parsed at 'maxArgPrec' = 999) and a real operator at the top level
+-- (parsed at 'maxPrec' = 1200).
 termP :: OpTable -> Int -> Parser PExpr
 termP table maxFix = do
   (lhs, lhsFix) <- nudP table maxFix
@@ -584,9 +582,9 @@ nudP table maxFix = try atomicTerm <|> prefixOp
 
 -- | Infix\/postfix loop for the Pratt parser.
 --
--- Repeatedly tries to consume an infix or postfix operator whose fixity
--- is within the allowed range and whose left-position constraint is
--- satisfied by the current left-hand side.
+-- Consumes infix or postfix operators as long as the operator's fixity
+-- is within the allowed range and the current left-hand side fits its
+-- left position.
 ledLoop :: OpTable -> Int -> Ann PExpr -> Int -> Parser (Ann PExpr)
 ledLoop table maxFix lhs lhsFix = do
   mOp <- optionMaybe (lookAhead (try (anyOpToken table)))
@@ -624,17 +622,15 @@ leftMax _ fix = fix - 1
 
 -- | Parse an atom optionally followed by a parenthesised argument list.
 --
--- Word operators are allowed as atoms and functors following standard
--- Prolog behaviour (e.g. @div@ is a valid atom and @div(X, Y)@ is a
--- valid compound even though @div@ is an operator).  Only prefix word
--- operators (e.g. @chr_constraint@) are rejected as bare atoms so that
--- the Pratt parser can handle them — but they are still allowed as
--- functors when followed by @(@.
+-- Word operators are allowed as atoms and functors, as in standard
+-- Prolog (e.g. @div@ is a valid atom and @div(X, Y)@ is a valid
+-- compound even though @div@ is an operator).  Prefix word operators
+-- (e.g. @chr_constraint@) are rejected as bare atoms, so that the Pratt
+-- parser can handle them, but are allowed as functors when followed by
+-- @(@.
 atomOrCompoundP :: OpTable -> Parser PExpr
 atomOrCompoundP table = prefixWordAsFunctor <|> regular
   where
-    -- Prefix word operators are rejected by atomP, but we still allow
-    -- them as functors when followed by '('.
     prefixWordAsFunctor = try $ do
       name <- lexeme identifierP
       if not (Set.member name table.wordOpSet && Map.member name table.prefixByName)

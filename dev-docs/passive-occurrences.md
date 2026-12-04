@@ -9,11 +9,11 @@
 > **Skip if:** you are writing CHR rather than compiling it — the
 > optimization changes nothing you can observe from a program.
 
-This document specifies the *passive occurrences* optimization performed
-by the CHR-to-VM compiler. It is a static analysis over the numbered
-occurrences of a desugared program: occurrences that provably can never
-fire are marked *passive*, and the compiler then elides their occurrence
-procedure and the call to it from the constraint's `activate` procedure.
+The *passive occurrences* optimization of the CHR-to-VM compiler is a
+static analysis over the numbered occurrences of a desugared program.
+Occurrences that provably can never fire are marked *passive*, and the
+compiler elides their occurrence procedure and the call to it from the
+constraint's `activate` procedure.
 
 The optimization is described in Van Weert, Wuille, Schrijvers &
 Demoen, *CHR for Imperative Host Languages*, §5.3 ("Passive Occurrences").
@@ -38,18 +38,17 @@ search is dead code.
 
 ## Definition
 
-An occurrence is *passive* if it can be derived that the rule can never
-fire with the active constraint matching that occurrence. A passive
-occurrence contributes no `occurrence_c_j` procedure and no call from
-`activate_c`; it is otherwise still *numbered* exactly as ωr requires, so
-the numbers of the remaining (active) occurrences are unchanged.
+An occurrence is *passive* if the analysis can show that the rule never
+fires with the active constraint matching that occurrence. A passive
+occurrence gets no `occurrence_c_j` procedure and no call from
+`activate_c`. It is still *numbered* as ωr requires, so the numbers of
+the remaining (active) occurrences are unchanged.
 
 The analysis is conservative: it marks an occurrence passive only when
-soundness is guaranteed. Failing to mark a genuinely-passive occurrence
-costs a missed optimization; wrongly marking a live occurrence would drop
-firings and change program behavior. The guiding principle is therefore
-*correctness over completeness* — every predicate below is a sufficient,
-not a necessary, condition for passivity.
+that is sound. Missing a passive occurrence costs an optimization;
+wrongly marking a live one would drop firings and change program
+behavior. So every predicate below is a sufficient condition for
+passivity, not a necessary one.
 
 A rule whose head carries an **aggregate**
 ([aggregates.md](../docs/reference/aggregates.md)) is exempt from the
@@ -68,8 +67,9 @@ The analysis runs *after* occurrence numbering and *after* Head Normal
 Form (HNF), so it sees head arguments already normalized to distinct
 variables with the induced equalities materialized as guards. v1 detects
 the *subsumption / symmetry* source. The paper's *never-stored* source
-is deferred — as explained in [Deferred](#deferred--future-work), its only
-storage-independent criterion is vacuous until Late Storage exists.
+is deferred: as explained in [Deferred](#deferred--future-work), its only
+storage-independent criterion is vacuous, and the analysis built on Late
+Storage is not written yet.
 
 ### Subsumption / symmetry
 
@@ -164,7 +164,7 @@ transitivity @ leq(X, Y), leq(Y, Z) ==> leq(X, Z).
 | 6 | transitivity | left `leq(X, Y)`   | active                       |
 | 7 | transitivity | right `leq(Y, Z)`  | active                       |
 
-Note that `leq` itself is *not* never-stored: reflexivity is a
+`leq` itself is *not* never-stored: reflexivity is a
 single-headed simplification, but after HNF `leq(X, X)` carries the guard
 `X = H`, so it is not *guardless*; and antisymmetry/idempotence/transitivity
 are multi-headed. Occurrences 3 and 5 are elided; the compiler emits five
@@ -199,24 +199,23 @@ chains five calls instead of seven.
 
 ### Relationship to early drop
 
-The subsumption/symmetry passivity above is not independent of the rest of
-the compilation scheme: its soundness *relies on early drop* (paper §5.3,
-Listing 8). Two ωr facts combine to make the passive occurrence
-unreachable:
+The soundness of the subsumption/symmetry passivity above *relies on
+early drop* (paper §5.3, Listing 8). Two ωr facts together make the
+passive occurrence unreachable:
 
 1. ωr tries *removed occurrences before kept ones* (and right-to-left),
    so the surviving occurrence always has the lower occurrence number and
    `activate` reaches it first.
 2. Once the active constraint is *removed from the store, its remaining
-   occurrences are not tried*. This is exactly what early drop implements:
+   occurrences are not tried*. This is what early drop implements:
    an occurrence procedure returns `true` when the active constraint was
    killed, and `activate` stops chaining as soon as an occurrence returns
    `true`.
 
-Fact 2 is what "the passive occurrence is unreachable" ultimately rests
-on. If the activation loop kept trying occurrences *after* the active
-constraint had been removed, the would-be-passive occurrence would not
-merely be redundant — it could actively corrupt the store. For idempotence
+Fact 2 is what "the passive occurrence is unreachable" rests on. If the
+activation loop kept trying occurrences *after* the active constraint
+had been removed, the would-be-passive occurrence would not just be
+redundant: it could corrupt the store. For idempotence
 `c(X, Y) \ c(X, Y) <=> true` with two copies `C1`, `C2` and `C1` active,
 the removed occurrence fires and kills `C1`, correctly leaving `C2`.
 Without early drop the kept (would-be-passive) occurrence would then run,
@@ -224,10 +223,10 @@ find the still-live `C2`, and fire — killing `C2` too, leaving *zero*
 copies. So the occurrence is passive *only because* early drop keeps it
 from being reached.
 
-Equivalently: early drop is the faithful implementation of the ωr property
-that a removed active constraint is no longer active, so "requires early
-drop" reduces to "requires an ωr-conformant activation loop", which this
-compiler provides. Note this coupling is specific to the
+Put another way, early drop implements the ωr property that a removed
+active constraint is no longer active, so "requires early drop" reduces
+to "requires an ωr-conformant activation loop", which this compiler
+provides. This coupling is specific to the
 subsumption/symmetry family (subsumed by an earlier *removed* occurrence);
 the deferred [never-stored](#deferred--future-work) source is orthogonal —
 it makes an occurrence passive because the partner's `Foreach` is provably
@@ -236,7 +235,7 @@ empty, which holds regardless of early drop.
 
 ## Deferred / future work
 
-The following are intentionally out of scope for v1:
+These are out of scope for v1 on purpose:
 
 - **Never-stored analysis.** An occurrence whose partner is a constraint
   that is never stored can never fire (its `Foreach` is always empty).

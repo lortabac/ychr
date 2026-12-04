@@ -1,6 +1,6 @@
 ;;;; User-facing helpers for interactive CHR programs in Scheme.
 ;;;;
-;;;; The typical session shape is:
+;;;; A typical session:
 ;;;;
 ;;;;   (import (ychr) (ychr generated fib))
 ;;;;   (define s (open-session fib))
@@ -11,11 +11,11 @@
 ;;;; named after the library's final segment) and returns a fresh CHR
 ;;;; session.
 ;;;;
-;;;; `tell` takes a tell procedure directly — the generated library
+;;;; `tell` takes a tell procedure directly. The generated library
 ;;;; exports two identifier aliases per constraint, e.g. `fib:fib/2`
 ;;;; (qualified) and `fib/2` (short, when unique within the library).
-;;;; Resolution happens at Scheme expand time, so there is no per-call
-;;;; runtime lookup.
+;;;; Scheme resolves them at expand time, so there is no per-call
+;;;; lookup.
 ;;;;
 ;;;; Arguments that are uppercase-or-underscore-initial symbols (`'R`,
 ;;;; `'_X`) become fresh logical variables and are reported in the

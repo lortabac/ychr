@@ -7,12 +7,11 @@
  *     {"step": "query-bindings", "status": "ok", "payload": "X = _.\norder:leq(X, 2)\n"}
  *
  * Exits non-zero when the module cannot be loaded, an export is missing,
- * or a response is not a well-formed envelope — the mechanical failures.
- * What the payloads *say* is asserted by test/playground/test_wasm.py,
- * which parses this output through the same expectation table the native
- * harness is checked against, so the two front ends stay in step: that
- * includes the five presets the page's dropdown offers, which have to
- * compile from the copies `make playground-wasm` puts in the bundle.
+ * or a response is not a well-formed envelope. The payloads are checked
+ * by test/playground/test_wasm.py, which parses this output against the
+ * expectation table the native harness also uses. That includes the
+ * five presets of the page's dropdown, which must compile from the
+ * copies `make playground-wasm` puts in the bundle.
  *
  * Usage: node smoke.cjs <program-file>
  */
@@ -84,9 +83,9 @@ async function main() {
   const starter = fs.readFileSync(programPath, "utf8");
 
   /* The preset dropdown's programs. The page fetches `build/<name>`, which
-     `make playground-wasm` copies from `examples/<name>`; compiling them here
-     is what proves the bundle carries usable copies, not just that the copy
-     step ran. The list mirrors the menu in index.html. */
+     `make playground-wasm` copies from `examples/<name>`. Compiling them
+     here checks that the copies in the bundle work. The list mirrors the
+     menu in index.html. */
   function readPreset(name) {
     const file = path.join(BUILD_DIR, name);
     if (!fs.existsSync(file)) {

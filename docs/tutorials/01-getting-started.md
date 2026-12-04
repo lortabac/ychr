@@ -112,11 +112,11 @@ R = 55
 `ychr check` type-checks and is silent on success. Every command takes
 `--Werror`, which exits non-zero on a warning before the goal runs or
 the file is written. Every command but `check` also takes `--no-check`,
-which skips the optional type checker entirely — the program check and
-the goal/query check — so a program with type errors still runs or
-compiles. All commands also take `--dump-splices`, which prints the clauses
-declaration macros spliced
-to stderr — see [macros.md](../reference/macros.md#dumping-the-splices).
+which skips the optional type checker (both the program check and the
+goal/query check), so a program with type errors still runs or
+compiles. Every command also takes `--dump-splices`, which prints the
+clauses that declaration macros spliced to stderr. See
+[macros.md](../reference/macros.md#dumping-the-splices).
 
 ## 6. Where to go next
 

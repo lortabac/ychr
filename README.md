@@ -31,11 +31,10 @@ ychr>
 
 ## Status
 
-Work in progress. The Haskell interpreter and Scheme backend are
-working; the JavaScript backend and most of the optimization catalogue
-from the paper are not yet implemented. See the
-[roadmap](https://github.com/lortabac/ychr/blob/master/docs/roadmap.md)
-for the full status.
+Work in progress. The Haskell interpreter and the Scheme backend work.
+The JavaScript backend and most of the paper's optimizations are not
+implemented yet. See the
+[roadmap](https://github.com/lortabac/ychr/blob/master/docs/roadmap.md).
 
 ## Install
 
@@ -69,11 +68,11 @@ and Guile 3) and `make bench` the benchmarks; see
 [CI.md](https://github.com/lortabac/ychr/blob/master/dev-docs/CI.md) and
 the [benchmarks guide](https://github.com/lortabac/ychr/blob/master/dev-docs/BENCHMARKS.md).
 
-Compiling to Scheme emits code that imports the YCHR Scheme runtime
+Code compiled to Scheme imports the YCHR Scheme runtime
 (`(ychr runtime)` and friends). That runtime lives in
 [`scheme/`](https://github.com/lortabac/ychr/tree/master/scheme)
 in this repository and is **not** shipped with the Hackage package, so
-`-t scheme` currently requires a source checkout — see the
+`-t scheme` needs a source checkout. See the
 [Scheme REPL guide](https://github.com/lortabac/ychr/blob/master/docs/how-to/scheme-repl.md).
 
 ## Documentation

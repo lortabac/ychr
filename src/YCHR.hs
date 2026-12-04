@@ -7,7 +7,7 @@
 --
 -- The bundled standard library ('StdLib') and the compiled type-checker
 -- ('SessionInput') are explicit inputs of the entry points that need
--- them — the library embeds nothing at compile time. See
+-- them: the library embeds nothing at compile time. See
 -- @docs\/how-to\/embed-a-chr-module.md#5-supplying-the-resources@.
 --
 -- Worked example:
@@ -19,7 +19,7 @@
 --
 --   * "YCHR.DSL" — build programs in Haskell instead of loading @.chr@
 --     source. Its @Module@ values are queried with 'YCHR.Convert.runQuery'
---     and friends, which live in "YCHR.Convert"; this umbrella covers the
+--     and friends, in "YCHR.Convert". This module covers the
 --     @.chr@-source path only.
 --
 --   * "YCHR.Convert.Generic" (GHC only) — @genericToTerm@ \/
@@ -168,15 +168,15 @@ import YCHR.Types (Name (..), Term (..))
 --     or a bound variable looks like a 'VVar'.
 --
 --   * 'equal' — CHR @==@ (ask): structural, never binds, two distinct
---     unbound variables are unequal. There is deliberately no 'Eq'
---     instance: a derived one would compare variables by reference.
+--     unbound variables are unequal. There is no 'Eq' instance on
+--     purpose: a derived one would compare variables by reference.
 --
 --   * 'newVar' — a fresh unbound logical variable.
 --
--- The 'hostFn1' \/ 'hostFn2' \/ … adapters dereference for you; these
--- matter only with 'hostFnValues'.
+-- The 'hostFn1' \/ 'hostFn2' \/ … adapters dereference for you, so
+-- these matter only with 'hostFnValues'.
 --
 -- Binding is not offered here. @unify@ ("YCHR.Run") returns the
 -- constraints observing the variables it bound, and the caller must
--- enqueue them for reactivation or they silently never wake up. Return a
--- value and let the generated code unify instead.
+-- enqueue them for reactivation or they never wake up. Return a value
+-- and let the generated code unify instead.

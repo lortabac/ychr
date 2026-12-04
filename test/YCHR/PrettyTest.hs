@@ -84,10 +84,9 @@ basicTests =
               [CompoundTerm (Unqualified "g") [IntTerm 0]]
           )
           @?= "f(g(0))",
-      -- Negative integers render with parentheses so e.g. binding output
-      -- like @R = (-2)@ parses back as a single term rather than a
-      -- subtraction expression. (Verified by an existing golden test,
-      -- but pinned here at the unit level too.)
+      -- Negative integers render with parentheses so that binding output
+      -- like @R = (-2)@ parses back as one term, not as a subtraction.
+      -- A golden test covers this too.
       testCase "negative integer is parenthesized" $
         prettyTerm (IntTerm (-2)) @?= "(-2)",
       testCase "negative float is parenthesized" $
@@ -184,9 +183,9 @@ closureUnwrapTests =
                 [CompoundTerm (Unqualified "__lambda_0") [], source]
          in prettyTerm closure @?= "fun(X) -> X + 1 end",
       -- 'unquoteToPExpr' turns atoms whose name looks like a variable
-      -- (uppercase-first or leading underscore) back into variables —
-      -- that's how a captured variable reference inside a closure body
-      -- gets rendered as a variable rather than a quoted atom.
+      -- (uppercase-first or leading underscore) back into variables.
+      -- That is how a captured variable inside a closure body renders
+      -- as a variable instead of a quoted atom.
       testCase "closure body atoms that look like vars render as vars" $
         let source =
               CompoundTerm

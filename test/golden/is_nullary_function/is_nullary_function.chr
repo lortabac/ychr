@@ -12,16 +12,16 @@ zero -> 42.
 % arity 0, so the walk calls it.
 written(R) <=> R is zero.
 
-% The stored form. It used to bind `is_nullary_function:zero`: the atom
-% passed through the walk untouched, because the walker dispatched on
-% `VTerm` only and a zero-arity compound is never one.
+% The stored form. A walker that dispatched on `VTerm` only would bind
+% `is_nullary_function:zero`: a zero-arity compound is never a `VTerm`,
+% so the atom would pass through the walk untouched.
 stored(R) <=> X = zero, R is X.
 
 % Reached inside a stored compound, the same way a stored call is.
 arg(R) <=> X = pair(zero, 1), R is X.
 
 % `quote(...)` keeps the bare spelling, which no function is registered
-% under, so a quoted name stays data even now that a stored nullary
+% under, so a quoted name stays data even though a stored nullary
 % function is a call.
 quoted(R) <=> X = quote(zero), R is X.
 

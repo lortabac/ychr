@@ -190,9 +190,9 @@ data Cell
 -- sized by 'SlotProc.slotProcSlots' and written in place, so a binding
 -- neither rebuilds a map nor allocates a new environment.
 --
--- The array is shared by everything that runs in the call — a nested
+-- The array is shared by everything that runs in the call (a nested
 -- 'execStmts', the body a loop runs per candidate, and the
--- 'catchInstantiation' boundary behind 'BSoftGuard' — so a write made
+-- 'catchInstantiation' boundary behind 'BSoftGuard'), so a write made
 -- before a guard failure is visible afterwards.
 type Env = IOArray Int Cell
 
@@ -224,12 +224,12 @@ data Signal
 -- 'BSoftGuard' failure survive the catch and a soft-failed guard keeps
 -- whatever bindings it made before failing.
 --
--- A flat @newtype@ over @Env -> Chr@ rather than a 'ReaderT', and
--- deliberately so. MicroHs ignores @{-\# INLINE \#-}@ and does not
+-- A flat @newtype@ over @Env -> Chr@ rather than a 'ReaderT', on
+-- purpose. MicroHs ignores @{-\# INLINE \#-}@ and does not
 -- unbox, so a class-method @ask@ stays a dictionary selection and a
--- call: a micro-benchmark of this module's statement shape — five cell
+-- call: a micro-benchmark of this module's statement shape (five cell
 -- reads, three writes and a trace-flag read per statement, through a
--- 'ReaderT' versus through a plain function argument — costs 412
+-- 'ReaderT' versus through a plain function argument) costs 412
 -- reductions per statement against 267, for an identical program. The
 -- instances below are the whole 'ReaderT' surface this module uses.
 newtype InterpM a = InterpM (Env -> Chr a)
@@ -344,10 +344,10 @@ pushFrame frame = do
 --
 --   * 'catchInstantiation' (backing 'BSoftGuard') snapshots and
 --     restores around its own @try@. This is the only catch that
---     genuinely resumes execution in the same session, so it is the
+--     resumes execution in the same session, so it is the
 --     only one where the restore is load-bearing.
 --   * @YCHR.Run.convertRuntimeErrorChr@ restores at the query
---     boundary, as defence in depth — see its own note.
+--     boundary, as defence in depth (see its own note).
 --   * @YCHR.Internal.Runtime.Search.hostRunChrSession@ needs
 --     nothing: the forked session has its own @callStack@ ref.
 --
@@ -370,7 +370,7 @@ only sound because of four properties of that position:
 
   * Guard residuals do not tell (see dev-docs/INVARIANTS.md §4). No
     'BUnify', 'Store', 'Kill' or 'AddHistory' is reachable from a
-    guard — not directly, and not through a called function, whose
+    guard, either directly or through a called function, whose
     body has no tell forms either. So a guard abandoned half-way
     leaves the store, the propagation history and the reactivation
     queue exactly as it found them. There is nothing to undo.
@@ -439,9 +439,9 @@ catchInstantiation m = do
 -- ---------------------------------------------------------------------------
 
 -- | Emit a 'TraceEvent' if a handler is installed. The event is built
--- lazily — when tracing is off, the action passed in is not run, so
+-- lazily: when tracing is off, the action passed in is not run, so
 -- callers can place expensive snapshotValues (e.g. 'valueToTerm' walks)
--- inside it without paying the cost when tracing is disabled.
+-- inside it and pay nothing then.
 emitTrace :: Chr TraceEvent -> Chr ()
 emitTrace mkEv = do
   env <- ask
@@ -455,7 +455,7 @@ emitTrace mkEv = do
 {-# INLINE emitTrace #-}
 
 -- | Run @action@ at depth @depth + 1@, restoring the previous depth
--- on the way out (including on exception — 'RuntimeErrorThrown' still
+-- on the way out (including on exception: 'RuntimeErrorThrown' still
 -- unwinds through here, and a soft guard may resume afterwards). The
 -- bracket costs nothing when tracing is off, which is the only case
 -- that matters for throughput: the whole function is a no-op then.
@@ -474,7 +474,7 @@ withTraceDepth action = do
           (\() -> runChr action env)
 
 -- | Snapshot a 'Value' as a 'Term' for inclusion in a trace event.
--- Wraps 'valueToTerm' with an empty alias map — trace events do not
+-- Wraps 'valueToTerm' with an empty alias map: trace events do not
 -- need the per-query alias-class machinery; raw variable names are
 -- fine for inspection.
 snapshotValue :: Value -> Chr Term
@@ -544,9 +544,9 @@ lookupRuleName env (RuleId i) =
 -- to bump the trace indentation.
 --
 -- This is the entry point for a name that arrives from outside the
--- compiled code — a query's @tell_\<c\>@, reactivation dispatch,
+-- compiled code (a query's @tell_\<c\>@, reactivation dispatch,
 -- @'$call'@ and @is@ dispatch, the interpreter's own 'interpret'
--- entry — and for a hand-built 'Program' whose call target nothing
+-- entry) and for a hand-built 'Program' whose call target nothing
 -- declares. A call inside compiled code carries a resolved 'ProcIx'
 -- and goes through 'callProcAt' instead.
 callProc :: Name -> [CallVal] -> Chr Value
@@ -559,7 +559,7 @@ callProc name args = do
 -- | Call the procedure a resolved call target points at. The index is
 -- read off the session's 'procEntries' array, which is the table of the
 -- same 'SlotProgram' the AST was lowered from, so a miss is a stale
--- index rather than a program error — the reportable "unknown
+-- index rather than a program error. The reportable "unknown
 -- procedure" path is 'callProc', which a hand-built 'Program' still
 -- reaches. The bounds check is what keeps that miss report: the array
 -- read itself would be an uninformative out-of-range error.
@@ -888,12 +888,12 @@ foreachCandidates cType conditions = do
 -- Two guards make the narrowing both sound and unobservable. The
 -- condition's value must be /non-raising/ by construction
 -- ('nonRaising'), so moving its evaluation to loop entry cannot fail
--- where evaluating it per candidate would have succeeded — today a loop
--- with no candidates evaluates no condition at all. And the value must
--- dereference to a fully ground term, because only a ground value's key
--- is stable for the loop's duration. Anything else — including a
--- compound term holding an unbound variable — is skipped and left to
--- the per-candidate check.
+-- where evaluating it per candidate would have succeeded (evaluated
+-- per candidate, a loop with no candidates evaluates no condition at
+-- all). And the value must dereference to a fully ground term, because
+-- only a ground value's key is stable for the loop's duration.
+-- Anything else, including a compound term holding an unbound
+-- variable, is skipped and left to the per-candidate check.
 driverKeys :: IntSet -> [SIndexCondition] -> InterpM [IndexProbe]
 driverKeys _ [] = pure []
 driverKeys indexed (SIndexCondition (ArgIndex pos) expr : rest)
@@ -915,7 +915,7 @@ driverKeys indexed (SIndexCondition (ArgIndex pos) expr : rest)
 -- that evaluated one eagerly could turn a working query into an
 -- instantiation error that a per-candidate check, having no candidate
 -- to check, would never have raised. The constructors below are what
--- the compiler emits for a guard's expected value — a head variable, a
+-- the compiler emits for a guard's expected value: a head variable, a
 -- literal, or a compound built from them. Everything else (a host call,
 -- a user function, @is@, a field or term accessor) is left to the
 -- per-candidate check.
@@ -1042,7 +1042,7 @@ evalValExpr (SEvalDeep expr) = evalValExprDeep expr
 -- inner expression is therefore always a 'SVar'. We evaluate that
 -- reference, dereference, and then walk the resulting value with
 -- 'deepEvalValue' so a bound compound whose functor is a declared
--- function actually evaluates (matching SWI Prolog's @is@ on a
+-- function is evaluated (matching SWI Prolog's @is@ on a
 -- variable). Other 'SEvalDeep' use sites (guards, non-variable @is@
 -- RHSes) do not invoke the walker.
 evalValExpr (SEvalIs expr) = do
@@ -1062,7 +1062,7 @@ evalValExpr (SApplyClosure f args) = do
 --
 -- The two failure modes are diagnosed apart, because a boolean
 -- position /demands/ a value. An unbound variable means the answer is
--- not knowable yet — an instantiation failure, which a rule guard
+-- not knowable yet: an instantiation failure, which a rule guard
 -- catches and retries after reactivation. A bound non-boolean (an
 -- integer, an atom) is a definite mistake and stays a general error.
 --
@@ -1184,7 +1184,7 @@ evalCallArg (SCallId e) = CId <$> evalIdExpr e
 -- exceptions (Ctrl+C, thread kill) must keep their identity so they
 -- reach their intended handler, and 'RuntimeErrorThrown' is re-thrown
 -- verbatim so nested host calls preserve the original message and
--- stack frames. The VM's own non-local jumps never appear here — they
+-- stack frames. The VM's own non-local jumps never appear here: they
 -- are 'Signal' values returned by 'execStmt', not exceptions.
 invokeHostCall :: Name -> [Value] -> Chr Value
 invokeHostCall name argVals = do
@@ -1208,17 +1208,16 @@ invokeHostCall name argVals = do
     Nothing -> runtimeError' "invokeHostCall: unknown host call " name.unName
 
 -- | Unify two already-evaluated values (tell semantics). Enqueues
--- observers of any variables affected by the unification — including
+-- observers of any variables affected by the unification, including
 -- on failure, where partial bindings may still have produced
 -- observers worth reactivating. Raises a runtime error with both
 -- operands pretty-printed when unification fails, so returning at all
 -- means success.
 --
--- Returns how many constraints the enqueue actually queued,
--- which is the number the tracer reports for a unification. Reading
--- it back off the queue would be a second derivation of the same
--- figure, and one that quietly stops matching if anything else ever
--- touches the queue in between.
+-- Returns how many constraints the enqueue queued, which is the number
+-- the tracer reports for a unification. Reading it back off the queue
+-- would stop matching if anything else ever touched the queue in
+-- between.
 unifyOrError :: Value -> Value -> Chr Int
 unifyOrError v1 v2 = do
   (ok, observers) <- unify v1 v2
@@ -1244,8 +1243,8 @@ unifyOrError v1 v2 = do
 --
 -- This evaluator dereferences 'Var' references once. The
 -- 'EvalDeep' case at 'evalValExpr' is responsible for the additional
--- value-side walk that evaluates a dereferenced compound term —
--- it applies only when the outer 'EvalDeep' is a bare 'Var', so that
+-- value-side walk that evaluates a dereferenced compound term.
+-- It applies only when the outer 'EvalDeep' is a bare 'Var', so that
 -- @R is X@ (RHS is a variable) walks @X@'s bound term but
 -- @R is copy_term(quote(X))@ (RHS is a host call) leaves @X@'s bound
 -- compound symbolic for the host call's benefit. This intentionally
@@ -1272,7 +1271,7 @@ evalValExprDeep expr = evalValExpr expr
 
 -- | Walk a runtime 'Value' the way @is@ reads a term it reaches
 -- through a variable: dereference it, then interpret every compound it
--- meets — one whose @(functor, arity)@ names a declared host call or a
+-- meets: one whose @(functor, arity)@ names a declared host call or a
 -- compiled user function is /called/ with its arguments walked, and
 -- any other compound is data and is rebuilt with its arguments walked
 -- the same way. An atom is inert except at arity zero: a zero-arity
@@ -1294,7 +1293,7 @@ evalValExprDeep expr = evalValExpr expr
 -- recovers the bare name @F@, and retries the host-call registry.
 -- This is what makes @T = host:'+'(1, 1), R is T@ evaluate to @2@.
 --
--- 'MakeTerm' callers do /not/ funnel through this walker — the
+-- 'MakeTerm' callers do /not/ funnel through this walker: the
 -- @quote/1@ quoting form must continue to produce the symbolic
 -- compound it was asked to build. Quoting stops the /compile-time/
 -- evaluation of the subtree only: once the value exists, a later
@@ -1310,8 +1309,8 @@ deepEvalValue v = do
       pure $ maybe (VTerm functor args') id called
     -- A nullary function is reached where it is written, but a stored
     -- one is an atom: 'Value' collapses a zero-arity compound to
-    -- 'VAtom'. The atom keeps the function's mangled vmName — the shape
-    -- the 'evaluables' table is keyed by — so it is looked up at arity
+    -- 'VAtom'. The atom keeps the function's mangled vmName (the shape
+    -- the 'evaluables' table is keyed by), so it is looked up at arity
     -- zero rather than passed through, and @X = zero, R is X@ answers
     -- what @R is zero@ answers.
     VAtom atom -> do
@@ -1327,7 +1326,7 @@ deepEvalValue v = do
 -- registry: a source atom that reached a value carries the mangled
 -- vmName of the function it names (@nullary__zero@), which is what that
 -- table is keyed by, while the registry is keyed by bare host names and
--- is name-only in this runtime — an atom @copy_term@ is data, and
+-- is name-only in this runtime. An atom @copy_term@ is data, and
 -- asking the registry about it would hand it to the primitive, which
 -- reports its arity. Tier one alone therefore separates a nullary call
 -- from ordinary data, and keeps this walk in step with the Scheme
@@ -1350,7 +1349,7 @@ callNullaryAtom atom = do
 -- The tiers, in order: the compiler-emitted 'evaluables' table, then
 -- the host-call registry under the /raw/ functor, then the host-call
 -- registry under the bare name decoded out of a @host:@ functor. The
--- middle tier is what answers a bare host name that reached a value —
+-- middle tier is what answers a bare host name that reached a value:
 -- @quote([copy_term, 1])@ builds the functor @copy_term@, which no
 -- source-level canonicalization turned into @prelude__copy_term@. The
 -- last tier is what answers @host:'+'(1, 1)@.
@@ -1383,7 +1382,7 @@ callByKey key args = do
 -- The check is structural on the /mangled/ functor, because the
 -- mangling is what carries the module split: @host__F@ is a @host:@
 -- term. Decoding first and looking for a @host:@ prefix would instead
--- match any unqualified atom that happens to read @host:…@ —
+-- match any unqualified atom that happens to read @host:…@.
 -- @'host:write'@ encodes to @host:write@ ('YCHR.Internal.Compile.Names.encodeText'
 -- passes ASCII through) and the two only /decode/ to the same string,
 -- so a prefix test would promote user data to a host call. Matching
@@ -1428,8 +1427,8 @@ evalCallArgDeep (SCallId e) = CId <$> evalIdExpr e
 -- A miss in the prelude's own scope retries in the origin-less tier
 -- ('Program.tellablesUnqualified'), which is what a prelude rule needs:
 -- it is handed goals named by its caller, which it cannot name itself.
--- No other scope takes that tier, so a user module keeps resolving — and
--- rejecting — exactly the names it can see.
+-- No other scope takes that tier, so a user module keeps resolving, and
+-- rejecting, exactly the names it can see.
 tellTerm :: Text -> Value -> [Value] -> Chr ()
 tellTerm scope goal extras = do
   goal' <- deref goal
@@ -1483,7 +1482,7 @@ tellTerm scope goal extras = do
 -- defines.
 --
 -- A value 'closureKey' does not recognize may still be the surface
--- shape of a function reference, @fun('/'(name, arity))@ — what
+-- shape of a function reference, @fun('/'(name, arity))@: what
 -- @list_to_compound@ and friends build at run time, with no renamer to
 -- resolve the name. 'dynamicFunRefKey' resolves that name against the
 -- same callables table, so a dynamically constructed reference is
@@ -1521,7 +1520,7 @@ applyClosure closure args = do
 -- source. Built at run time it carries no resolved identity, so the name
 -- atom is resolved against the callables table here, with the same
 -- matching rules as the string reader ('YCHR.Internal.Meta.lookupFunRef').
--- Both failures — no match, several matches — leave the term uncallable,
+-- Both failures (no match, several matches) leave the term uncallable,
 -- and the caller reports the ordinary @call: no matching closure@.
 --
 -- Runs only after 'closureKey' misses, and only inspects values whose
@@ -1563,10 +1562,10 @@ dynamicFunRefKey n v = case v of
 -- capture that is an unbound variable stays the very cell the callee
 -- observes.
 --
--- The common case — both header fields already literals, which is what
--- the compiler's @MakeTerm@ produces — returns the value untouched and
--- allocates nothing. This runs on every dynamic call, so it has to be
--- cheap on the path that matters.
+-- The common case (both header fields already literals, which is what
+-- the compiler's @MakeTerm@ produces) returns the value untouched and
+-- allocates nothing. This runs on every dynamic call, so the common
+-- case has to be cheap.
 derefClosureHeader :: Value -> Chr Value
 derefClosureHeader (VTerm f (field0 : field1 : rest))
   | isVar field0 || isVar field1 = do
@@ -1591,7 +1590,7 @@ derefClosureHeader v = pure v
 --     arity misses the lookup.
 --
 -- Captures are the closure's fields after the two header fields
--- (identity and quoted source form), passed through un-dereferenced —
+-- (identity and quoted source form), passed through un-dereferenced:
 -- exactly what @GetArg@ handed the dispatched procedure. The header
 -- itself is dereferenced before this runs (see 'derefClosureHeader').
 closureKey :: Int -> Value -> Maybe ClosureCall

@@ -18,8 +18,8 @@ def ychr_bin():
     """Return the path to the ychr binary.
 
     The Makefile resolves it once (after `cabal build`) and exports it as
-    ``YCHR``; when that is absent — a bare `pytest` run — fall back to
-    `cabal list-bin`, which needs the component to have been built already.
+    ``YCHR``. A bare `pytest` run has no ``YCHR``, so fall back to
+    `cabal list-bin`, which needs the component to be built already.
     """
     override = os.environ.get("YCHR")
     if override:
@@ -54,7 +54,7 @@ def playground_bin():
     """Return the path to the web playground's native harness.
 
     The harness (``playground/Main.hs``) drives ``YCHR.Playground``, the
-    same engine the WASM module wraps, over a command protocol — so it
+    same engine the WASM module wraps, over a command protocol, so it
     tests the bridge without emscripten.
     """
     result = subprocess.run(

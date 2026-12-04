@@ -1,8 +1,8 @@
 % Labeling through `choose/2`: three variables over a six-value domain,
 % pruned by a sum constraint. This is the shape a finite-domain solver
-% has, and it is also the benchmark that measures what `choose` costs
-% now that it is derived — one rule firing, a `maplist` over the
-% values, and a `try_unify` tell per alternative.
+% has, and it is also the benchmark that measures what the derived
+% `choose` costs: one rule firing, a `maplist` over the values, and a
+% `try_unify` tell per alternative.
 
 :- module(search_label, [search_label/4, triple/3]).
 :- use_module(library(search)).

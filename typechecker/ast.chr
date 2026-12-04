@@ -9,24 +9,23 @@
 % `src/YCHR/Internal/TypeCheck/Encode.hs`; the two files are a matched
 % pair and must be edited together.
 %
-% How a mismatch between them is caught, now that the conformance walk
-% that used to visit every node is gone: most constructors below are
+% How a mismatch between them is caught: most constructors below are
 % destructured by a *total function* somewhere in `skel.chr`,
 % `pure.chr`, `env.chr` or `walk.chr`, and a function with no matching
 % equation raises YCHR-60001 naming the term that did not fit. That
 % holds inside a class-function attempt too: a search branch does not
-% catch runtime errors, so the raise propagates out of the checker as
-% itself rather than surfacing as a spurious `no_matching_overload` —
-% see the attempt block in `walk.chr`.
+% catch runtime errors, so the raise propagates out of the checker
+% instead of surfacing as a spurious `no_matching_overload` (see the
+% attempt block in `walk.chr`).
 %
-% Three nodes are matched by CHR *rules* only — `rule_head/3`,
-% `con_key/2` and `fun_sig/2` — where a miss is a silent suspend, not
-% an error. What catches drift there is the corpus: the rule walk or
-% the equation walk stops firing, and a large part of `test/golden/`
+% Three nodes are matched by CHR *rules* only (`rule_head/3`,
+% `con_key/2` and `fun_sig/2`), where a miss is a silent suspend, not
+% an error. The corpus catches drift there: the rule walk or the
+% equation walk stops firing, and a large part of `test/golden/`
 % expects diagnostics from them.
 %
 % `loc/3` is checked on the way out, by the Haskell decoder
-% ("YCHR.Internal.TypeCheck", `malformed loc`) — so a program that
+% ("YCHR.Internal.TypeCheck", `malformed loc`), so a program that
 % reports nothing would not notice. The `diag_label` constructors
 % cannot drift against the encoder at all: they are built and read on
 % the Haskell side and never come from `Encode.hs`.
@@ -135,8 +134,8 @@
 
 % An aggregate, `YCHR.Internal.Desugared.Aggregate`: kind, `Agg` (absent
 % for a selection), `Element` (the key, for a selection), the goal, and
-% the binder fields Desugar computed — the shared names, the locals, the
-% names it binds — and the result pattern in head normal form (absent
+% the binder fields Desugar computed (the shared names, the locals, the
+% names it binds), and the result pattern in head normal form (absent
 % for a selection).
 :- chr_type agg_e ---> agg_e(kind :: agg_kind,
                              agg :: maybe(expr),
@@ -251,8 +250,8 @@
 
 % A function, `YCHR.Internal.Desugared.Function`: name, arity, declared
 % signatures (more than one means a class function), `requiring`
-% bounds, and the equations. Each equation carries its own annotation —
-% its origin id and source location — so a diagnostic about an equation
+% bounds, and the equations. Each equation carries its own annotation
+% (its origin id and source location), so a diagnostic about an equation
 % contributed by another module's `:- extend_function` can point at that
 % extension site rather than at the owning declaration.
 :- chr_type fun_def ---> fun_def(name :: any,

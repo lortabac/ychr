@@ -1,9 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | The object language shared by the parser and the driver. Kept in its
--- own module so "Parser" and "Main" can both import it without a cycle;
--- the 'ToTerm' instance lives here too (with the type it encodes) so it is
--- not an orphan.
+-- | The object language shared by the parser and the driver. It has its
+-- own module so "Parser" and "Main" can both import it without a cycle.
+-- The 'ToTerm' instance lives here too, so it is not an orphan.
 module Syntax
   ( Expr (..),
   )

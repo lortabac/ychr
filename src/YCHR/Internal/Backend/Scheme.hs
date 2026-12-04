@@ -8,12 +8,12 @@
 --
 -- A procedure whose @Return@s can only leave it from tail position
 -- compiles to a plain value-producing expression (see
--- 'compileTailStmts'); only a procedure with a @Return@ trapped inside a
+-- 'compileTailStmts'). Only a procedure with a @Return@ trapped inside a
 -- 'Foreach' or 'DrainReactivationQueue' body keeps a @call\/cc@ escape
--- continuation. 'Break' and 'Continue' keep their own @call\/cc@ escapes
--- at the loop that owns the label, and each escape is emitted only when
--- the loop body actually names its label. Internal names use a @%@
--- prefix to avoid collisions with user-defined identifiers.
+-- continuation. 'Break' and 'Continue' get a @call\/cc@ escape at the
+-- loop that owns the label, only when the loop body names that label.
+-- Internal names use a @%@ prefix to avoid collisions with user-defined
+-- identifiers.
 module YCHR.Internal.Backend.Scheme
   ( -- * Code generation
     generateScheme,
@@ -86,9 +86,9 @@ import YCHR.Internal.VM.Types
 -- For every exported constraint with a generated @tell_*@, two
 -- user-facing identifiers may be exported:
 --
--- * Qualified: @MOD:NAME\/ARITY@ — always emitted when the resulting
+-- * Qualified: @MOD:NAME\/ARITY@, always emitted when the resulting
 --   string is a valid Scheme identifier.
--- * Short: @NAME\/ARITY@ — emitted only when the short form is unique
+-- * Short: @NAME\/ARITY@, emitted only when the short form is unique
 --   across all exported constraints in this library, and valid as an
 --   identifier.
 --
@@ -136,7 +136,7 @@ generateSchemeWithImports imports libName symTab vmp ops =
 
 -- | Build the @(export ...)@ clause. Exports the friendly tell-procedure
 -- aliases, all @func_*@ procedures (so drivers can evaluate function
--- calls in goal-argument position — see 'YCHR.Internal.Desugared.BodyTell'),
+-- calls in goal-argument position, see 'YCHR.Internal.Desugared.BodyTell'),
 -- and the program-info binding.
 --
 -- It also exports the mangled tell procedure of every exported constraint
@@ -215,13 +215,12 @@ qualifiedAliasIdentifier name arity = case name of
 shortAliasName :: Text -> Int -> Text
 shortAliasName n a = encodeAliasComponent n <> "/" <> T.pack (show a)
 
--- | Like 'encodeIdentifier', but additionally escapes the first
--- character when it isn't a valid identifier @<initial>@ — digits
--- pass 'encodeIdentifier' (they're valid /subsequent/ chars) but are
--- illegal as the first character of an identifier. Used by the alias
--- builders, where the encoded component sits at the start of the
--- identifier; not needed by 'procNameFor', whose @tell_@ prefix
--- already supplies a safe initial.
+-- | Like 'encodeIdentifier', but also escapes a first character that
+-- isn't a valid identifier @<initial>@. Digits pass 'encodeIdentifier'
+-- (they're valid /subsequent/ chars) but cannot start an identifier.
+-- The alias builders need this because the encoded component starts
+-- the identifier. 'procNameFor' doesn't: its @tell_@ prefix is already
+-- a safe initial.
 encodeAliasComponent :: Text -> Text
 encodeAliasComponent t = case T.uncons t of
   Nothing -> T.empty
@@ -302,8 +301,8 @@ programInfoBindingName libName = case reverse libName of
 -- program's constraint type names (see 'typeNamesSExpr'), which the
 -- session carries for @print_store@ and @write_store_to_list@.
 --
--- @(open-session NAME)@ in the REPL library simply invokes this thunk,
--- and tell procedures are reached statically through the exported alias
+-- @(open-session NAME)@ in the REPL library calls this thunk, and tell
+-- procedures are reached statically through the exported alias
 -- identifiers.
 programInfoSExpr :: Text -> SymbolTable -> VMProgram -> OpTable -> SExpr
 programInfoSExpr infoName symTab vmp ops =
@@ -374,13 +373,12 @@ inertTypesSExpr numTypes inert =
 -- place the program records arities; its order is 'ConstraintType' index
 -- order, so the emitted table is stable.
 --
--- The @EXPORTED?@ field is the program's export set membership for the
--- constraint's *qualified* name. It is what lets a caller-written
--- qualified goal be rejected with "Constraint not exported" — mirroring
--- `resolveByExport`'s `Set.member (QualifiedIdentifier m n arity) expSet`
--- — while a lifted disjunct's qualified name, which no module exports, is
--- still reachable through the alternatives of a choice point (those go
--- through the driver's unexport-checked path).
+-- @EXPORTED?@ says whether the constraint's *qualified* name is in the
+-- program's export set. With it, a caller-written qualified goal can be
+-- rejected with "Constraint not exported", as `resolveByExport` does
+-- with `Set.member (QualifiedIdentifier m n arity) expSet`. A lifted
+-- disjunct's qualified name, which no module exports, stays reachable
+-- through a choice point's alternatives, which skip the export check.
 goalRegistrations :: SymbolTable -> VMProgram -> [SExpr]
 goalRegistrations symTab vmp =
   [ SList
@@ -440,12 +438,12 @@ shortExportRegistrations exported =
 
 -- | Render the program's operator table as the @(make-op-table
 -- (quote (…)))@ call that rebuilds it. The table is a derived structure
--- — buckets keyed by fixity plus three lookup maps — so it is emitted
--- from 'opTableEntries' and reconstructed by @(ychr optable)@'s
--- @make-op-table@ rather than written field by field. This mirrors the
--- embed generator's @PExpr.mkOpTable@ literal
--- (@embed\/YCHR\/Embedded\/Generate\/Emit.hs@), which is the Haskell
--- counterpart of the same problem: the VM program carries no operator
+-- (buckets keyed by fixity plus three lookup maps), so it is emitted
+-- from 'opTableEntries' and rebuilt by @(ychr optable)@'s
+-- @make-op-table@ instead of written field by field. The embed
+-- generator's @PExpr.mkOpTable@ literal
+-- (@embed\/YCHR\/Embedded\/Generate\/Emit.hs@) does the same on the
+-- Haskell side, for the same reason: the VM program carries no operator
 -- information.
 --
 -- Each entry is @(FIXITY TYPE "name")@. The type is a bare symbol
@@ -470,15 +468,14 @@ opTableSExpr table =
 
 -- | The program's constraint type names, as the @(vector …)@
 -- @%make-session@'s fourth argument takes: one entry per type in
--- 'ConstraintType' index order — @typeNames@ is already ordered by
--- index ('YCHR.Internal.Compile.buildTypeNames') — each the 'vmName'
+-- 'ConstraintType' index order (@typeNames@ is already ordered by
+-- index, see 'YCHR.Internal.Compile.buildTypeNames'), each the 'vmName'
 -- mangling of the type's 'Types.Name'.
 --
 -- The runtime splits each entry back into its module and base at the
--- first @__@ (see @(ychr runtime)@'s @split-mangled-name@), which is why
--- the mangled spelling travels rather than the surface @module:name@: a
--- quoted base name may itself contain a @:@, so only the @__@ encoding
--- inverts unambiguously.
+-- first @__@ (see @(ychr runtime)@'s @split-mangled-name@). The surface
+-- @module:name@ would not do: a quoted base name may itself contain a
+-- @:@, so only the @__@ encoding inverts unambiguously.
 typeNamesSExpr :: [Types.Name] -> SExpr
 typeNamesSExpr names =
   SList (SAtom "vector" : map (SString . (.unName) . vmName) names)
@@ -758,11 +755,10 @@ generateQuery plan =
 -- The tail compiler duplicates the continuation of an 'If' once per
 -- branch that can return, so a pathological program could grow the
 -- expression exponentially. The guard bounds what is *emitted*, not the
--- work done to get there: the candidate is materialized and measured
--- before the decision, so a pathological split is still built once and
--- then discarded in favour of the escape path. The compiler-generated
--- shapes are linear in the statement count, so that build-then-check is
--- not on any real path.
+-- work done to get there: the candidate is built and measured first, so
+-- a pathological split is still built once and then discarded in favour
+-- of the escape path. The compiler-generated shapes are linear in the
+-- statement count, so no real program pays for that.
 maxTailExprNodes :: Int
 maxTailExprNodes = 8192
 
@@ -789,8 +785,8 @@ wrapReturn body =
 -- compiler would otherwise treat it as terminating only that inner body
 -- instead of the procedure.
 --
--- A 'Return' anywhere else — including a branch of an 'If' that is
--- followed by further statements — is delivered correctly by
+-- A 'Return' anywhere else, even in a branch of an 'If' that is
+-- followed by further statements, is delivered correctly by
 -- 'compileTailStmts', because a sequence stops at the return.
 needsEscape :: [Stmt] -> Bool
 needsEscape = any trapped
@@ -900,7 +896,7 @@ compileTailStmts = go
 --
 -- They exist for the interpreter's tracer, which this backend does not
 -- have. 'procedureBody' strips them once, before anything else looks at
--- the body, so the generated code is what it was before they existed.
+-- the body, so they leave no mark on the generated code.
 withoutTrace :: [Stmt] -> [Stmt]
 withoutTrace = concatMap go
   where
@@ -1028,15 +1024,15 @@ compileBody stmts = compileStmts stmts
 
 -- | Compile a 'Foreach' loop.
 --
--- The candidate list is 'store-snapshot' — the whole type bucket — unless
+-- The candidate list is 'store-snapshot' (the whole type bucket) unless
 -- one of the loop's index conditions can drive the store index. Which one
 -- may is a run-time question ('indexed-positions-for' answers for a type
 -- the store is currently indexing), so the emitted code computes each
 -- eligible condition's ground key at loop entry. A condition is eligible
--- when evaluating it is total ('nonRaising'), which is what makes moving
--- its evaluation to loop entry safe, and @indexed-positions-for@
--- returning @#f@ short-circuits the keys, so an unindexed type evaluates
--- no condition and scans the whole bucket. With one eligible condition
+-- when evaluating it is total ('nonRaising'), which makes it safe to
+-- evaluate at loop entry. @indexed-positions-for@ returning @#f@
+-- short-circuits the keys, so an unindexed type evaluates no condition
+-- and scans the whole bucket. With one eligible condition
 -- its key goes to 'candidate-suspensions'; with several, all keys go to
 -- 'candidate-suspensions-among', which drives from the one with the
 -- fewest candidates, like the interpreter's 'driverKeys'. A loop with no
@@ -1256,11 +1252,11 @@ compileValExpr (EvalDeep e) =
   compileEvalDeep e
 compileValExpr (EvalIs e) =
   -- @is@-with-variable-RHS marker. The inner expression is always a
-  -- 'Var' (the compiler only emits this form for that case): we
-  -- evaluate it with deep-deref and then walk the dereferenced value
-  -- through 'deep-eval-value' so a bound compound whose functor is a
-  -- declared evaluable gets actually evaluated. Mirrors
-  -- 'evalValExpr (EvalIs _)' in the Haskell interpreter.
+  -- 'Var' (the compiler only emits this form for that case). Evaluate
+  -- it with deep-deref, then walk the dereferenced value through
+  -- 'deep-eval-value', so a bound compound whose functor is a declared
+  -- evaluable is evaluated. Mirrors 'evalValExpr (EvalIs _)' in the
+  -- Haskell interpreter.
   SList
     [ SAtom "deep-eval-value",
       SAtom "%s",
@@ -1640,10 +1636,10 @@ sessionHostCalls =
 -- leading argument.
 --
 -- Single source of truth for the name mapping and the session
--- predicate. The two emitters that need it — 'compileHostCallWith' for
+-- predicate. The two emitters that need it ('compileHostCallWith' for
 -- compiled libraries and
 -- 'YCHR.Internal.Backend.SchemeDriver.exprToScheme' for generated
--- drivers — each still wrap arguments in @deref@ themselves.
+-- drivers) each still wrap arguments in @deref@ themselves.
 data HostCallTarget = HostCallTarget
   { procedure :: Text,
     takesSession :: Bool
@@ -1672,7 +1668,7 @@ compileHostCall = compileHostCallWith compileValExpr
 --
 -- The procedure name and session threading come from 'hostCallTarget'.
 -- Names not in the map are emitted verbatim and resolve to whatever
--- procedure is in scope in the generated library's import environment —
+-- procedure is in scope in the generated library's import environment:
 -- the YCHR runtime, R6RS builtins, or a library added with @--import@.
 -- An unknown name is a load error on Chez and a run-time error on Guile.
 compileHostCallWith :: (ValExpr -> SExpr) -> Name -> [ValExpr] -> SExpr

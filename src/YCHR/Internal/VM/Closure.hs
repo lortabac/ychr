@@ -175,8 +175,8 @@ danglingTellables known entries = missingIn known [t.procName | t <- entries]
 --
 -- An ambiguous pair carries the candidates' qualified names rather than
 -- their procedures, because its resolution is reported instead of
--- called; the non-ambiguous entries are what a runtime can actually
--- reach, and every one of them has to exist.
+-- called; the non-ambiguous entries are what a runtime can reach, and
+-- every one of them has to exist.
 danglingTellableResolutions :: Set Name -> [TellableResolution] -> [Name]
 danglingTellableResolutions known =
   missingIn known . concatMap resolutionTargets

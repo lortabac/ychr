@@ -24,9 +24,8 @@
 % for the next solution; `stop(A)` ends the search and undoes
 % everything, back to the state before the goal ran; `commit(A)` ends
 % it and keeps the solution's values of the goal's variables, as
-% solve/1 does. `stop` is the one you want unless you specifically need
-% the witness — committing inside a fold is the surprising outcome, so
-% it is the one you name.
+% solve/1 does. Use `stop` unless you need the witness: committing
+% inside a fold is the surprising outcome, so it is the one you name.
 :- chr_type step(A) ---> continue(A) ; stop(A) ; commit(A).
 
 :- function
@@ -40,33 +39,33 @@
     (find_n_step(int, list(T)) -> step(list(T))),
     (between_alts(int, int, any) -> list(any)).
 
-% `alt(Goals)` marks a pending choice and has deliberately no rules:
-% telling it simply leaves it in the store, where the search driver
-% finds it once the goal has propagated to quiescence. It is declared
-% `tell_only`, so no rule — here or in an importing module — may match
+% `alt(Goals)` marks a pending choice and has no rules on purpose:
+% telling it leaves it in the store, where the search driver finds it
+% once the goal has propagated to quiescence. It is declared
+% `tell_only`, so no rule, here or in an importing module, may match
 % it: the type checker rejects any rule head that mentions it.
 %
 % The driver takes the oldest live `alt` at each quiescence and tries
 % its goals in list order: kill the `alt`, tell one goal, propagate to
 % quiescence again. Each goal is a constraint term, a list of them, or
-% a `;` disjunction — the same shapes `solve/1` accepts — so a choice
+% a `;` disjunction (the same shapes `solve/1` accepts), so a choice
 % is between computations rather than between values. The disjunction
-% operator `;` in a rule body compiles to exactly this.
+% operator `;` in a rule body compiles to this.
 
 % Bind X to one of the values in Alts. Labeling, expressed over the
 % goal-level primitive: each alternative becomes the goal "unify X with
 % this value, or fail". If X is already bound this is a membership
 % test, and alternatives that do not match fail individually.
 %
-% Note that a `choose` never reaches the store — this rule fires at
-% tell time and what is stored is the `alt`.
+% A `choose` never reaches the store: this rule fires at tell time and
+% what is stored is the `alt`.
 choose(X, Alts) <=>
     alt(maplist(fun(A) -> quote(try_unify(X, A)) end, Alts)).
 
 % Bind X to each integer of the closed interval [Low, High], ascending,
 % one step at a time: each `between` offers the current value and the
 % same problem one integer up, so the rest of the interval is never
-% built. Like `choose`, `between` never reaches the store — the rule
+% built. Like `choose`, `between` never reaches the store: the rule
 % fires at tell time and what is stored is the `alt`. The recursive
 % alternative is a quoted goal, resolved through the export list when
 % the choice is fired, so `between/3` has to stay exported.
@@ -100,14 +99,14 @@ fail -> host:fail.
 
 % Run a goal (a constraint term, a list of them, or a `;` disjunction,
 % wrapped in quote/1 to keep it symbolic) against a fork of the calling
-% session -- its store and propagation history start as a copy of the
-% caller's, so the goal's rules see the caller's constraints -- and stop
-% at its first solution: true, with the goal's variables bound to their
-% values in that solution. Nothing else is kept: the fork's store is
-% discarded, and any other variable the search bound is unbound again.
-% False when the search space is exhausted, with everything undone.
-% Runtime errors propagate -- unlike run_chr_session/1, a search does
-% not turn a bug into a false.
+% session, and stop at its first solution. The fork's store and
+% propagation history start as a copy of the caller's, so the goal's
+% rules see the caller's constraints. True at the first solution, with
+% the goal's variables bound to their values in it. Nothing else is
+% kept: the fork's store is discarded, and any other variable the
+% search bound is unbound again. False when the search space is
+% exhausted, with everything undone. Runtime errors propagate: unlike
+% run_chr_session/1, a search does not turn a bug into a false.
 %
 % The goal's variables are the unbound variables reachable from the
 % goal at the call. A commit onto one watched by a live stored
@@ -136,14 +135,14 @@ findall(Template, G) -> host:findall(Template, G).
 %
 % That covers the accumulator's reference, not everything reachable
 % through it. F can return a value pointing at a variable the branch
-% bound, and the driver stores the accumulator as it comes back — so
+% bound, and the driver stores the accumulator as it comes back, so
 % when the branch is undone, what the accumulator shows changes with
 % it. Carry the witness. If you need something else from the branch,
 % put it in the template or copy it with copy_term/1.
 %
-% solve/1 and findall/2 are expressible here — `commit(true)` at the
-% first solution, and `continue` accumulating copies to exhaustion —
-% and stay host calls only because they are already there and pay no
+% solve/1 and findall/2 are expressible here (`commit(true)` at the
+% first solution, and `continue` accumulating copies to exhaustion).
+% They stay host calls only because they are already there and pay no
 % closure call per solution.
 fold_solutions(Template, G, F, Acc0) ->
     host:fold_solutions(Template, G, F, Acc0).

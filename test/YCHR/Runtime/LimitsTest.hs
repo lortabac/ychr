@@ -87,7 +87,7 @@ reportTests =
             ]
     ]
 
--- | A report bock as a single string, without a trailing newline: that
+-- | A report block as a single string, without a trailing newline: that
 -- is what 'renderLimitReport' returns, because the diagnostics
 -- renderer adds one.
 joinLines :: [String] -> String

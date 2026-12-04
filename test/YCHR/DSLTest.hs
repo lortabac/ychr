@@ -105,8 +105,8 @@ moduleTests =
                 ]
             },
       testCase "exporting appends to an existing export list" $
-        -- Two calls should accumulate, not replace — pinning the
-        -- documented append-semantics in DSL.hs.
+        -- Two calls accumulate instead of replacing, as DSL.hs
+        -- documents.
         module' "Foo" `exporting` ["a" // 1] `exporting` ["b" // 2]
           @?= (emptyModule "Foo")
             { exports =
@@ -727,10 +727,10 @@ factorialEndToEnd =
     Map.lookup "R" bindings @?= Just (IntTerm 120)
 
 -- | Algebraic-type definition (@:- chr_type color ---> red ; green ; blue@).
--- The constraint @paint/1@ is declared with a typed argument; the rule simply
+-- The constraint @paint/1@ is declared with a typed argument; the rule
 -- removes any @paint@ to verify the typed program compiles and runs. The head
 -- is a variable, so this says nothing about whether the goal's @red@ matches a
--- constructor pattern — @color@ is not on the export list, so it would not.
+-- constructor pattern. It would not: @color@ is not on the export list.
 -- 'chrTypeCtorGoalEndToEnd' below covers that.
 chrTypeEndToEnd :: TestTree
 chrTypeEndToEnd =

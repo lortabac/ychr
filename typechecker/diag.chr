@@ -47,7 +47,7 @@
 % What a diagnostic is attributed to. `label_rule` carries the rule's
 % source name, `label_function` its target's mangled name;
 % `label_text` is a caller-supplied label (goal checking), and
-% `label_none` is an unlabelled diagnostic — an unnamed rule, say.
+% `label_none` is an unlabelled diagnostic (an unnamed rule, say).
 %
 % The label is not only for rendering: the solver's merge and pin rules
 % read it, through `ctx_in_function`, to tell a function's rigids from a
@@ -74,13 +74,13 @@
                            ; origin_atom(any)
                            ; origin_none.
 
-% The *checking unit* a diagnostic belongs to — one rule, one function
-% equation, or one top-level goal — which is what warning suppression
-% is keyed on: a unit that reports an error omits its warnings. Units
-% are numbered by position; only the partition matters, and the number
-% never leaves this program. `no_unit` is a diagnostic that belongs to
-% no unit — a whole-program check, or one whose diagnostics the old
-% checker collects outside any session — and suppresses nothing.
+% The *checking unit* a diagnostic belongs to: one rule, one function
+% equation, or one top-level goal. Warning suppression is keyed on it:
+% a unit that reports an error omits its warnings. Units are numbered
+% by position; only the partition matters, and the number never leaves
+% this program. `no_unit` is a diagnostic that belongs to no unit (a
+% whole-program check, or one whose diagnostics the old checker
+% collects outside any session) and suppresses nothing.
 :- chr_type unit_id ---> no_unit ; unit(int).
 
 % Advance a positional unit counter. `no_unit` never advances: a walk
@@ -106,10 +106,10 @@ bump_unit(unit(U)) -> unit(U + 1).
 % gets `[Id | L]`, with a fresh `Id`, where `L` is the level the
 % aggregate is computed at. Two sibling aggregates have different
 % levels. Evidence at level `L` may pin only rigids of level `L`, and
-% merge them only into rigids of level `L` or an enclosing level. The level travels
-% here rather than in a store-global "current level" because a residual
-% check can fire long after the walk has left the aggregate it came
-% from.
+% merge them only into rigids of level `L` or an enclosing level. The
+% level travels here rather than in a store-global "current level"
+% because a residual check can fire long after the walk has left the
+% aggregate it came from.
 :- chr_type ev_level ---> lvl(list(int), check_mode).
 
 % Everything a diagnostic needs to know about where it came from:
@@ -155,8 +155,8 @@ level_inside(_, []) -> false.
 % A reported error: where it came from, which `TypeCheckError`
 % variant it is, and that variant's payload.
 %
-% Both fields are declared rather than `any`, but be precise about what
-% that buys, because the two halves differ:
+% Both fields are declared rather than `any`, but that buys different
+% things for the two:
 %
 %   * the *code* is checked. It is a literal atom at every report site,
 %     so `ychr check --Werror` on this program rejects a site that
@@ -165,15 +165,15 @@ level_inside(_, []) -> false.
 %     A concrete term of some other type (`label_none`, say) is
 %     rejected, but the solver's names arrive as `any`-typed variables
 %     from `resolve_overload` / `check_bound`, and `any` is consistent
-%     with everything under the gradual guarantee — so an unwrapped
+%     with everything under the gradual guarantee, so an unwrapped
 %     bare name still passes. Nor is the code↔detail *pairing*
 %     checked: the two are independent sums, so
 %     `error(_, bound_unsatisfied, tpair(...))` type-checks.
 %
-% What actually rejects a malformed detail is `decodeError`
+% A malformed detail is rejected by `decodeError`
 % (`src/YCHR/Internal/TypeCheck.hs`), which pattern-matches the
 % detail per code and calls `malformed` otherwise. That is why the
-% solver wraps its bare names in `mangled_name` — for the decoder, not
+% solver wraps its bare names in `mangled_name`: for the decoder, not
 % for the type-checker. See the `error_payload` note below for the
 % shape that would close the gap.
 :- chr_type error ---> error(ctx, error_code, error_detail).
@@ -186,9 +186,9 @@ level_inside(_, []) -> false.
 :- chr_type warning ---> warning(ctx, warning_code, error_detail).
 
 % A shape worth remembering, not a TODO: collapsing `error_code` and
-% `error_detail` into one payload sum — `error(ctx, error_payload)`
+% `error_detail` into one payload sum (`error(ctx, error_payload)`
 % with `error_payload ---> inconsistent(any, any) ;
-% bound_unsatisfied(any) ; …` — would make a wrong pairing
+% bound_unsatisfied(any) ; …`) would make a wrong pairing
 % unrepresentable and `decodeError` total by construction. It costs the
 % uniform `f(Ctx, Code, Detail)` shape that `decodeDiagnostics` walks
 % for errors and warnings alike, so it is a trade, not a free win.
@@ -229,7 +229,7 @@ level_inside(_, []) -> false.
 %
 % `mangled_name` and `source_name` both wrap a name; they differ in the
 % spelling the Haskell side renders it with. The two differ only for a
-% name the mangling escaped — a non-ASCII one — and which wrapper a
+% name the mangling escaped (a non-ASCII one), and which wrapper a
 % report site uses is not uniform: the solver's `no_matching_overload`
 % leaves the escapes in (`mangled_name`), while the one the
 % class-function search reports for an equation that fits no signature

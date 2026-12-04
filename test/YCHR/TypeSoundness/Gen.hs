@@ -10,7 +10,7 @@
 -- types; at an /implementation/ site (a rule-head occurrence) it
 -- allocates fresh skolems and generates only what is legal at a rigid
 -- type. Nothing is inferred, so there is no constraint queue and no
--- residual solving here — only the structural unifier of
+-- residual solving here, only the structural unifier of
 -- @Note [Skolems are one structural store]@, which merges skolems when
 -- HNF would emit a @GuardEqual@.
 module YCHR.TypeSoundness.Gen (Mode (..), genProgram, genProgramWith) where
@@ -110,11 +110,9 @@ data Ctx = Ctx
     -- available at, contributed by a @requiring@ clause on a head
     -- occurrence's declaration.
     --
-    -- This is the only route by which an overloaded operation reaches
-    -- a rigid type. Without one, calling a class at a skolem is
-    -- YCHR-60006 — which is precisely what makes bounded polymorphism
-    -- worth generating: it is the mechanism that unblocks the
-    -- downstream uses rigidity otherwise forbids.
+    -- This is the only way an overloaded operation reaches a rigid
+    -- type: without one, calling a class at a skolem is YCHR-60006.
+    -- That is why bounded polymorphism is worth generating.
     ctxAmbients :: [Ambient],
     -- | Which rigid variables carry a bound, and from which class.
     -- Every pin is gated on this; see 'pinOk'.
@@ -160,9 +158,9 @@ scopeTys ctx =
 -- | Variables usable in an /evaluated/ position: everything in scope
 -- at that type except the possibly-unbound ones.
 --
--- Evaluating a free variable is a runtime error, and one the oracle
--- must not have to tolerate — so the discipline is structural rather
--- than a classification after the fact.
+-- Evaluating a free variable is a runtime error the oracle must not
+-- have to tolerate, so the generator rules it out here instead of
+-- classifying failures afterwards.
 varsAt :: Ctx -> STy -> [Expr]
 varsAt ctx ty =
   [e | e@(EVar n _) <- varsAtAny ctx ty, not (n `Set.member` ctx.ctxTainted)]
@@ -178,9 +176,8 @@ varsAtAny ctx ty =
 -- At a bare skolem the answer is \"only if a variable of that exact
 -- rigid type is in scope\": there is no literal, no constructor and no
 -- unbounded polymorphic function that produces one out of nothing.
--- Every caller picks its targets so that this holds, which is what
--- keeps the alternative lists in 'genExprAt' non-empty without a
--- filter.
+-- Every caller picks its targets so that this holds, which keeps the
+-- alternative lists in 'genExprAt' non-empty without a filter.
 inhabited :: Ctx -> STy -> Bool
 inhabited ctx ty = case stripSTy ctx.ctxSk ty of
   SSk s -> not (null (varsAt ctx (SSk s)))
@@ -191,15 +188,14 @@ inhabited ctx ty = case stripSTy ctx.ctxSk ty of
     any (all (inhabited ctx) . ctorFieldTys def args) (NE.toList def.adtCtors)
   SCon _ _ -> False
 
--- | The rigid types this site actually holds a value of.
+-- | The rigid types this site holds a value of.
 --
--- Restricting the rigid choices to types with an in-scope variable is
--- what makes every argument type built from them inhabited, by
--- induction over 'inhabited'. Restricted further to variables usable
--- in an /evaluated/ position, because that is what 'inhabited' will
--- look for: a rigid type whose only carrier may hold no value yet has
--- no inhabitant a use site could build, and offering it as an
--- instantiation target asks 'genExprAt' for something it cannot make.
+-- Restricting the rigid choices to types with an in-scope variable
+-- makes every argument type built from them inhabited, by induction
+-- over 'inhabited'. Only variables usable in an /evaluated/ position
+-- count, because that is what 'inhabited' looks for: a rigid type
+-- whose only carrier may hold no value yet has no inhabitant a use
+-- site could build, so 'genExprAt' could not make one.
 rigidTargets :: Ctx -> [STy]
 rigidTargets ctx =
   List.nub [t | EVar _ t <- allUntainted, isSkTy t]
@@ -225,15 +221,14 @@ pickTarget ctx =
 
 -- | The types a /bounded/ parameter may be instantiated at.
 --
--- Only where the bound can actually be discharged: a ground instance
--- type of the named class, or a rigid type this site holds an ambient
--- signature for. Anything else is YCHR-60012 at the use site, and the
--- generator checks it here rather than letting the checker find out —
--- an unsatisfiable bound is a generator bug, not a program the
--- fragment contains.
+-- Only where the bound can be discharged: a ground instance type of
+-- the named class, or a rigid type this site holds an ambient
+-- signature for. Anything else is YCHR-60012 at the use site. The
+-- generator checks it here because an unsatisfiable bound is a
+-- generator bug, not a program the fragment contains.
 --
 -- The ground instances are always non-empty (a class has two or more),
--- so this can never come up empty.
+-- so the result is never empty.
 boundedTargets :: Ctx -> [BoundSig] -> TvName -> [STy]
 boundedTargets ctx bounds v = case [b | b <- bounds, b.bsTv == v] of
   [] -> filter (determinedS ctx.ctxSk) (instantiationTargets ctx)
@@ -312,8 +307,8 @@ gToD (GTy c as) = DCon c (map gToD as)
 -- hedgehog's integrated shrinking re-derives the later stages whenever
 -- an earlier one shrinks and no reference is ever left dangling. All
 -- cross-references are picked with 'Gen.element' over concrete
--- candidate lists — never by index into a list that shrinking can
--- shorten — and all names come from positional indices, so nothing
+-- candidate lists (never by index into a list that shrinking can
+-- shorten) and all names come from positional indices, so nothing
 -- needs 'Gen.filter'.
 genProgram :: Gen Program
 genProgram = genProgramWith Closed
@@ -346,9 +341,9 @@ genProgramWith mode = do
 -- | The finite set of ground types in play, closed to depth 2.
 --
 -- Explicit and finite so that every instantiation can be drawn with
--- 'Gen.element'. Depth 2 is enough for the shapes that matter —
--- @list(t0(int))@, @t0(list(bool))@ — without the combinatorial blowup
--- a third level would bring.
+-- 'Gen.element'. Depth 2 is enough for the shapes that matter
+-- (@list(t0(int))@, @t0(list(bool))@) without the combinatorial blowup
+-- of a third level.
 groundUniverse :: [AdtDef] -> [GTy]
 groundUniverse adts = List.nub (level0 ++ level1)
   where
@@ -473,12 +468,11 @@ genAdtApp earlier params = do
 --
 -- The instance types are drawn from the /non-parametric/ ground types
 -- only, so each can be told from the others by a type predicate or a
--- constructor pattern; that is what lets the equations be partial in
--- exactly the declared set, which is what makes the catch-all
--- observation mean something.
+-- constructor pattern. The equations can then be partial in exactly
+-- the declared set, so the catch-all observation means something.
 --
--- Generating a class rather than leaning on the prelude's @\<@ and
--- @\>@ is what makes the instance set a knob: floats are outside the
+-- A generated class, unlike the prelude's @\<@ and @\>@, has an
+-- instance set the generator controls: floats are outside the
 -- fragment, so a prelude comparison is effectively single-instance and
 -- a bound over it would be discharged at exactly one type.
 genClasses :: [GTy] -> Gen [ClassFn]
@@ -524,11 +518,11 @@ boundedSkolemsOf sig sks =
 --
 -- A rule head /assumes/ its declaration's bound, so pinning the bounded
 -- parameter to a type with no declared instance leaves a rule that no
--- store instance can satisfy — nothing can tell the constraint at that
+-- store instance can satisfy: nothing can tell the constraint at that
 -- type, because a tell is a use site and would have to discharge the
 -- bound. The generator would then build a goal instance the query
--- type-check rejects (YCHR-60012). Every pin — literal, match, shared
--- variable, type predicate — goes through this.
+-- type-check rejects (YCHR-60012). Every pin (literal, match, shared
+-- variable, type predicate) goes through this.
 pinOk :: [ClassFn] -> [BoundedSkolem] -> Skolem -> STy -> Bool
 pinOk cls bounded sk t =
   all ok [b.cls | b <- bounded, b.skolem == sk]
@@ -550,8 +544,8 @@ nonParametricCon c = case c of
 -- ---------------------------------------------------------------------------
 
 -- | 2–4 constraint declarations, arity 1–3. The stratum is the
--- declaration's position, which is what 'genRule' uses to keep body
--- tells strictly descending.
+-- declaration's position, which 'genRule' uses to keep body tells
+-- strictly descending.
 genSigs :: Mode -> [GTy] -> [AdtDef] -> [ClassFn] -> Gen (NonEmpty Sig)
 genSigs mode univ adts cls = do
   extra <- Gen.int (Range.constant 1 3)
@@ -575,8 +569,8 @@ genSig mode univ adts cls ix = do
       used = [v | v <- tvs, any (mentionsTv v) allArgs]
   -- The bound goes on a parameter some argument mentions /bare/.
   --
-  -- A bound on a parameter that only ever appears nested — @list(A)@,
-  -- @t0(A)@ — is still legal, but no head can bind a variable at the
+  -- A bound on a parameter that only ever appears nested (@list(A)@,
+  -- @t0(A)@) is still legal, but no head can bind a variable at the
   -- bare rigid type, so the ambient signature it contributes has
   -- nothing to be called on. That left "an overloaded call at a rigid
   -- type", the shape this whole mechanism exists for, in 1% of
@@ -634,7 +628,7 @@ genArgDTy univ adts tvs =
     parametric = [d | d <- adts, not (null d.adtParams)]
 
 -- | A parametric type applied with at least one of the declaration's
--- own parameters, so the argument's type genuinely varies with the
+-- own parameters, so the argument's type varies with the
 -- instantiation rather than only mentioning it at the top level.
 genParamAdtApp :: [AdtDef] -> [TvName] -> Gen DTy
 genParamAdtApp parametric tvs = do
@@ -669,9 +663,9 @@ genRule univ adts cls sigList ix = do
       -- First occurrence wins for a repeated (aliased) variable: HNF
       -- renames the later occurrences away and keeps the first, so
       -- the checker types the surviving name at its first position.
-      -- The occurrences' types may resolve differently — a pair
+      -- The occurrences' types may resolve differently (a pair
       -- meeting inside a shared constructor teaches the checker
-      -- nothing — so which one the scope records matters.
+      -- nothing), so which one the scope records matters.
       scope0 =
         Map.fromListWith
           (\_ old -> old)
@@ -694,10 +688,9 @@ genRule univ adts cls sigList ix = do
           | h <- NE.toList heads_
           ]
       -- A head variable is tainted when the position it was matched at
-      -- is willing to hold an unbound term — including one nested
+      -- may hold an unbound term. That includes a variable nested
       -- inside such a position, since matching a structured pattern
-      -- against a partly instantiated value binds free variables just
-      -- as readily.
+      -- against a partly instantiated value binds free variables too.
       tainted =
         Set.fromList
           [ v.name
@@ -784,10 +777,10 @@ taintedAll ctx seed items = foldl step seed items
 
 -- | One head occurrence.
 --
--- It allocates the declaration's own rigid variables /fresh/ — \"each
+-- It allocates the declaration's own rigid variables /fresh/ (\"each
 -- rule-head occurrence allocates its own rigid variables, even between
--- two occurrences of the same constraint\" (§Rigid and flexible type
--- variables) — because the store is a heterogeneous multiset and
+-- two occurrences of the same constraint\", §Rigid and flexible type
+-- variables), because the store is a heterogeneous multiset and
 -- nothing makes two occurrences agree unless matching does.
 genHead ::
   [AdtDef] ->
@@ -833,13 +826,12 @@ genHead adts cls sigList hIx sk = do
 -- At a /bare rigid/ target they are evidence. A literal pins the
 -- skolem to that literal's type; a pattern of a determining type pins
 -- it to that type constructor applied at __fresh rigid__ parameters (a
--- list pattern there is dead code, so it is never drawn). The
--- freshness and the rigidity are both load-bearing: @typecheck_match_beta_rigid@
+-- list pattern there is dead code, so it is never drawn). Both the
+-- freshness and the rigidity matter: @typecheck_match_beta_rigid@
 -- pins that the parameters a @GuardMatch@ introduces are rigid, not
 -- flexible, so a body may not then treat the field as a concrete type.
--- Getting that wrong here is the drift this test exists to catch, so
--- the generator does exactly what the spec says and lets the checker
--- disagree if it will.
+-- This test exists to catch drift on that point, so the generator does
+-- what the spec says and lets the checker disagree if it will.
 --
 -- Threads the skolem state because a pin at one argument position is
 -- visible to the next: @c(X, 5)@ at @c(T, T)@ types @X@ as @int@.
@@ -939,16 +931,16 @@ data PatEnv = PatEnv
 varName :: [Int] -> Text
 varName path = "V" <> T.intercalate "_" (map tshow (reverse path))
 
--- | Maybe rename one pattern variable to another — possibly in a
+-- | Maybe rename one pattern variable to another, possibly in a
 -- different head. The repeated variable becomes an implicit equality
 -- once the compiler puts the rule in head normal form, which puts the
 -- rule through the checker's @GuardEqual@ path.
 --
 -- When both positions are rigid this is the skolem merge that makes
--- multi-head idioms over a polymorphic constraint check at all —
--- transitivity of a @leq(T, T)@ and its like. Performing the rename
--- therefore performs the merge, so the rest of the rule is generated
--- under the same identification the checker will make.
+-- multi-head idioms over a polymorphic constraint check at all
+-- (transitivity of a @leq(T, T)@ and its like). Performing the rename
+-- performs the merge, so the rest of the rule is generated under the
+-- same identification the checker will make.
 --
 -- A pair that identifies a rigid position with a concretely typed one
 -- /pins/ the skolem, and is recorded as such: the checker reaches it
@@ -957,7 +949,7 @@ varName path = "V" <> T.intercalate "_" (map tshow (reverse path))
 -- bounded by what value equality proves (§What evidence does): a
 -- non-parametric type pins exactly; a parametric application pins
 -- only its constructor, at fresh skolems; and a pair meeting inside
--- a shared constructor teaches the checker nothing — the store
+-- a shared constructor teaches the checker nothing: the store
 -- instance is then forced to agree ('skForce') without the static
 -- model learning it.
 --
@@ -999,13 +991,13 @@ maybeAlias cls sk hs
     alias a =
       pure (fmap (renameHead a.renamed a.keep) hs, notePins sk a.env)
     vs = concatMap (headVars sk) (NE.toList hs)
-    -- 'eqUnifySTy' is the checker's own @GuardEqual@ discipline —
-    -- skolem merges and pins go into the static model, parameter
-    -- identifications into the runtime forcings — so a pair it
+    -- 'eqUnifySTy' is the checker's own @GuardEqual@ discipline
+    -- (skolem merges and pins go into the static model, parameter
+    -- identifications into the runtime forcings), so a pair it
     -- accepts is a pair the checker accepts /and/ the instance
     -- generator can arrange a firing for. A pair it refuses (an
-    -- outermost-constructor mismatch, a forcing conflict) is simply
-    -- not offered.
+    -- outermost-constructor mismatch, a forcing conflict) is not
+    -- offered.
     pairs =
       [ Alias {keep = a.name, renamed = b.name, env = sk'}
       | a <- vs,
@@ -1034,11 +1026,11 @@ maybeAlias cls sk hs
         ( Map.toList (Map.difference after.skBind sk.skBind)
             ++ Map.toList (Map.difference after.skForce sk.skForce)
         )
-    -- Pairs that genuinely constrain a rigid variable — a merge or
-    -- pin the checker performs, or a parameter forcing it
-    -- deliberately does not — as against two positions that already
-    -- had the same concrete type. Drawn uniformly the latter swamp
-    -- the former — there are many more concrete positions. The skolem
+    -- Pairs that constrain a rigid variable (a merge or pin the
+    -- checker performs, or a parameter forcing it deliberately does
+    -- not), as against two positions that already had the same
+    -- concrete type. Drawn uniformly the latter swamp the former,
+    -- since there are many more concrete positions. The skolem
     -- merge is taken outright above ('skMerges'); the split remains
     -- so pins and forcings are still preferred over plain aliases.
     (merging, plain) =
@@ -1108,19 +1100,19 @@ data Guarded = Guarded {guards :: [Expr], ctx :: Ctx}
 --
 -- Only @integer@ and @boolean@: @float@ and @string@ are outside the
 -- fragment, and @atom@, @var@, @nonvar@ and @ground@ are explicitly
--- /not/ evidence forms (§Non-forms) — the first because nullary
+-- /not/ evidence forms (§Non-forms): the first because nullary
 -- constructors inhabit many types, the others because their success
 -- entails a boundness fact rather than a typing one.
 --
--- Pinning here is what unlocks concrete and overloaded operations at
--- that variable for the guards to the right and the whole body, so
--- generating these /before/ the ordinary guards is load-bearing rather
--- than cosmetic: evidence is positional.
+-- Pinning here unlocks concrete and overloaded operations at that
+-- variable for the guards to the right and the whole body, so these
+-- must be generated /before/ the ordinary guards: evidence is
+-- positional.
 --
 -- The candidates are bare unpinned skolems only. A predicate at an
 -- already-concrete variable is either redundant (if it agrees) or a
 -- contradiction (if it does not), and a contradiction makes the rule
--- dead code — YCHR-20104, which the oracle treats as a failure.
+-- dead code (YCHR-20104), which the oracle treats as a failure.
 genEvidenceGuards :: Ctx -> Gen Guarded
 genEvidenceGuards ctx0
   | null (candidates ctx0) = pure (Guarded [] ctx0)
@@ -1167,7 +1159,7 @@ genEvidenceGuards ctx0
         -- And a bounded parameter can only be pinned where its class
         -- has an instance (see 'pinOk'). With neither predicate
         -- allowed there is nothing to draw, so the variable is not a
-        -- candidate at all — this list and the draw below must agree.
+        -- candidate: this list and the draw below must agree.
         any (pinOk ctx.ctxClasses ctx.ctxBounded s) predTys
       ]
     predTys = [SCon CInt [], SCon CBool []]
@@ -1184,8 +1176,8 @@ data RigidVar = RigidVar {name :: Text, skolem :: Skolem}
 -- This is the discipline @docs\/reference\/type-system.md@
 -- §No mode checking prescribes, and the only reason the open regime
 -- can do anything with a stored-unbound value beyond passing it on:
--- @nonvar(X)@ fails on a free variable, so the rule simply does not
--- fire until something binds it, and reactivation retries it then.
+-- @nonvar(X)@ fails on a free variable, so the rule does not fire
+-- until something binds it, and reactivation retries it then.
 --
 -- Deliberately __not__ evidence: its success entails that a term holds
 -- a value, not what type that value has, so it pins no skolem and the
@@ -1218,7 +1210,7 @@ genModeGuards ctx0
 -- | A rule guard, anchored on a head variable whenever one is in scope.
 --
 -- A conjunct that mentions no variable is a compile-time constant, and a
--- constant-false one makes the rule unconditionally dead — which costs a
+-- constant-false one makes the rule unconditionally dead. That costs a
 -- whole test iteration, since a rule that never fires runs none of the
 -- observations that carry the property. Generating the guard freely gave
 -- a closed conjunct 64% of the time (guards like @is_zero(3)@), because
@@ -1229,11 +1221,11 @@ genModeGuards ctx0
 -- The anchor is drawn from the variables that some predicate can /say
 -- something about/ when there are any. A generated algebraic type has no
 -- predicate over it, so its only test is an equality against a value
--- drawn independently — which is false almost every time, and so just
--- relocates the dead-rule problem from constant-false to
--- improbably-true. A rigid-typed variable is in the same position, with
--- the extra restriction that the opposite operand has to come from
--- somewhere: only another variable at that same rigid type will do.
+-- drawn independently, which is false almost every time and only moves
+-- the dead-rule problem from constant-false to improbably-true. A
+-- rigid-typed variable is in the same position, with the extra
+-- restriction that the opposite operand has to come from somewhere:
+-- only another variable at that same rigid type will do.
 genGuard :: Ctx -> Gen Expr
 genGuard ctx
   | null anchors = genNonVarAt ctx 2 (gToS gBool)
@@ -1275,16 +1267,14 @@ genGuard ctx
     anchorable n t =
       inhabited (withoutVar ctx n) t || not (null (classesAt ctx t))
     -- A type some predicate can say something about. A generated
-    -- algebraic type has none, so its only test is an equality against
-    -- an independently drawn value — false almost every time, which
-    -- relocates the dead-rule problem rather than fixing it.
+    -- algebraic type has none (see the haddock of 'genGuard').
     --
     -- A /rigid/ type counts when an ambient signature covers it: the
     -- bound puts an overloaded predicate in scope at exactly that
     -- variable, which is the one thing that can be said about a rigid
-    -- value beyond equality. Leaving it out of this list is what kept
-    -- \"an overloaded call at a rigid type\" — the shape bounded
-    -- polymorphism exists for — at 1% of programs.
+    -- value beyond equality. Leaving it out of this list kept
+    -- \"an overloaded call at a rigid type\" (the shape bounded
+    -- polymorphism exists for) at 1% of programs.
     hasPredicate t =
       t
         `elem` [ gToS gInt,
@@ -1322,15 +1312,15 @@ genGuardOn ctx n t =
     -- Only when the opposite operand can be built with the anchor out
     -- of scope. An anchor admitted purely because a unary class call
     -- applies to it has no second value of its own type, so equality
-    -- is not available there — 'anchorable' lets it through on the
-    -- strength of 'classTests' alone.
+    -- is not available there: 'anchorable' lets it through because
+    -- of 'classTests' alone.
     eqTests
       | inhabited inner t = [EEq t v <$> sub t, EEq t <$> sub t <*> pure v]
       | otherwise = []
     -- An overloaded predicate on the anchor. At a rigid anchor this is
     -- the only test other than equality, and it exists only because a
-    -- @requiring@ clause put the signature in scope — so it outweighs
-    -- equality rather than tying with it.
+    -- @requiring@ clause put the signature in scope, so it outweighs
+    -- equality.
     classTests = [pure (EClass cn [v]) | cn <- classesAt ctx t]
     intTests e =
       [ ECmp <$> genCmp <*> pure e <*> sub (gToS gInt),
@@ -1386,17 +1376,16 @@ genBind (Binds acc ctx) i = do
 -- | A rule that exists only to bind a store-resident variable.
 --
 -- The gated binding inside an ordinary rule ('genGatedBind') is the
--- faithful shape, but it lands on a rule that also has to /fire/ —
--- match every head, pass every guard — and measured, that put the
--- interleaving in about 2% of programs. Which is to say: the open
--- property was green and almost never open.
+-- faithful shape, but it lands on a rule that also has to /fire/
+-- (match every head, pass every guard). Measured, that put the
+-- interleaving in about 2% of programs: the open property was green
+-- and almost never open.
 --
 -- So one rule per program is planted for the job: a single head on a
 -- constraint with a position willing to hold nothing, no guard but the
 -- @unifiable@ gate, and a body that binds. It fires as soon as the
 -- carrier is in the store, so a value the goal stored without one
--- reliably acquires one — from a different unit than stored it, which
--- is the whole point.
+-- reliably acquires one, from a different unit than stored it.
 --
 -- Simplification rather than propagation: the carrier is consumed, so
 -- the rule cannot interact with the rest of the program beyond the one
@@ -1474,18 +1463,18 @@ data GatedBind = GatedBind {guards :: [Expr], items :: [BodyItem]}
 --
 -- This is what the open regime exists to produce. A constraint was
 -- stored holding a term with no value; this rule matches it, and its
--- body binds that very term — so the value arrives from a different
--- unit than the one that stored it, which is the store interleaving
--- §No mode checking describes and the reason a query variable can come
--- back holding something at all.
+-- body binds that very term. So the value arrives from a different
+-- unit than the one that stored it: this is the store interleaving
+-- §No mode checking describes, and the reason a query variable can
+-- come back holding something.
 --
--- The @unifiable@ guard is what keeps the oracle strict: a failed body
--- @=@ is a hard runtime error, and one indistinguishable from a real
--- fault. Guards are pure and nothing between the guard and the body
--- runs, so the trial unification decides exactly the question the body
--- asks. The right-hand side is a /closed/ term for the same reason:
--- a compound mentioning a free variable would be evaluated by
--- @unifiable@'s own argument position.
+-- The @unifiable@ guard keeps the oracle strict: a failed body @=@ is
+-- a hard runtime error, indistinguishable from a real fault. Guards
+-- are pure and nothing between the guard and the body runs, so the
+-- trial unification decides exactly the question the body asks. The
+-- right-hand side is a /closed/ term for the same reason: a compound
+-- mentioning a free variable would be evaluated by @unifiable@'s own
+-- argument position.
 genGatedBind :: Ctx -> Gen GatedBind
 genGatedBind ctx
   | null cands = pure (GatedBind [] [])
@@ -1498,7 +1487,7 @@ genGatedBind ctx
               st <- genClosedSTermAt c.ground
               -- The taint is deliberately /not/ cleared. The variable is
               -- bound from this body item onward, but the guard-position
-              -- observations sit to its left, where it is still free —
+              -- observations sit to its left, where it is still free,
               -- and one taint set serves both. Leaving it tainted is
               -- the conservative reading: it only narrows what the
               -- items after it may do with the variable.
@@ -1537,7 +1526,7 @@ genClosedSTermAt (GTy c as) = case c of
 
 -- | A closed structural term read as an expression. Total only because
 -- the term is closed: it mentions no variable, so nothing here has to
--- decide whether a variable position evaluates — and a cons tail is
+-- decide whether a variable position evaluates, and a cons tail is
 -- always itself a list, so it reads back as a list literal. Anything
 -- else is an 'error' rather than a silent drop: this expression is the
 -- @unifiable@ gate for the body item built from the same term, and the
@@ -1627,7 +1616,7 @@ genExprAt ctx d ty =
 -- | 'Gen.frequency' with the precondition spelled out.
 --
 -- An empty alternative list means a caller asked for a value at a type
--- nothing here can build — an 'inhabited' violation. Reporting the type
+-- nothing here can build (an 'inhabited' violation). Reporting the type
 -- and the scope turns that from "used with empty list" into a
 -- diagnosis, and an 'error' rather than a silent fallback is the same
 -- discipline 'patVars' uses: a fallback would quietly generate
@@ -1649,9 +1638,9 @@ freqOr ctx who ty alts
 -- Used for @is@ right-hand sides and goal probes: @R is X@ with a
 -- syntactically variable right-hand side widens to @any@ and would
 -- leave the fragment under test. At a bare rigid type the /only/
--- non-variable form available is @copy_term@ — there is no literal and
--- no constructor at an unknown type — which is why the prelude's one
--- unbounded polymorphic function earns its place in the fragment.
+-- non-variable form available is @copy_term@ (there is no literal and
+-- no constructor at an unknown type), which is why the prelude's one
+-- unbounded polymorphic function is in the fragment.
 genExprRoot :: Ctx -> STy -> Gen Expr
 genExprRoot ctx ty = genNonVarAt ctx 2 ty
 
@@ -1671,7 +1660,7 @@ genNonVarAt ctx d ty =
 
 -- | The alternatives that build a value of a type out of its own
 -- structure: a literal, a list, a constructor application. Empty at a
--- bare rigid type, which is exactly what makes that case special.
+-- bare rigid type, which is what makes that case special.
 structAlts :: Ctx -> Int -> STy -> [Gen Expr]
 structAlts ctx d ty = case stripSTy ctx.ctxSk ty of
   SSk _ -> []
@@ -1698,8 +1687,8 @@ genCtorExpr ctx d def args c =
 
 -- | The alternatives that come from the fixed predicate library and
 -- the prelude. All monomorphic except @copy_term@, so they are
--- available only at the types the library covers — which is the
--- concrete part of the fragment.
+-- available only at the types the library covers, the concrete part
+-- of the fragment.
 richAlts :: Ctx -> Int -> STy -> [Gen Expr]
 richAlts ctx d ty
   | ty' == gToS gInt =
@@ -1738,7 +1727,7 @@ richAlts ctx d ty
     eqAlt = do
       t <- pickTarget ctx
       -- Ask-equality never evaluates: it compares structure, and two
-      -- distinct free variables simply come back unequal. So this is
+      -- distinct free variables come back unequal. So this is
       -- one of the few places a possibly-unbound variable may appear.
       let anyVs = varsAtAny ctx t
       Gen.frequency
@@ -1747,11 +1736,10 @@ richAlts ctx d ty
                | length anyVs > 1
                ]
         )
-    -- An overloaded predicate at a type the site can actually call it
-    -- at. At a ground type that means a declared instance; at a rigid
-    -- one it means an ambient signature, which is the whole point of a
-    -- @requiring@ clause and the only way an overloaded operation
-    -- reaches a rigid type at all.
+    -- An overloaded predicate at a type the site can call it at: a
+    -- declared instance at a ground type, an ambient signature at a
+    -- rigid one. The latter is what a @requiring@ clause is for, and
+    -- the only way an overloaded operation reaches a rigid type.
     classAlts =
       [ EClass n . (: []) <$> genExprAt ctx (d - 1) at
       | at <- callableTargets,
@@ -1769,8 +1757,8 @@ genSTermAt :: Ctx -> Int -> STy -> Gen STerm
 genSTermAt ctx d ty = freqOr ctx "genSTermAt" ty (varAlt ++ structs)
   where
     -- Structural: @=@ evaluates neither operand, so a term holding no
-    -- value yet is fine here — and passing one on is how the open
-    -- regime moves an unbound value around at all.
+    -- value yet is fine here, and passing one on is how the open
+    -- regime moves an unbound value around.
     vs = [SVar n t | EVar n t <- varsAtAny ctx ty]
     varAlt = [(2, Gen.element vs) | not (null vs)]
     sub = genSTermAt ctx (d - 1)
@@ -1820,7 +1808,7 @@ genClosedLeafAt (GTy c as) = case c of
 -- | 2–6 goal tells with closed arguments, plus 0–2 probes.
 --
 -- A goal that lands in a gap between every head pattern makes the whole
--- program dead weight — the rule bodies, and with them the observations
+-- program dead weight: the rule bodies, and with them the observations
 -- that carry the property, never run. So the goal is biased towards
 -- firing something, in two ways. Usually it instantiates one whole rule
 -- head at once ('genRuleInstance'), which is the only way a join or an
@@ -1866,8 +1854,8 @@ genGoal univ adts cls sigList rs = do
           ctxTainted = Set.empty
         }
     -- The whole head of one rule, matched exactly. Dropping it
-    -- occasionally keeps the free path — and the programs where nothing
-    -- matches at all — represented. Drawn independently of the free
+    -- occasionally keeps the free path (and the programs where nothing
+    -- matches at all) represented. Drawn independently of the free
     -- tells: making the free count depend on how many seeded tells came
     -- back would mean shrinking the seed adds free tells, which is how
     -- a shrink plateaus.
@@ -1884,8 +1872,8 @@ genGoal univ adts cls sigList rs = do
     -- ground, so that means a declared instance of the named class.
     -- An empty intersection would mean an unsatisfiable bound, which
     -- is a generator bug, not a program the fragment contains (see
-    -- 'boundedTargets') — so it fails loudly rather than quietly
-    -- emitting a goal the query type-check rejects (YCHR-60012).
+    -- 'boundedTargets'), so it fails loudly instead of emitting a
+    -- goal the query type-check rejects (YCHR-60012).
     goalTargets s v = case [b | b <- s.sigBounds, b.bsTv == v] of
       [] -> filter determinedG univ
       bs -> case foldr (intersectBy) univ (map instancesOf bs) of
@@ -1935,7 +1923,7 @@ genGoal univ adts cls sigList rs = do
     -- At a position willing to hold an unbound term, sometimes pass a
     -- fresh query variable instead of a value. The runtime allocates
     -- it, the constraint is stored holding nothing, and whatever binds
-    -- it later does so from a different unit — which is the whole
+    -- it later does so from a different unit. That is the whole
     -- store-interleaving shape, arranged with one draw.
     --
     -- Names are positional so they are unique without a counter, and
@@ -1990,18 +1978,18 @@ genRuleInstance univ cls r = do
   where
     -- Grounding resolves under the runtime view: the parameter
     -- identifications an alias forces ('skForce') constrain which
-    -- instances can actually fire the rule, even though the checker
-    -- model deliberately does not know them. Only this function may
-    -- look through the forcings — every typing decision upstream
-    -- uses the plain env.
+    -- instances can fire the rule, even though the checker model
+    -- deliberately does not know them. Only this function may look
+    -- through the forcings: every typing decision upstream uses the
+    -- plain env.
     rt = runtimeView r.ruleSk
     -- The tells this produces are use sites, so a skolem standing for
     -- a bounded parameter may only be grounded at a declared instance
-    -- of the named class — otherwise the goal it builds cannot
+    -- of the named class. Otherwise the goal it builds cannot
     -- discharge the bound and the program is rejected before it runs.
     -- No instance at all would mean an unsatisfiable bound, which is
     -- a generator bug (see 'boundedTargets'), so it fails loudly
-    -- rather than quietly building that rejected goal.
+    -- instead of building that rejected goal.
     targetsFor sk = case [b.cls | b <- boundedSkolems, b.skolem == sk] of
       [] -> filter determinedG univ
       names -> case [t | t <- univ, all (isInstance t) names] of
@@ -2049,7 +2037,7 @@ data ArgPos = ArgPos Text Int
 -- | Head patterns harvested from the generated rules, keyed by the
 -- constraint symbol and argument position they were found at.
 --
--- Keying by position rather than by type is what makes the goal bias
+-- Keying by position rather than by type makes the goal bias
 -- effective: a head like @c1(0, red)@ only matches a tell that hits
 -- /both/ positions, and a pool keyed by type alone would draw the @0@
 -- for the @red@ slot as readily as for its own.
@@ -2076,7 +2064,7 @@ seedMap rs =
 -- | A closed expression matching a head pattern, with each variable and
 -- wildcard hole filled by a value of the hole's own type.
 --
--- Instantiating /partial/ patterns is what lets the goal bias reach
+-- Instantiating /partial/ patterns lets the goal bias reach
 -- shapes like @[7 | T]@ or @circle(R)@. Harvesting only fully-closed
 -- patterns left 38% of the structured head positions with no candidate
 -- at all, and a goal that misses one head position never fires the rule.

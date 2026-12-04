@@ -1,14 +1,14 @@
 % A Curry-style simply-typed lambda-calculus type inferencer, written
-% entirely in CHR.
+% in CHR.
 %
 % This is the CHR half of an end-to-end embedding example: the Haskell
 % driver in examples/stlc/Main.hs encodes lambda terms as CHR terms,
 % tells `typecheck/2`, and decodes the inferred type (or the type errors)
 % back into Haskell values through YCHR.Convert.
 %
-% Type inference *is* constraint solving, so it maps directly onto CHR:
-%   - a fresh type variable is just an unbound logical variable, created
-%     for free whenever a rule body mentions a new variable;
+% Type inference is constraint solving, so it maps directly onto CHR:
+%   - a fresh type variable is an unbound logical variable, created
+%     whenever a rule body mentions a new variable;
 %   - unification of type structures is a handful of simplification rules;
 %   - the typing context and the accumulated errors live in the store.
 %
@@ -30,16 +30,16 @@
 :- module(stlc, [typecheck/2, type(expr/0)]).
 :- use_module(library(prelude)).
 
-% The object language is *host-supplied data*: the Haskell driver builds
-% these compounds and passes them in. It is a declared type, and it is
-% exported, precisely so that goal arguments built by the host are
-% canonicalized to `stlc:evar`, `stlc:lam`, ... — the same qualified
-% form the rule heads below were compiled to.
+% The object language is host-supplied data: the Haskell driver builds
+% these compounds and passes them in. The type is declared and exported
+% so that goal arguments built by the host are canonicalized to
+% `stlc:evar`, `stlc:lam`, ..., the qualified form the rule heads below
+% are compiled to.
 %
 % The variable node is `evar`, not `var`: the prelude declares a
 % `var/1` function, and a data constructor may not share a bare name
-% with a visible function (YCHR-20020). The guards below want that
-% prelude function, so the constructor is the side that moves.
+% with a visible function (YCHR-20020). The guards below use that
+% prelude function, so the constructor gets the other name.
 :- chr_type expr ---> evar(string)
                     ; lam(string, expr)
                     ; app(expr, expr)
@@ -170,8 +170,8 @@ bind_ok     @ bind_ty(V, Ty) <=> V = Ty.
 % ==========================================================================
 %
 % Errors are prepended, so a program with several of them collects them in
-% reverse (most-recent-first) order. That is invisible here — every demo
-% raises at most one — but worth knowing before extending this.
+% reverse (most-recent-first) order. It does not show here, since every
+% demo raises at most one.
 
 accumulate @ report_error(E), errors(Es) <=> errors([E | Es]).
 collect_es @ collect(Out), errors(Es) <=> Out = Es.
