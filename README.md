@@ -76,75 +76,29 @@ in this repository and is **not** shipped with the Hackage package, so
 `-t scheme` currently requires a source checkout — see the
 [Scheme REPL guide](https://github.com/lortabac/ychr/blob/master/docs/how-to/scheme-repl.md).
 
-## Using YCHR as a Haskell library
-
-Compile a `.chr` module from your own program, feed it Haskell values,
-decode the answers back.
-
-```
-build-depends: ychr
-```
-
-```haskell
-{-# LANGUAGE OverloadedStrings #-}
-import Resources (stdlib) -- the embedded resources, see below
-import System.IO (hPutStr, stderr)
-import YCHR
-
-main :: IO ()
-main = do
-  result <- compileFiles stdlib True ["Order.chr"]
-  case result of
-    Left err -> hPutStr stderr (displayError err)
-    Right (cp, _warnings) -> do
-      r <- runQueryCompiled cp goal "R"
-      print (r :: Either ConvertError Int)
-  where
-    goal = CompoundTerm (Unqualified "compute") [VarTerm "R"]
-```
-
-`stdlib` is the parsed standard library, and it is an explicit input:
-the library embeds nothing at compile time. A build that wants the
-bundled libraries supplies their sources — see
-[the embedding guide](https://github.com/lortabac/ychr/blob/master/docs/how-to/embed-a-chr-module.md#5-supplying-the-resources)
-for a ready-made `Resources.hs`. The type-checker is the other explicit
-input, needed only by programs that type-check.
-
-Compile once, query `cp` as often as you like. `import YCHR` covers
-compiling, querying and marshalling (`ToTerm` / `FromTerm`); Haskell
-functions are exposed to CHR as host calls.
-
-- [Embedding a CHR module](https://github.com/lortabac/ychr/blob/master/docs/how-to/embed-a-chr-module.md) —
-  worked example: a lambda-calculus type inferencer in CHR, driven from
-  Haskell.
-- [Value conversion](https://github.com/lortabac/ychr/blob/master/docs/reference/convert.md) —
-  `ToTerm` / `FromTerm`, typed queries.
-- [Host functions](https://github.com/lortabac/ychr/blob/master/docs/reference/convert.md#registering-host-functions) —
-  calling Haskell from CHR.
-- [Haskell DSL](https://github.com/lortabac/ychr/blob/master/docs/reference/dsl.md) —
-  build programs as Haskell values instead of parsing `.chr` source.
-
-Modules under `YCHR.Internal` are not covered by the package version
-policy.
-
 ## Documentation
 
-[`docs/`](https://github.com/lortabac/ychr/tree/master/docs) follows
-[Diátaxis](https://diataxis.fr/):
-[tutorials](https://github.com/lortabac/ychr/tree/master/docs/tutorials),
-[how-to guides](https://github.com/lortabac/ychr/tree/master/docs/how-to),
-[reference](https://github.com/lortabac/ychr/tree/master/docs/reference)
-(language, type system, search, REPL, DSL, conversion, abstract VM) and
-[explanation](https://github.com/lortabac/ychr/tree/master/docs/explanation).
-Index: [`docs/README.md`](https://github.com/lortabac/ychr/blob/master/docs/README.md).
-Status: [`docs/roadmap.md`](https://github.com/lortabac/ychr/blob/master/docs/roadmap.md).
-Standard library: [`libraries/`](https://github.com/lortabac/ychr/tree/master/libraries).
+- **New to CHR?** Start with the
+  [tutorials](https://github.com/lortabac/ychr/tree/master/docs/tutorials).
+- **Already know CHR?** Go to the
+  [language reference](https://github.com/lortabac/ychr/blob/master/docs/reference/language.md).
 
-Contributor docs:
-[`dev-docs/`](https://github.com/lortabac/ychr/tree/master/dev-docs),
-starting with
-[PROJECT.md](https://github.com/lortabac/ychr/blob/master/dev-docs/PROJECT.md)
-(architecture and compilation scheme).
+### More
+
+- [Full index](https://github.com/lortabac/ychr/blob/master/docs/README.md)
+  of the user docs.
+- [How-to guides](https://github.com/lortabac/ychr/tree/master/docs/how-to):
+  host functions, embedding in Haskell, the Scheme REPL, the web
+  playground.
+- [Reference](https://github.com/lortabac/ychr/tree/master/docs/reference):
+  type system, macros, search, REPL, Haskell API, abstract VM.
+- [What is CHR?](https://github.com/lortabac/ychr/blob/master/docs/explanation/what-is-chr.md)
+- [Standard library](https://github.com/lortabac/ychr/tree/master/libraries)
+- [Roadmap](https://github.com/lortabac/ychr/blob/master/docs/roadmap.md)
+- [Contributor docs](https://github.com/lortabac/ychr/tree/master/dev-docs),
+  starting with
+  [PROJECT.md](https://github.com/lortabac/ychr/blob/master/dev-docs/PROJECT.md)
+  (architecture and compilation scheme).
 
 ## License
 

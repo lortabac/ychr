@@ -169,9 +169,7 @@ runQueryCompiled
 ```
 
 `runQueryCompiledWith` and `runQueryCompiledWithHostCallRegistry`
-mirror `runQueryWith` / `runQueryWithHostCallRegistry`. Examples:
-[README §Library](../../README.md#using-ychr-as-a-haskell-library)
-(compile once, query many) and
+mirror `runQueryWith` / `runQueryWithHostCallRegistry`. Example:
 [embed a CHR module](../how-to/embed-a-chr-module.md) with
 [`examples/stlc/`](../../examples/stlc/).
 
