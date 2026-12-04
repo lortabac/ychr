@@ -71,7 +71,6 @@ Haskell and Scheme, unless noted.
 - [x] Selective constraint reactivation
 - [x] Step limits (Haskell only)
 - [x] Store introspection
-- [ ] Meta-programming
 
 ## REPL
 
