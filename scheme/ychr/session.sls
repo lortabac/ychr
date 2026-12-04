@@ -1,4 +1,4 @@
-;;;; CHR session record — bundles all mutable runtime state.
+;;;; CHR session record: all the mutable runtime state.
 (library (ychr session)
   (export make-session
           %make-session-record
@@ -184,8 +184,7 @@
             (immutable alt-type session-alt-type)
             (immutable owner session-owner)))
 
-  ;; The two accessors the rest of the runtime had before the counters
-  ;; moved into a shared record. A fork shares the caller's counters, so
+  ;; Counter accessors. A fork shares the caller's counters record, so
   ;; these read and write through that one object.
   (define (session-var-id s) (counters-var-id (session-counters s)))
   (define (session-var-id-set! s n)

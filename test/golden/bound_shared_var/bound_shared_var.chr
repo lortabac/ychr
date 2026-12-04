@@ -7,8 +7,8 @@ g(X, _) -> X.
 
 % f's bound substitutes to g(int, string) -> int at the call below.
 % The declared g(A, A) -> A shares A across positions, so no
-% substitution satisfies it; per-position consistency checking used
-% to discharge this bound silently.
+% substitution satisfies it. A per-position consistency check would
+% discharge this bound silently.
 :- function (f(T, U) -> T) requiring (g(T, U) -> T).
 f(X, _) -> X.
 

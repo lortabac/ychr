@@ -2,12 +2,11 @@
 
 The style guide asks authors to keep Haskell source lines at roughly 90
 characters or fewer. ``ormolu`` does not enforce a hard limit, so this
-test acts as the backstop: it fails if any tracked Haskell file has a
-line longer than ``MAX_LINE_LENGTH`` characters.
+test is the backstop: it fails if any tracked Haskell file has a line
+longer than ``MAX_LINE_LENGTH`` characters.
 
-Each Haskell file is parametrized as its own test case so failures
-point directly at the offending file. The reported line numbers list
-every violation in that file in one shot.
+Each Haskell file is its own test case, so a failure names the file and
+lists every offending line in it.
 """
 
 import os

@@ -32,7 +32,7 @@ t(empty_l, R)    <=> R is "" < "a".
 t(case_order, R) <=> R is "Z" < "a".
 t(unicode, R)    <=> R is "cafe" < "café".
 
-% `max/2` and `min/2` are `requiring '>='(T, T) -> bool`, so the new
+% `max/2` and `min/2` are `requiring '>='(T, T) -> bool`, so the string
 % signature makes them work on strings too, with no change of their own.
 :- chr_constraint m(tags, string).
 m(lt, R)         <=> R is min("pear", "apple").

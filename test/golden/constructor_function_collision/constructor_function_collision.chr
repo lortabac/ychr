@@ -12,7 +12,7 @@
 %
 % The equation below does reference 'foo', and YCHR-20020 still stays
 % quiet: its check suppresses itself whenever one module supplies both
-% sides, precisely so this error is what the user sees.
+% sides, so that this error is what the user sees.
 :- chr_type t ---> foo ; bar.
 
 :- function foo/1.

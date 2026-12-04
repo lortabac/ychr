@@ -4,11 +4,11 @@
 -- Module      : YCHR.Internal.Compile.Occurrences
 -- Description : Pre-pass that collects and numbers head occurrences.
 --
--- This module owns the first phase of the CHR-to-VM compiler: walking
--- every rule head and producing, for each constraint type, a top-down
--- list of 'Occurrence' records numbered as required by the refined
--- operational semantics ωr (paper §2.2, Fig. 2). The result is a single
--- 'OccurrenceMap' that the rest of 'YCHR.Internal.Compile' consumes.
+-- The first phase of the CHR-to-VM compiler: walk every rule head and
+-- produce, for each constraint type, a top-down list of 'Occurrence'
+-- records numbered as required by the refined operational semantics ωr
+-- (paper §2.2, Fig. 2). The result is a single 'OccurrenceMap' that
+-- the rest of 'YCHR.Internal.Compile' consumes.
 --
 -- See Note [Occurrence numbering order] and Note [Anonymous rule names]
 -- at the bottom of this file for the ordering and numbering choices.

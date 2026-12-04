@@ -16,8 +16,8 @@ apply2(F, X, Y) -> '$call'(F, X, Y).
 
 % Bound unsatisfied via a function *reference*: the value args ground
 % A := string, so the discharged bound is gt(string, string) -> bool,
-% which has no declared signature. Regression test for the bug where a
-% `fun name/arity` reference never discharged its `requiring` bound
-% (the residual bound check was never reactivated once the substitution
-% type variables became ground).
+% which has no declared signature. The residual bound check has to be
+% reactivated once the substitution's type variables become ground, or
+% a `fun name/arity` reference would never discharge its `requiring`
+% bound.
 c(R) <=> R is apply2(fun mymax/2, "a", "b").

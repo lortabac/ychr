@@ -1,5 +1,5 @@
-/* The YCHR playground: two panes, a toolbar, and a REPL. No framework —
-   the page only has to move strings between two text widgets and a WASM
+/* The YCHR playground: two panes, a toolbar, and a REPL. No framework:
+   the page only moves strings between two text widgets and a WASM
    module. */
 
 :root {

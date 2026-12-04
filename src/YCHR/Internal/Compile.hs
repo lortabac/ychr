@@ -4,10 +4,9 @@
 -- Module      : YCHR.Internal.Compile
 -- Description : Transforms a desugared CHR program into a VM program.
 --
--- The Compiler is the transformation pass between the desugared
--- 'YCHR.Internal.Desugared.Program' and the abstract
--- 'YCHR.Internal.VM.Program' consumed by the backends and the
--- interpreter. It performs, in order:
+-- Compiles the desugared 'YCHR.Internal.Desugared.Program' to the
+-- 'YCHR.Internal.VM.Program' that the backends and the interpreter
+-- consume. It runs, in order:
 --
 -- 1. /Occurrence collection/: 'collectOccurrences' walks every rule head
 --    and produces, for each constraint type, a top-down list of
@@ -35,12 +34,12 @@
 --
 -- The basic compilation scheme is from paper §5.2; the Early Drop and
 -- Backjumping optimizations are from §5.3 (Listing 8). Selective
--- Constraint Reactivation is implemented at the runtime level (the
--- observer pattern in 'YCHR.Internal.Runtime.Reactivation') — this pass only emits
--- 'DrainReactivationQueue' calls after each tell-side @Unify@.
+-- Constraint Reactivation lives in the runtime (the observers in
+-- 'YCHR.Internal.Runtime.Reactivation'); this pass only emits
+-- 'DrainReactivationQueue' after each tell-side @Unify@.
 --
--- Non-obvious design choices are documented in the @Note [...]@ blocks at
--- the bottom of this file; definitions reference them by title.
+-- Non-obvious design choices are in the @Note [...]@ blocks at the
+-- bottom of this file; definitions reference them by title.
 module YCHR.Internal.Compile
   ( -- * Errors
     CompileError (..),
@@ -128,8 +127,7 @@ data SrcInfo = SrcInfo
 -- | Compile a desugared program against the given constraint-type symbol
 -- table. Returns 'Right' a 'YCHR.Internal.VM.Program' on success, or 'Left' the
 -- accumulated errors. Errors from every sub-pass are collected before
--- the function decides to fail, so callers see as much detail as
--- possible in one go.
+-- failing, so callers see them all at once.
 --
 -- See Note [extractSymbolTable placement] for why the symbol table is
 -- built by the desugarer rather than here.
@@ -178,13 +176,12 @@ compile prog symTab =
 -- the form stored on a @VTerm@) to the mangled 'funcProcName' that
 -- resolves the compiled procedure.
 --
--- The list may carry one entry per source function, which means the
--- @(functor, arity)@ key is unique by construction: the language
--- already forbids two functions of the same name and arity (an
--- @open_function@ across modules still has a single equation set
--- under the same qualified name, so it surfaces here as one entry).
--- The runtime's @Map.fromList@ would otherwise pick the last entry
--- silently.
+-- The list has one entry per source function, so the @(functor, arity)@
+-- key is unique by construction: the language forbids two functions of
+-- the same name and arity (an @open_function@ across modules still has
+-- a single equation set under the same qualified name, so it is one
+-- entry here). The runtime's @Map.fromList@ would otherwise silently
+-- keep the last entry.
 buildEvaluables :: [D.Function] -> [Evaluable]
 buildEvaluables functions =
   [ Evaluable
@@ -299,11 +296,10 @@ buildTellables prog =
 -- be right about whether that module is visible.
 --
 -- Two exported constraints of the same bare name and arity in
--- different modules are genuinely ambiguous here, and the runtime
--- reports that rather than resolving to whichever entry the map
--- happened to keep. One constraint registered under both its run-time
--- spellings — see 'buildTellables' — shares one procedure, so it stays
--- unambiguous.
+-- different modules are ambiguous here, and the runtime reports that
+-- instead of resolving to whichever entry the map kept. One constraint
+-- registered under both its run-time spellings — see 'buildTellables' —
+-- shares one procedure, so it stays unambiguous.
 buildTellablesUnqualified :: D.Program -> Map TellableKey TellableResolution
 buildTellablesUnqualified prog =
   Map.map resolve (groupByGoal candidates)
@@ -1389,7 +1385,7 @@ lookupGoalCType symTab si hcon =
 -- aborting the query. The rule does not fire; binding the variable
 -- later reactivates the constraint and retries the occurrence.
 --
--- The wrapper is emitted only when the residual can actually raise.
+-- The wrapper is emitted only when the residual can raise.
 -- A residual built purely from 'BEqual' conjuncts is ask-semantics
 -- structural equality, which is total — it answers 'False' on unbound
 -- operands rather than failing — so wrapping it would cost a catch
@@ -1426,9 +1422,9 @@ softenGuard gExpr
 -- skips candidates whose argument values do not match without ever
 -- entering the loop body.
 --
--- The @if@ guard holds only the distinctness tests that can actually
--- fail: a test comparing the partner with a constraint of a different
--- type is statically true and is dropped. See @wrapOne@ below.
+-- The @if@ guard holds only the distinctness tests that can fail: a
+-- test comparing the partner with a constraint of a different type is
+-- statically true and is dropped. See @wrapOne@ below.
 --
 -- When @occ@ has no partners the inner block is returned unchanged.
 wrapInPartnerLoops :: ConstraintType -> Occurrence -> PartnerCondMap -> [Stmt] -> [Stmt]
@@ -2138,10 +2134,9 @@ classifyEqual occ a b
 --     into per-partner index conditions ('PartnerCondMap'); the rest
 --     are compiled into a single 'And'-chained residual expression.
 --
--- The 'Maybe' 'Occurrence' parameter enables the index-condition
--- pushdown classifier when an occurrence context is available; pass
--- 'Nothing' (e.g. when compiling user-defined function equations) to
--- bypass classification — no partners exist so nothing is liftable.
+-- With an 'Occurrence', the equalities are classified for
+-- index-condition pushdown. Pass 'Nothing' when there are no partners
+-- to lift onto (e.g. when compiling user-defined function equations).
 --
 -- The 'Maybe' 'EqDispatch' parameter switches on /equation mode/, used
 -- when compiling a user-defined function's equations. It has two
@@ -2802,9 +2797,9 @@ compileFunStmt si (D.FunApply f args) = applyStmt si f args
 -- ---------------------------------------------------------------------------
 
 -- | Dispatch reactivation by constraint type.  Generates a linear
--- if-chain over all constraint types.  Each branch simply calls the
--- appropriate @activate_c@ with the suspension; argument extraction
--- is handled inside @activate_c@ itself.
+-- if-chain over all constraint types.  Each branch calls the type's
+-- @activate_c@ with the suspension; @activate_c@ extracts the
+-- arguments itself.
 --
 -- The if-chain is inherent to the VM's instruction set (no
 -- switch\/dispatch instruction); backends may optimize this to a

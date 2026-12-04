@@ -11,7 +11,7 @@ import Language.Haskell.TH.Syntax (runIO)
 import YCHR.Internal.SourceFile (readUtf8File)
 
 -- | Read a file as UTF-8 ('readUtf8File'), at GHC build time. A
--- failure calls 'reportError' (matching 'YCHR.Embedded.StdLib's
+-- failure calls 'reportError' (like 'YCHR.Embedded.StdLib's
 -- 'checkSourcesMatch') and yields empty text, so the splice still
 -- type-checks and the build fails once, with a clear message.
 readSourceTH :: FilePath -> Q Text

@@ -1,8 +1,7 @@
--- | Type-check error and warning variants. Lives in its own module so
--- that both "YCHR.Internal.TypeCheck" and "YCHR.Internal.Compile.Pipeline" can
--- refer to the types without forming an import cycle
--- ("YCHR.Internal.TypeCheck" already depends on
--- "YCHR.Internal.Compile.Pipeline" for 'CompiledProgram').
+-- | Type-check error and warning variants. They have their own module
+-- so that "YCHR.Internal.TypeCheck" and "YCHR.Internal.Compile.Pipeline"
+-- can both use them without an import cycle ("YCHR.Internal.TypeCheck"
+-- depends on "YCHR.Internal.Compile.Pipeline" for 'CompiledProgram').
 module YCHR.Internal.TypeCheck.Error
   ( TypeCheckError (..),
     ConstructorDecl (..),
@@ -28,7 +27,7 @@ data TypeCheckError
     -- use-site arity, and the declared arity. Constructors are
     -- name-only in YCHR's type system, so the declared arity is
     -- part of a constructor's identity and any mismatch is an
-    -- error rather than a fall-through to @any@.
+    -- error, not a fall-through to @any@.
     ConstructorArityMismatch Text Int Int
   | -- | A use site of a bounded function or constraint infers a
     -- substitution whose required signatures cannot be satisfied by
@@ -64,17 +63,17 @@ data ConstructorDecl = ConstructorDecl
   deriving (Show, Eq)
 
 -- | Non-fatal diagnostics reported by the type-checker pass. A
--- warning never suppresses an error; the converse does hold — a unit
--- (rule, function equation, or top-level goal) that reports an error
--- omits its warnings, so a warning always describes a unit that is
--- otherwise well-typed (see
--- @docs\/reference\/type-system.md@ §Inaccessible branches).
+-- warning never suppresses an error, but an error suppresses warnings:
+-- a unit (rule, function equation, or top-level goal) that reports an
+-- error omits its warnings. So a warning always describes a unit that
+-- is otherwise well-typed (see @docs\/reference\/type-system.md@
+-- §Inaccessible branches).
 data TypeCheckWarning
   = -- | The unit can never fire in the typed fragment: an evidence
     -- form (a refinement-predicate guard, a @GuardMatch@, or an
     -- ask-equality between head positions) contributes a typing fact
     -- that contradicts an already-known concrete type. Carries the two
-    -- contradicting types, rendered. That is dead code rather than a
+    -- contradicting types, rendered. That is dead code and not a
     -- type error, because a gradually-typed program can still reach
     -- the unit by flowing @any@-typed values into it.
     InaccessibleBranch Text Text

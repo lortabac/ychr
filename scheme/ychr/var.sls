@@ -89,18 +89,18 @@
   ;;;
   ;;; A CHR list is a native Scheme list: the cons cell
   ;;; `prelude__.`(H, T) is a pair and the nil atom `prelude__[]` is
-  ;;; `'()`. Every other compound is a `compound` record.
+  ;;; `'()`.
   ;;;
-  ;;; Every other compound is flat: its record type is a child of
+  ;;; Every other compound is a flat record: its type is a child of
   ;;; `compoundn` (the arguments as fields) for arity n <= K, or of
   ;;; `compound*` (a vector) above K. Which child depends on the
   ;;; functor's name only (see "Functor types"): a name that holds `__`
   ;;; has its own type, any other name shares one type per arity and
   ;;; keeps the functor in a field. A term has one representation only,
   ;;; so two terms of the same functor and arity always have the same
-  ;;; record type. A nullary term is an atom; the
-  ;;; one exception is the empty `compound*` `make-term` builds for a
-  ;;; nullary constraint in `write_store_to_list`.
+  ;;; record type. A nullary term is an atom; the one exception is the
+  ;;; empty `compound*` `make-term` builds for a nullary constraint in
+  ;;; `write_store_to_list`.
   ;;;
   ;;; `term?`, `term-functor`, `term-arity`, `term-arg` and `make-term`
   ;;; hide the split, so generic code sees a pair as a 2-ary
@@ -547,11 +547,12 @@
 
   ;;; Dereferencing without path compression.
   ;;;
-  ;;; Only unifiable? and unifiable-oc? use this, and they must. That check's own writes
-  ;;; are hypothetical and rolled back from a private trail, but a
-  ;;; compression write made *through* one of them touches a different
-  ;;; cell, is not on that trail, and would survive the rollback --
-  ;;; leaving a variable bound to a value the check merely supposed.
+  ;;; Only unifiable? and unifiable-oc? use this, and they must. The
+  ;;; check's own writes are hypothetical and rolled back from a private
+  ;;; trail, but a compression write made *through* one of them touches
+  ;;; a different cell, is not on that trail, and would survive the
+  ;;; rollback. That would leave a variable bound to a value the check
+  ;;; only supposed.
   ;;; For W aliased to V: the check tentatively binds V to 1, then
   ;;; dereferences W, walks W -> V -> 1, and compresses W to 1.
   ;;; Restoring V then leaves W bound to 1 and the alias destroyed,

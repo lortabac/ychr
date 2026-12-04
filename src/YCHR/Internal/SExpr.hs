@@ -135,8 +135,8 @@ readInt t = case T.uncons t of
   where
     isDigit c = c >= '0' && c <= '9'
 
--- | A token character. Includes @.@ to support float literals; tokens
--- containing @.@ are dispatched to 'SFloat' if they parse as a Double.
+-- | A token character. Includes @.@ for float literals: a token
+-- containing @.@ becomes an 'SFloat' if it parses as a Double.
 isAtomChar :: Char -> Bool
 isAtomChar c = isAlphaNum c || c == '_' || c == '-' || c == '.'
 

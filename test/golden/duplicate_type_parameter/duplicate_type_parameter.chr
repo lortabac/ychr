@@ -1,5 +1,5 @@
 :- module(duplicate_type_parameter, []).
 
-% Type parameters must be distinct; before YCHR-15019 the duplicate
-% was kept and both positions silently aliased one variable.
+% Type parameters must be distinct (YCHR-15019). A kept duplicate
+% would silently alias both positions to one variable.
 :- opaque_type both(A, A).

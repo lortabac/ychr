@@ -6,9 +6,9 @@
 % logical variable, exactly like `_X` or `Y`. `f(X)` is told while `X` is
 % still unbound, so `r`'s guard cannot decide yet and `f` is stored; the
 % later `X = 1` has to reactivate it through the observer `f` registered
-% on `X`. Written as `_` the value was the non-binding runtime wildcard:
-% it registered no observer, `X = 1` was a silent no-op, and `f` stayed
-% asleep, so `out(1)` was never told. The `named` case is the control,
+% on `X`. The non-binding runtime wildcard would register no observer:
+% `X = 1` would be a silent no-op and `f` would stay asleep, so
+% `out(1)` would never be told. The `named` case is the control,
 % spelling the same thing with a name.
 m @ go(X, R) <=> f(X), X = 1, gather(R).
 

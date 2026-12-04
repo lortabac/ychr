@@ -5,12 +5,11 @@ This document lists the features missing from MicroHs (the
 that prevent YCHR from building under `mcabal build`. The GHC build
 (`cabal build`) is unaffected.
 
-The ideal resolution is to fix each gap upstream in MicroHs. For
-those where an upstream fix is not feasible (or until one lands),
-each entry also records a YCHR-side workaround. The workarounds are
-explicitly second-best: if patching the YCHR code accumulates enough
-verbosity or special-casing to hurt readability, we may decide to drop
-MicroHs compatibility rather than carry the debt indefinitely.
+The right fix for each gap is upstream in MicroHs. Where that is not
+feasible, or until it lands, the entry also records a YCHR-side
+workaround. The workarounds are second-best: if they add enough
+verbosity or special-casing to hurt the readability of the YCHR code,
+we may drop MicroHs compatibility instead.
 
 Each entry has a concrete reproducer, an upstream fix sketch, and a
 local workaround. For the format, see `SCHEME_BACKEND_GAPS.md` —
@@ -20,38 +19,41 @@ terse, fix-shaped, removable when closed.
 
 Re-verified against upstream MicroHs `7e1f4f1f` (2026-11-20,
 `mhs` 0.17.2.0). Seven gaps are open; six have closed and been removed
-from this document (see below the table). The local workarounds for
-gaps 1, 5, 6, 8 and 10 are applied (gap 5 is the resources provider
-described below, which since `dev-docs/MICROHS_PERFORMANCE.md` option B
-decodes its two resources at build time rather than at run time; gap 8
-is one no-op modifier; gap 10 is one helper taking its argument as
-`Text` rather than as a record). Gap 11 has no YCHR-side workaround: it
-is a difference in how coarsely file-open errors are reported, not a
-crash. The reproducers for gaps 1, 2, 6, 10 and 11 were rerun at
-`7e1f4f1f` and still fail; gap 8 depends on the optparse-applicative
-pin, which did not move. At this revision a type error reads
-`type mismatch` / `expected:` / `actual:` rather than the
+from this document (see below the table).
+
+The local workarounds for gaps 1, 5, 6, 8 and 10 are applied (gap 5 is
+the resources provider described below, which decodes its two resources
+at build time, see `dev-docs/MICROHS_PERFORMANCE.md` option B; gap 8 is
+one no-op modifier; gap 10 is one helper taking its argument as `Text`
+rather than as a record). Gap 11 has no YCHR-side workaround: it is a
+difference in how coarsely file-open errors are reported, not a crash.
+
+The reproducers for gaps 1, 2, 6, 10 and 11 were rerun at `7e1f4f1f`
+and still fail; gap 8 depends on the optparse-applicative pin, which
+did not move. At this revision a type error reads `type mismatch` /
+`expected:` / `actual:` rather than the
 `Cannot satisfy constraint: X ~ Y` quoted in the older entries.
+
 No Template Haskell remains in `library ychr`, and the `ychr` executable
-has a MicroHs twin of the compile-time embedder, so `mcabal build` now
+has a MicroHs twin of the compile-time embedder, so `mcabal build`
 completes: it builds `library ychr` and `exe:ychr`, and the binary runs
 on `libraries/*.chr` and `typechecker/*.chr` decoded at build time by
-`make resources` — no run-time lookup, and `YCHR_LIB_DIR` no longer
-affects it. `mcabal build` does not build the test
-suite, the benchmark or the `stlc` example (they need
+`make resources`. There is no run-time lookup, and `YCHR_LIB_DIR` does
+not affect it. `mcabal build` does not build the test suite, the
+benchmark or the `stlc` example (they need
 `tasty`/`hedgehog`/`criterion`, which the MicroHs package set lacks, and
-the `examples` flag defaults off), so those remain GHC-only. CI compiles
-the MicroHs target on pushes to `master` and on pull requests, when the
-change can affect it — the `microhs` job,
-which runs no tests — from the environment `make mhs-install` installs:
-MicroHs `7e1f4f1f`, the prettyprinter and optparse-applicative commits
-pinned in `tools/mhs-install.sh`, and the package versions in
+the `examples` flag defaults off), so those remain GHC-only.
+
+CI compiles the MicroHs target on pushes to `master` and on pull
+requests, when the change can affect it (the `microhs` job, which runs
+no tests). It uses the environment `make mhs-install` installs: MicroHs
+`7e1f4f1f`, the prettyprinter and optparse-applicative commits pinned in
+`tools/mhs-install.sh`, and the package versions in
 `tools/mhs-packages.txt`. Keep those pins in sync with this paragraph.
+
 The 0.17.1 `mhs` overflows its default stack (`ERR: stack overflow`)
 while compiling `library ychr`; this was not re-tested on 0.17.2.
-`make mhs-build` passes `-K2M`
-(`MHS_STACK` in the Makefile).
-Gap 8 was found on the way to that point and is recorded below.
+`make mhs-build` passes `-K2M` (`MHS_STACK` in the Makefile).
 
 | # | Gap | State |
 |---|---|---|
@@ -276,9 +278,7 @@ and `index` — but only where the collision is with an *import*. Where
 the colliding name is a local definition (`Encode.guard`) or where both
 meanings are needed in one module (`Monad.length`), the workaround does
 not exist and each site needs a bespoke rewrite (qualify the function,
-or bind the record through a non-colliding path). The earlier note that
-"a module that open-imports one does not [fail]" still holds, but the
-practical conclusion is the opposite of reassuring: the workaround is
+or bind the record through a non-colliding path). So the workaround is
 per-site, not per-module, and does not compose.
 
 ### Local workaround (applied)
@@ -508,8 +508,6 @@ Verified on this revision:
 > directly rather than on a scratch copy; see "Local workaround
 > (applied)".
 
-Found while working past gaps 1–5; not previously recorded.
-
 GHC's `Data.List.mapAccumL` is `Traversable`-polymorphic:
 
 ```haskell
@@ -616,8 +614,8 @@ opaque `NonEmpty ~ []` rather than a missing-name error.
 > The workaround is applied to `app/Main.hs`; what remains open is the
 > package the MicroHs package set ships.
 
-`mcabal build` reaches the CLI once the earlier gaps are worked around, and then
-stops on the first line of `app/Main.hs`'s `main`:
+`mcabal build` reaches the CLI once the earlier gaps are worked around,
+and then stops on the first line of `app/Main.hs`'s `main`:
 
 ```
 mhs: uncaught exception: error: "app/Main.hs": line 183, col 56:
@@ -648,8 +646,8 @@ cmd <- execParser (info (commandParser <**> helper) (progDesc "CHR compiler"))
 ```
 
 `fullDesc` is an effect-free `InfoMod`: the CHANGELOG above records that
-it has had no effect since 0.8, and the next release removes it outright,
-so dropping it is a no-op under GHC: the help output is unchanged.
+it has had no effect since 0.8, and the next release removes it. Dropping
+it is a no-op under GHC: the help output is unchanged.
 
 Verified:
 
@@ -756,9 +754,9 @@ Verified:
 ## Out of scope (not gaps, just noted)
 
 - `Data.List.foldl'` is present in MicroHs but isn't re-exported from
-  `Prelude`. Modules that use it currently rely on GHC ≥ 9.6
-  re-exporting it. Adding an explicit `import Data.List (foldl')` to
-  each affected module (`Compile.hs`, `Compile/Occurrences.hs`,
-  `Desugar.hs`, `Runtime/Interpreter.hs`) works on both compilers and
-  is a one-line per-file change. Not a MicroHs bug — but flagged here
-  so it isn't mistaken for one when sweeping the diff.
+  `Prelude`. Modules that use it rely on GHC ≥ 9.6 re-exporting it.
+  Adding an explicit `import Data.List (foldl')` to each affected
+  module (`Compile.hs`, `Compile/Occurrences.hs`, `Desugar.hs`,
+  `Runtime/Interpreter.hs`) works on both compilers and is one line per
+  file. Not a MicroHs bug, but listed here so it isn't mistaken for
+  one.

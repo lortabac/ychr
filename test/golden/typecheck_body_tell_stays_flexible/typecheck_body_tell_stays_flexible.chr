@@ -3,6 +3,6 @@
 % r/1 is untyped, so its argument position is `any` — but a body
 % tell is a use site, not a declaration position. X therefore stays
 % flexible after r(X): s(X) binds it to int and t(X) is an error.
-% (Under the pre-spec behavior, r(X) stamped X to `any` and the rule
-% was accepted or rejected depending on the order of the tells.)
+% (If r(X) stamped X to `any`, the rule would be accepted or
+% rejected depending on the order of the tells.)
 bad @ go <=> r(X), s(X), t(X).

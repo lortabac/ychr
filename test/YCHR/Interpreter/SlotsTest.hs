@@ -4,13 +4,13 @@
 -- ("YCHR.Internal.Interpreter.Slots").
 --
 -- The properties under test are the ones the interpreter's environment
--- depends on: parameters take the first slots in order, every other
+-- depends on. Parameters take the first slots in order. Every other
 -- binder takes the next one and is visible to the statements that
--- follow it, a re-binding shadows, the procedure's slot count is one
+-- follow it. A re-binding shadows. The procedure's slot count is one
 -- past the last slot its body uses (the size of the per-call
--- environment), and the walk is total — a name that is not in scope
--- lowers to a slot nothing binds, so the runtime still reports its own
--- "unbound variable" error rather than the phase failing.
+-- environment). The walk is total: a name that is not in scope lowers
+-- to a slot nothing binds, so the runtime still reports its own
+-- "unbound variable" error instead of the phase failing.
 module YCHR.Interpreter.SlotsTest (tests) where
 
 import Data.Array qualified as A
@@ -213,8 +213,8 @@ slotTests =
       testCase "reading a record's name does not walk its body" $ do
         -- The lowering pattern-matches every statement, so a walk of this
         -- body would raise. Reading the fields a consumer needs without
-        -- the body — a name for a by-name lookup, the arity for a call
-        -- check, the kind for a trace label — must therefore not run it:
+        -- the body (a name for a by-name lookup, the arity for a call
+        -- check, the kind for a trace label) must therefore not run it:
         -- the count and the body stay thunks until they are demanded.
         -- (`lowered.slotProcedures` is a strict map, so this exercises
         -- the force the map performs as well.)

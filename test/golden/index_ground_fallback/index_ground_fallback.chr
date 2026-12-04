@@ -1,16 +1,15 @@
 % The Indexing optimization's ground-key fallback.
 %
 % `step` looks up its `q` partner by the repeated head variable X, which
-% the compiler lifts into an index condition on q's first argument — the
-% store index's business. That index is built on demand, from the store
-% that takes the type's bucket to `indexThreshold` (16) constraints, so
+% the compiler lifts into an index condition on q's first argument, for
+% the store index to use. That index is built on demand, by the store
+% that takes the type's bucket to `indexThreshold` (16) constraints. So
 % each goal tells fifteen padding `q/2`s before the `q` it is about: one
-% less than the threshold, which is exactly enough for the target `q` to
-% be the store that crosses it. Keep the count in step with that
-% constant, or these goals go back to exercising the plain scan. As a
-% correctness guard that is all this directory can be: the index may
-% narrow a lookup but never change its answer, so the expected binding is
-% the same either way.
+% less than the threshold, so that the target `q` is the store that
+% crosses it. Keep the count in step with that constant, or these goals
+% go back to exercising the plain scan. The directory cannot detect
+% that: the index may narrow a lookup but never change its answer, so
+% the expected binding is the same either way.
 %
 % The three goals differ only in the target `q`'s first argument:
 %

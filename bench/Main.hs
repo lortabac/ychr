@@ -4,9 +4,8 @@
 --
 -- Each benchmark loads a CHR program and its matching goal from
 -- @test/golden/<name>/@ once at startup, then measures only the call to
--- 'runGoalConstraint' — i.e. the actual VM execution with runtime
--- initialization, excluding parsing, renaming, desugaring, and CHR-to-VM
--- compilation.
+-- 'runGoalConstraint': VM execution and runtime initialization, without
+-- parsing, renaming, desugaring or CHR-to-VM compilation.
 module Main (main) where
 
 import Criterion.Main
@@ -86,8 +85,8 @@ benchmarkPrograms =
 goldenDir :: FilePath
 goldenDir = "test/golden"
 
--- | Load a program and parse its goal. All work here is done once, at
--- startup, and is NOT measured by criterion.
+-- | Load a program and parse its goal. Runs once at startup and is not
+-- measured by criterion.
 loadCase :: String -> IO BenchCase
 loadCase name = do
   let chrPath = goldenDir </> name </> name <.> "chr"
@@ -112,7 +111,7 @@ loadCase name = do
 -- | The host call registry used by all benchmarks. The same registry
 -- the golden test harness uses (@test/YCHR/GoldenTest.hs@), which is
 -- the base and meta calls plus @run_chr_session\/1@ and the
--- @library(search)@ drivers — the search benchmarks need the latter.
+-- @library(search)@ drivers. The search benchmarks need the drivers.
 benchHostCalls :: HostCallRegistry
 benchHostCalls = defaultHostCallRegistry
 

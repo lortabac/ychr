@@ -1,9 +1,8 @@
 # Haskell Style Guide
 
-This guide documents the Haskell conventions used in YCHR. It mostly codifies
-practices already universal in `src/`; treat the rules as defaults with
-rationale, not as obligations. Deviating is fine when there's a reason — but
-the reason should be explicit (a comment or a `Note`).
+The Haskell conventions used in YCHR. Most are already followed everywhere in
+`src/`. Treat the rules as defaults with rationale, not as obligations: deviate
+when there is a reason, and state it (a comment or a `Note`).
 
 For project architecture, see `PROJECT.md`.
 
@@ -51,7 +50,7 @@ number is expected into a type error.
 
 Prefer records over tuples for product types. Field names act as inline
 documentation, and adding a field later doesn't break call sites that pattern
-match on shape. Tuples are reasonable for genuinely structural pairs (e.g., a
+match on shape. Tuples are reasonable for structural pairs (e.g., a
 local zip), not for domain values.
 
 ## Records use bare field names
@@ -59,7 +58,7 @@ local zip), not for domain values.
 `OverloadedRecordDot`, `NoFieldSelectors`, and `DuplicateRecordFields` are
 enabled globally in `ychr.cabal`. Field names are bare and unprefixed; access
 is via `x.field`. Two records in the same module can share a field name;
-that's the whole point of the extension trio.
+that is what the three extensions are for.
 
 Do not prefix field names with an abbreviation of the type (e.g. `cArgs`).
 
@@ -82,7 +81,7 @@ defined in `src/YCHR/Internal/Runtime/Monad.hs`. `SessionEnv` is a record of `IO
 (unification counter, constraint store, propagation history, reactivation
 queue, call stack, procedure map) plus immutable session-level fields
 (host-call registry, export maps). Everything that runs against a session
-is `Chr a`. Because `Chr` is `MonadIO`, callers can freely interleave
+is `Chr a`. Because `Chr` is `MonadIO`, callers can interleave
 `liftIO` for raw IO — file handles, IORefs not living in `SessionEnv`, etc.
 
 For pure passes (diagnostics, fresh-name supply, accumulating output) use
@@ -97,8 +96,8 @@ and `emitError` each lifting to their own layer.
 Give the stack a type alias and one named helper per lift you need,
 rather than sprinkling `lift`s at use sites.
 
-If a function is genuinely pure, leave it pure — wrapping pure
-computations in a monad for uniformity adds noise without payoff.
+If a function is pure, leave it pure. Wrapping pure computations in a
+monad for uniformity only adds noise.
 
 ## Errors as data
 
@@ -108,7 +107,7 @@ through `Either` or the pass's `Writer` accumulator, never thrown as exceptions.
 This keeps the type signature honest about what a pass can return and lets
 callers handle errors structurally.
 
-Reserve exceptions (and `error`) for genuinely unexpected runtime failures —
+Reserve exceptions (and `error`) for unexpected runtime failures —
 broken invariants, impossible cases — not for predictable user-facing
 problems.
 
@@ -137,9 +136,8 @@ Anchor a `Note [Title]` in one module and reference it from others:
 This keeps long-form rationale in one place and avoids the same paragraph
 drifting out of sync across modules.
 
-Describe the present system only. We don't care about how it got to this point;
-we only care about how it works now.
-However you can add historical notes sparingly, to avoid reproposing failed or rejected attempts.
+Describe the present system only, not how it got there. A short historical
+note is fine when it stops someone from retrying a failed or rejected attempt.
 
 ## Module hygiene
 
@@ -179,10 +177,9 @@ make format
 
 Keep lines to roughly 90 characters or fewer. `ormolu` does not enforce a
 limit, but `make test-style` fails above 95. Break long expressions,
-signatures, and
-comments before they wrap. The only acceptable exception is an unusually long
-literal (a URL, a fixture string, a generated identifier) that cannot be split
-without harming readability.
+signatures, and comments before they wrap. The only exception is an unusually
+long literal (a URL, a fixture string, a generated identifier) that cannot be
+split without harming readability.
 
 ## Natural language
 

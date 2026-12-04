@@ -330,9 +330,9 @@ candidateTests =
             before @?= [s1]
             after @?= [s1]
             after @?= expected,
-      -- Nothing removes an index entry on a kill — the iterator's
-      -- liveness check does that — so a dead suspension is still
-      -- offered, exactly as a full scan still offers it.
+      -- Nothing removes an index entry on a kill (the iterator's
+      -- liveness check does that), so a dead suspension is still
+      -- offered, as a full scan still offers it.
       testCase "a killed suspension stays in the index until the iterator filters it" $
         runIndexEnv $ do
           [s1, s2, _, _] <- storePastThreshold [VInt 1, VInt 1, VInt 2, VInt 3]
@@ -340,8 +340,8 @@ candidateTests =
           actual <- indexedMatching (ConstraintType 0) (KInt 1)
           liftIO $ actual @?= [s1, s2],
       -- Indexing is on demand: below the threshold the store files
-      -- nothing and a lookup is the plain scan, which is what keeps a
-      -- small bucket from paying for an index it cannot profit from.
+      -- nothing and a lookup is the plain scan, which keeps a small
+      -- bucket from paying for an index it cannot profit from.
       testCase "a bucket below the threshold is not indexed and scans" $
         runIndexEnv $ do
           s1 <- store1 (VInt 1)
@@ -419,7 +419,7 @@ store1 v = do
   pure sid
 
 -- | Store the given argument values, then pad the type's bucket with
--- distinct non-matching ones until it is past 'indexThreshold' — so the
+-- distinct non-matching ones until it is past 'indexThreshold', so the
 -- store maintains an index for it and the tests below exercise the
 -- indexed path rather than the below-threshold scan.
 storePastThreshold :: [Value] -> Chr [SuspensionId]
@@ -472,8 +472,8 @@ observerTests =
           k <- addObserverAndKey sid (VTerm "f" [VInt 1, VAtom "a"])
           liftIO $ k @?= Just (KTerm "f" [KInt 1, KAtom "a"]),
       -- The store takes this path for an inert type whose position is
-      -- nevertheless indexed — which the current compiler cannot
-      -- produce, but which must not silently start observing.
+      -- nevertheless indexed. The current compiler cannot produce
+      -- that, but it must not silently start observing.
       testCase "groundKey registers nothing" $
         runIndexEnv $ do
           x <- newVar

@@ -1,9 +1,8 @@
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Pure compilation tests: assertions about the VM code emitted by
--- 'YCHR.Internal.Compile.compile' for representative CHR programs. These tests
--- inspect the generated 'YCHR.Internal.VM.Program' AST directly without running
--- it through the interpreter.
+-- | Assertions about the VM code that 'YCHR.Internal.Compile.compile' emits
+-- for representative CHR programs. The tests inspect the generated
+-- 'YCHR.Internal.VM.Program' AST and do not run it.
 module YCHR.CompileTest (tests) where
 
 import Data.Map.Strict qualified as Map
@@ -111,9 +110,9 @@ findProcedure prog wanted =
 
 -- | Find the generated fold procedure for the aggregate at source index
 -- @aggIdx@ of the @userIdx@-th rule of a program with @userRules@ user
--- rules. The absolute rule index — and therefore the procedure name —
--- depends on how many rules the stdlib contributes, so it is counted from
--- the end rather than pinned.
+-- rules. The absolute rule index, and so the procedure name, depends on
+-- how many rules the stdlib contributes, so it is counted from the end
+-- instead of pinned.
 findAggregateProcedure :: CompiledProgram -> Int -> Int -> Int -> Maybe VM.Procedure
 findAggregateProcedure prog userRules userIdx aggIdx =
   findProcedure prog (T.pack ("aggregate_" <> show ruleIdx <> "_" <> show aggIdx))
@@ -371,11 +370,10 @@ softGuardSource =
   \nonlinear @ eq(X, X) <=> true.\n"
 
 -- | 'softenGuard' wraps a rule-occurrence guard residual in
--- 'VM.BSoftGuard' only when the residual can actually raise — in
--- practice, when it contains a @BFromVal@. A residual that is a pure
--- @BEqual@ conjunction is total (ask equality answers @False@ on
--- unbound operands) and is emitted unwrapped, so the hot path pays
--- nothing.
+-- 'VM.BSoftGuard' only when the residual can raise, which in practice
+-- means it contains a @BFromVal@. A residual that is a pure @BEqual@
+-- conjunction is total (ask equality answers @False@ on unbound
+-- operands) and is emitted unwrapped, so the hot path pays nothing.
 --
 -- Both halves matter and neither is covered by the golden tests: a
 -- @canRaise@ stuck at @True@ would only cost performance, and a
@@ -410,8 +408,8 @@ softGuardWrapTests =
 
 -- | The two statements the tracer hangs its events on. Every occurrence's
 -- guard decision is one 'If' whose branches are the firing and the
--- 'TraceGuard', and the firing starts with a 'TraceFire' — for every
--- rule, not only the ones that keep a propagation history.
+-- 'TraceGuard', and the firing starts with a 'TraceFire'. This holds for
+-- every rule, not only the ones that keep a propagation history.
 traceMarkerTests :: TestTree
 traceMarkerTests =
   testGroup

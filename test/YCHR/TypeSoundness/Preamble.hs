@@ -111,23 +111,22 @@ libFnName fn = case fn of
 -- the same path generated types take, so the values the generator
 -- reasons with and the source it emits cannot drift apart.
 --
--- Every predicate here is total and fully typed. That is what lets the
+-- Every predicate here is total and fully typed. That lets the
 -- oracle stay strict: the only partial functions a generated module
 -- could contain would be its own, and it has none, so a
 -- \"no matching equation\" at run time is a value outside every
 -- equation's pattern set rather than instrumentation noise. It is also
--- why a generated module emits no warnings at all — the oracle treats
--- any warning as a failure.
+-- why a generated module emits no warnings (the oracle treats any
+-- warning as a failure).
 --
 -- Runtime type checking is /not/ done here. It is done by the host
 -- observer ("YCHR.TypeSoundness.Observe"), which sees the raw runtime
 -- 'YCHR.Internal.Runtime.Types.Value' rather than having to be
--- expressible as a CHR predicate — so it works at positions no
+-- expressible as a CHR predicate, so it works at positions no
 -- in-language assertion could describe, a rigid one above all.
 --
 -- The signatures here are restated in 'libFnSig' \/ 'libFnName', which
--- is what the generator consults when it emits a call. Keep the two in
--- step.
+-- the generator consults when it emits a call. Keep the two in step.
 preamble :: Text
 preamble =
   T.unlines

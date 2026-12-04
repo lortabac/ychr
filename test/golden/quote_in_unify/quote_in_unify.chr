@@ -4,9 +4,8 @@
 
 % '=' is pure structural unification: neither operand evaluates, and
 % the 'quote/1' quoting form is preserved as ordinary compound data
-% (same as in head/equation patterns). Regression for the bug where
-% the rule-body lowering of '=' stripped quote/1 while the REPL did
-% not.
+% (same as in head/equation patterns). Regression test: the rule-body
+% lowering of '=' must keep quote/1, as the REPL does.
 
 flat(R) <=> R = quote(plus(2, 3)).
 

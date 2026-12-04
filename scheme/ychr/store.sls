@@ -245,7 +245,7 @@
        entries)))
 
   ;;; Register `susp` as an observer on every unbound variable reachable
-  ;;; from its arguments — the pre-index traversal, unchanged.
+  ;;; from its arguments. No index keys are built.
   (define (observe-args! susp args)
     (let ((n (vector-length args)))
       (let loop ((i 0))

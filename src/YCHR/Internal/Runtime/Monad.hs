@@ -113,9 +113,9 @@ type TellableRegistry = Map TellableKey VM.Name
 -- | Registry of the origin-less tier of the dynamic @tell\/N@ dispatch:
 -- a goal functor, with no module and the told arity on the key it comes
 -- from. Consulted only when the scoped 'TellableRegistry' misses, and
--- only for an unqualified functor — the shape a goal has when a rule
--- names it by its bare name, which is the case for a prelude rule's
--- dynamic tell. A pair two modules both provide is ambiguous, and
+-- only for an unqualified functor: the shape a goal has when a rule
+-- names it by its bare name, as a prelude rule's dynamic tell does.
+-- A pair two modules both provide is ambiguous, and
 -- 'VM.TellableResolution' keeps that fact rather than resolving it by
 -- map order. The compiler already stores the program's tier in this
 -- shape.
@@ -152,10 +152,10 @@ data HistoryKey = HistoryKey
   deriving (Eq, Ord)
 
 -- | The mutable session state plus the immutable program-level lookups
--- the runtime needs. All long-lived state lives here; per-procedure
+-- the runtime needs. All long-lived state lives here. Per-procedure
 -- locals live above 'Chr' in the interpreter's own 'ReaderT' over an
--- 'IORef' holding its per-call environment record, which is what lets
--- the writes made before a soft-guard failure survive the catch. See
+-- 'IORef' holding its per-call environment record, so the writes made
+-- before a soft-guard failure survive the catch. See
 -- @Note [Soft guard catch safety]@ in
 -- "YCHR.Internal.Runtime.Interpreter".
 data SessionEnv = SessionEnv
@@ -182,7 +182,7 @@ data SessionEnv = SessionEnv
     storeTypeNames :: !(IntMap Types.Name),
     -- | The (constraint type, argument position) pairs the program's
     -- 'YCHR.Internal.VM.Foreach' index conditions refer to, as the set
-    -- of positions per 'Types.ConstraintType' index — derived from the
+    -- of positions per 'Types.ConstraintType' index, derived from the
     -- program by 'YCHR.Internal.Runtime.Index.indexablePositions'.
     -- Only these positions are recorded in 'storeIndex', and only these
     -- may be looked up in it; anything else falls back to the scan.
@@ -227,8 +227,8 @@ data SessionEnv = SessionEnv
     -- Deliberately /not/ strict, unlike the rest of this record: the
     -- table is only needed once a compiled call runs, and building it
     -- is the one thing this field adds to a session. A run that makes
-    -- no compiled call — @repl --quiet@ startup, a compile-only
-    -- invocation — never forces it, and the first session that does
+    -- no compiled call (@repl --quiet@ startup, a compile-only
+    -- invocation) never forces it, and the first session that does
     -- forces the program's shared thunk for every session after it.
     --
     -- An array, not a 'Map'; see
@@ -263,7 +263,7 @@ data SessionEnv = SessionEnv
     -- can spell every operator the program can. A hand-built session
     -- (no compiled program) gets 'YCHR.Internal.Parser.builtinOps'.
     opTable :: !OpTable,
-    -- | Export map from the compiler — used to resolve unqualified
+    -- | Export map from the compiler, used to resolve unqualified
     -- constraint names at 'tellConstraint' time.
     exportMap :: !(Map Types.UnqualifiedIdentifier ExportResolution),
     -- | The set of all qualified identifiers exported by the program.
@@ -274,11 +274,11 @@ data SessionEnv = SessionEnv
     -- handler in for the duration of one @:trace@ query inside an
     -- otherwise-untraced live session.
     traceHandler :: !(IORef (Maybe TraceHandler)),
-    -- | Undo log for search, or 'Nothing' when no search is active —
-    -- which is the case at the top level and stays the case for a
-    -- program that never enters a search. While it is
-    -- 'Nothing' nothing is recorded, so the cost to an ordinary
-    -- session is one field read per variable and flag write.
+    -- | Undo log for search, or 'Nothing' when no search is active:
+    -- at the top level, and always for a program that never enters a
+    -- search. While it is 'Nothing' nothing is recorded, so the cost
+    -- to an ordinary session is one field read per variable and flag
+    -- write.
     --
     -- Installed by 'forkSearchSessionEnv' and shared, not copied, by
     -- every fork underneath it; see 'Trail' for why one trail must
@@ -379,8 +379,8 @@ programSessionConfig prog =
 
 -- | Build a fresh 'SessionEnv'.
 --
--- The procedure table arrives as a 'SlotProgram' — the phase the
--- interpreter runs — and is split into the name-keyed view the
+-- The procedure table arrives as a 'SlotProgram' (the phase the
+-- interpreter runs) and is split into the name-keyed view the
 -- name-based entry points use and the index-keyed one a resolved call
 -- target reads.
 initSessionEnv :: SessionConfig -> IO SessionEnv
@@ -460,8 +460,8 @@ data ForkStore
 -- once a session has been built.
 --
 -- Every fork goes through here, because every entry point that opens
--- one — @solve\/1@, @findall\/2@, @fold_solutions\/4@,
--- @run_chr_session\/1@ and @run_chr_session_ep\/1@ — is the search
+-- one (@solve\/1@, @findall\/2@, @fold_solutions\/4@,
+-- @run_chr_session\/1@ and @run_chr_session_ep\/1@) is the search
 -- driver.
 --
 -- A 'CopyStore' fork shares the caller's 'Suspension' records, and so
@@ -479,7 +479,7 @@ data ForkStore
 --
 -- Unlike building one from scratch with 'initSessionEnv', this reuses
 -- the program-level maps as they are instead of rebuilding them from
--- lists — which matters because a fork can be per-iteration work (the
+-- lists. That matters because a fork can be per-iteration work (the
 -- type-checker's overload search opens one search per function
 -- equation).
 --

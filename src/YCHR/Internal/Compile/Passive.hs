@@ -5,7 +5,7 @@
 -- Description : Marks occurrences that can never fire as passive.
 --
 -- The /passive occurrences/ optimization (paper §5.3). An occurrence is
--- *passive* if it can be derived statically that the rule can never fire
+-- *passive* if it can be shown statically that the rule never fires
 -- with the active constraint matching that occurrence. A passive
 -- occurrence contributes no @occurrence_c_j@ procedure and no call from
 -- @activate_c@, so its (always-empty) partner search is never emitted.
@@ -26,9 +26,8 @@
 -- @dev-docs/passive-occurrences.md@ for the full specification and
 -- soundness argument.
 --
--- The analysis is conservative: it marks an occurrence passive only when
--- soundness is guaranteed. Every predicate below is a /sufficient/, not
--- necessary, condition — correctness over completeness.
+-- The analysis is conservative: every predicate below is a /sufficient/
+-- condition, not a necessary one.
 module YCHR.Internal.Compile.Passive
   ( markPassive,
   )

@@ -5,7 +5,7 @@
 --
 -- The generator emits concrete source text rather than an AST, so
 -- every generated program goes through the real parser, renamer,
--- resolver and desugarer — and a counterexample is directly runnable.
+-- resolver and desugarer, and a counterexample is directly runnable.
 module YCHR.TypeSoundness.Render
   ( renderModule,
     renderQuery,
@@ -81,10 +81,10 @@ renderAdt def =
 -- per instance type, and an observed catch-all.
 --
 -- The equations are deliberately partial in the declared instance set,
--- which is what makes the catch-all meaningful. Each instance is
--- discriminated by whatever tells its values apart from the others' —
--- a type predicate for @int@ and @bool@, a constructor pattern for an
--- algebraic type — so an argument outside the set falls through.
+-- which makes the catch-all meaningful. Each instance is
+-- discriminated by whatever tells its values apart from the others'
+-- (a type predicate for @int@ and @bool@, a constructor pattern for an
+-- algebraic type), so an argument outside the set falls through.
 --
 -- A class equation is accepted if it checks under /at least one/
 -- signature (§Signature Overloading), which is why an equation
@@ -131,7 +131,7 @@ renderClass c =
 -- Not a comma-joined list: @requiring@ is an @xfx@ operator at
 -- priority 1140, looser than @,@ at 1000, so a bound clause on one
 -- declaration would swallow the declarations after it. Emitting them
--- separately costs nothing and makes that impossible.
+-- separately avoids that.
 renderConstraintDecl :: Sig -> Text
 renderConstraintDecl s =
   ":- chr_constraint "
@@ -194,7 +194,7 @@ renderPat p = case p of
 --
 -- Splicing the tail's own brackets is safe because a cons tail is
 -- always list-typed, so it renders as @[]@, a @[…]@ list, a variable,
--- or @_@ — never as something unrelated that happens to end in @]@.
+-- or @_@, never as something unrelated that happens to end in @]@.
 renderListLike :: Text -> Text -> Bool -> Text
 renderListLike hd tl tailIsNil
   | tailIsNil = "[" <> hd <> "]"
@@ -258,8 +258,8 @@ renderBodyItem it = case it of
   BObs code es -> renderObs code es
 
 -- | An observation call. @host:@ is a wired-in qualifier needing no
--- declaration, and its result is @any@ — which is what lets the same
--- rendering serve both guard and body position.
+-- declaration, and its result is @any@, which lets the same rendering
+-- serve both guard and body position.
 renderObs :: Int -> [Expr] -> Text
 renderObs code es =
   "host:ts_obs" <> args_ (tshow code : map renderExpr es)
@@ -269,7 +269,7 @@ renderObs code es =
 --
 -- Probes carry no in-language check. Their values come back to Haskell
 -- as bindings, where 'YCHR.TypeSoundness.Oracle.conforms' checks them
--- directly — an independent look at the same claim from the other side
+-- directly: an independent look at the same claim from the other side
 -- of the runtime boundary.
 renderQuery :: Program -> Text
 renderQuery prog =
@@ -286,7 +286,7 @@ renderQuery prog =
 -- them bound to.
 --
 -- Appended to the counterexample because a rejected polymorphic rule
--- is otherwise unreadable — the source shows @c0(X, Y)@ and says
+-- is otherwise unreadable: the source shows @c0(X, Y)@ and says
 -- nothing about whether @X@ and @Y@ ended up at the same skolem.
 renderSkolemNote :: Program -> Text
 renderSkolemNote prog

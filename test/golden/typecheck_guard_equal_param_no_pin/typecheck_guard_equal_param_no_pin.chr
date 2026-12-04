@@ -6,7 +6,7 @@
 % constructor's parameters — `empty` inhabits box(tau) for every tau
 % — so the GuardEqual derives nothing about A: it stays rigid, and
 % the body's out(E) is rejected. (This is the minimised soundness
-% exploit that used to type-check clean and bind a bool into the
+% exploit: if it type-checked, the seed would bind a bool into the
 % int-declared out/1; spec §What evidence does.)
 :- chr_type box(A) ---> empty ; full(A).
 :- chr_constraint poly(box(A), A).

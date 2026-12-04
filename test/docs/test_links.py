@@ -51,8 +51,8 @@ def find_markdown_files():
 
 def extract_links(text):
     # Drop fenced code blocks, then inline code spans, before scanning
-    # for links — examples in code blocks are illustrative, not
-    # navigational.
+    # for links: a link in a code block is an example, not something
+    # to follow.
     cleaned = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
     cleaned = re.sub(r"`[^`\n]*`", "", cleaned)
     return LINK_RE.findall(cleaned)

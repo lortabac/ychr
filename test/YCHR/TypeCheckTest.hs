@@ -3,9 +3,9 @@
 -- | Unit tests for the parts of the type checker's diagnostic
 -- behaviour that no other harness can observe. The golden harness
 -- asserts a warning's presence or absence, and @ychr check@ exits on
--- errors before printing warnings — neither can show that a warning
--- was /dropped because its own unit erred/, which is what
--- 'TypeCheckResult' exposes directly.
+-- errors before printing warnings, so neither can show that a warning
+-- was /dropped because its own unit erred/. 'TypeCheckResult' exposes
+-- that.
 module YCHR.TypeCheckTest (tests) where
 
 import Data.Text (Text)

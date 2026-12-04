@@ -216,7 +216,7 @@ errorPathTests =
 -- ---------------------------------------------------------------------------
 
 -- | A program whose @walk@ returns 'EvalIs' on its argument, with
--- @zero/0@ — a function answering 42 — registered as an evaluable under
+-- @zero/0@ (a function answering 42) registered as an evaluable under
 -- the given functor, which is the key a stored @m:zero@ carries.
 evalIsProgram :: Name -> Program
 evalIsProgram functor =
@@ -277,7 +277,7 @@ hostFailure host args =
     "p"
     []
 
--- | Assert that a host call fails as an instantiation error — the
+-- | Assert that a host call fails as an instantiation error, the
 -- classification a rule guard catches.
 assertInstantiation :: Name -> [ValExpr] -> IO ()
 assertInstantiation host args = do
@@ -292,7 +292,7 @@ assertInstantiation host args = do
     )
     (failure.kind == InstantiationError)
 
--- | Assert that a host call fails as a general error — fatal in every
+-- | Assert that a host call fails as a general error, fatal in every
 -- position, guards included.
 assertGeneral :: Name -> [ValExpr] -> IO ()
 assertGeneral host args = do
@@ -1289,8 +1289,8 @@ unboundClosureProg callables =
 
 -- | The runtime side of the @'$call'@ contract: which closure reaches
 -- which procedure, how captures are threaded, and which failure a miss
--- produces. The end-to-end behavior — including what a whole compiled
--- program does with it — is pinned by the @closure_dispatch_errors@ and
+-- produces. The end-to-end behavior (including what a whole compiled
+-- program does with it) is pinned by the @closure_dispatch_errors@ and
 -- @lambda_test@ golden directories.
 closureApplyTests :: TestTree
 closureApplyTests =

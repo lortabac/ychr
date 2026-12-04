@@ -220,8 +220,8 @@ Marshalling failures are runtime errors:
 `UnboundValue` is an instantiation failure: in a rule guard it makes
 the guard false and binding the variable retries the rule
 ([soft guard failure](language.md#soft-guard-failure)). The other two
-are hard errors everywhere. Decode an argument as `Term` if it may
-legitimately be unbound.
+are hard errors everywhere. Decode an argument as `Term` if it may be
+unbound.
 
 `hostFnValues` gets its arguments dereferenced at the top level only;
 chase nested variables with `deref`. Compare `Value`s with `equal`

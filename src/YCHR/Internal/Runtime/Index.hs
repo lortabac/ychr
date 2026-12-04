@@ -3,8 +3,8 @@
 -- The /Indexing/ optimization of Van Weert, Wuille, Schrijvers and
 -- Demoen, "CHR for Imperative Host Languages" (paper §5.3). The
 -- compiler already annotates every partner lookup with the equality
--- conditions its guard implies — the 'YCHR.Internal.VM.Foreach' index
--- conditions. This module is the runtime half of that contract: an
+-- conditions its guard implies (the 'YCHR.Internal.VM.Foreach' index
+-- conditions). This module is the runtime half of that contract: an
 -- index per (constraint type, argument position) that answers such a
 -- condition with a bucket instead of a scan of the whole type.
 --
@@ -15,8 +15,8 @@
 -- set is allowed to be a /superset/ of the matching suspensions, never
 -- a subset. A suspension is therefore filed under a key only when its
 -- indexed argument was fully ground when it was stored
--- ('GroundKey'), and every other suspension — an unbound variable, or
--- a compound term containing one — goes into that position's
+-- ('GroundKey'), and every other suspension (an unbound variable, or
+-- a compound term containing one) goes into that position's
 -- non-ground fallback set (the @rest@ of a 'PosIndex'). A lookup for a
 -- ground key yields the bucket's slots plus the whole fallback set.
 -- When a loop has several ground conditions on indexed positions, the
@@ -38,25 +38,25 @@
 -- == Slots, not suspensions
 --
 -- The index stores /store slots/: positions in the type's append-only
--- 'Data.Sequence.Seq'. That is what makes an ascending-slot candidate
--- list reproduce the store's iteration order exactly, which keeps the
--- change invisible to programs whose result depends on rule-firing
--- order. Slots stay valid because the store is only ever appended to,
--- and the index is restored by the same search snapshot as the store it
--- describes — see @StoreSnapshot@ in "YCHR.Internal.Runtime.Search".
+-- 'Data.Sequence.Seq'. So an ascending-slot candidate list reproduces
+-- the store's iteration order exactly, which keeps indexing invisible
+-- to programs whose result depends on rule-firing order. Slots stay
+-- valid because the store is only ever appended to, and the index is
+-- restored by the same search snapshot as the store it describes (see
+-- @StoreSnapshot@ in "YCHR.Internal.Runtime.Search").
 -- The one exception is compaction
 -- ('YCHR.Internal.Runtime.Store.storeConstraint'), which drops the type's
 -- index along with its dead suspensions and refiles the rest.
 --
 -- == When the index is built
 --
--- 'indexablePositions' — defined in "YCHR.Internal.VM.Index", over the
--- IR, and re-exported here — reads the position set off the program:
+-- 'indexablePositions' (defined in "YCHR.Internal.VM.Index", over the
+-- IR, and re-exported here) reads the position set off the program:
 -- exactly the (constraint type, argument position) pairs some 'Foreach'
 -- index condition refers to. A store only records entries for those, so
--- a program with no index conditions — @fib@, the search benchmarks —
--- pays nothing at all. A lookup whose position is not in the set falls
--- back to the plain store scan — as does a type whose bucket has not
+-- a program with no index conditions (@fib@, the search benchmarks)
+-- pays nothing. A lookup whose position is not in the set falls back
+-- to the plain store scan, as does a type whose bucket has not
 -- reached 'indexThreshold' ('typeIndexed'). A query-time procedure
 -- merged in after session initialisation is not part of the set either
 -- ('YCHR.Internal.Runtime.Session.withCHRExtra'), so a position only it
@@ -196,10 +196,9 @@ emptyStoreIndex = IntMap.empty
 -- The trade is per store, not per lookup: filing an entry allocates a
 -- path through the index whether or not anything ever looks it up, while
 -- a bucket of a handful of constraints is cheaper to scan than to query.
--- So a type is indexed on demand — nothing is filed until its bucket
--- reaches this size, at which point the whole bucket is filed in one
--- pass — which keeps the index a win-or-neutral change rather than a
--- small tax on programs whose stores stay small.
+-- So a type is indexed on demand: nothing is filed until its bucket
+-- reaches this size, and then the whole bucket is filed in one pass.
+-- That way the index costs nothing on programs whose stores stay small.
 --
 -- The value comes from the benchmark suite: @test/golden/graph_test@,
 -- a store-heavy shape whose constraint types stay below it, runs ~13%
@@ -214,8 +213,8 @@ indexThreshold = 16
 typeIndexed :: ConstraintType -> StoreIndex -> Bool
 typeIndexed cType si = case cType of ConstraintType tidx -> IntMap.member tidx si
 
--- | One stored suspension to file in the index: its store slot — its
--- position in the type's store sequence — and the keys of its /indexed/
+-- | One stored suspension to file in the index: its store slot (its
+-- position in the type's store sequence) and the keys of its /indexed/
 -- argument positions.
 data IndexEntry = IndexEntry
   { slot :: !Int,
@@ -261,8 +260,8 @@ insertConstraints cType stores si0 = List.foldl' insertStore si0 stores
 -- | The store slots that may hold a suspension whose argument at
 -- @pos@ is 'equal' to a value with key @key@, in ascending (store)
 -- order. Consult this only for a position of a type the store is
--- actually indexing — one 'indexablePositions' reports /and/
--- 'typeIndexed' accepts. An unindexed type has no entries, and an empty
+-- indexing: one 'indexablePositions' reports /and/ 'typeIndexed'
+-- accepts. An unindexed type has no entries, and an empty
 -- answer for it would lose every candidate it holds.
 --
 -- The bucket and the fallback set are merged lazily, as the caller walks

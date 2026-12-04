@@ -110,7 +110,7 @@ decodeName s args = case decodeMangled s of
 -- because 'encodeText' never emits @__@ in its output (non-ASCII chars
 -- use the @%%u\<6 hex\>@ marker instead) and the lexer rejects @__@
 -- in source. So the only @__@ in the mangled form is the module/base
--- separator — finding it is a single 'T.breakOn' away.
+-- separator, and one 'T.breakOn' finds it.
 --
 -- A leading @__@ (e.g. compiler-internal @__lambda_3@) yields an empty
 -- module prefix, which the caller treats as unqualified.
@@ -160,16 +160,16 @@ decodeEscapes = T.pack . go . T.unpack
 isLowerHexDigit :: Char -> Bool
 isLowerHexDigit c = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')
 
--- | Pretty-print a 'Value' using the surface pretty-printer.
--- Dereferences logical variables before rendering. Runs inside 'Chr'
--- because dereferencing reads variable state from the session.
+-- | Pretty-print a 'Value' with the surface pretty-printer, after
+-- dereferencing its logical variables. Runs inside 'Chr' because
+-- dereferencing reads variable state from the session.
 prettyValue :: Value -> Chr String
 prettyValue v = prettyTerm <$> valueToTerm Map.empty v
 
 -- | Convert a parsed 'Term' to a runtime 'Value', creating fresh logical
 -- variables. The same variable name within a term maps to the same fresh
 -- variable (tracked via 'StateT'). An anonymous @_@ is a fresh variable
--- too — one per occurrence, since it carries no name to share.
+-- per occurrence, since it has no name to share.
 termToValue :: Term -> StateT (Map.Map Text Value) Chr Value
 termToValue (VarTerm name) = do
   existing <- gets (Map.lookup name)
@@ -197,8 +197,8 @@ termToValue (CompoundTerm name args) = do
   args' <- traverse termToValue args
   pure (VTerm (flattenName name) args')
 
--- | Host call registry providing meta-level operations that depend on
--- modules outside the interpreter (e.g. the pretty-printer).
+-- | The meta-level host calls, which need modules outside the
+-- interpreter (e.g. the pretty-printer).
 metaHostCallRegistry :: HostCallRegistry
 metaHostCallRegistry =
   Map.fromList

@@ -6,13 +6,13 @@
 -- library and the decoded type-checker. 'Code' is the expression tree
 -- those modules are built from, and 'renderCode' prints it.
 --
--- This is deliberately not Template Haskell's @Exp@. TH's pretty-printer
--- spells a 'Double' as @3.5##@ and a lifted 'Data.Text' as
--- @Data.Text.unpackCStringLen# \"\<binary data>\"@, neither of which
--- MicroHs can parse; the renderer here writes the plain surface syntax
--- MicroHs does accept, and exposes only the forms the emitter needs.
+-- This is not Template Haskell's @Exp@ on purpose. TH's pretty-printer
+-- writes a 'Double' as @3.5##@ and a lifted 'Data.Text' as
+-- @Data.Text.unpackCStringLen# \"\<binary data>\"@, and MicroHs can
+-- parse neither. This renderer writes plain surface syntax and has only
+-- the forms the emitter needs.
 --
--- Constructors are emitted /positionally/ (never as record syntax), so
+-- Constructors are emitted positionally, never as record syntax, so
 -- the package's @NoFieldSelectors@\/@DuplicateRecordFields@ defaults
 -- cannot change the meaning of the output.
 module YCHR.Embedded.Generate.Code
@@ -53,16 +53,14 @@ data Code
     CString String
   | -- | A character literal.
     CChar Char
-  | -- | An explicit parenthesis. The emitter has no case that needs one
-    -- today — it never writes an operator — but the renderer supports it
-    -- so that adding one stays a local change.
+  | -- | An explicit parenthesis. The emitter does not use it, since it
+    -- never writes an operator. The renderer has it so that adding one
+    -- is a local change.
     CParens Code
   deriving (Show, Eq)
 
--- | Render 'Code' as Haskell source. The output is a single line: long
--- bindings are split by the hoisting pass, not by a page layout, so
--- there is no line-wrapping here to break the emitted @where@-free
--- layout.
+-- | Render 'Code' as Haskell source, on a single line. Long bindings
+-- are split by the hoisting pass, not wrapped here.
 renderCode :: Code -> String
 renderCode = go
   where
@@ -79,9 +77,8 @@ renderCode = go
     go (CChar c) = show c
     go (CParens c) = "(" ++ go c ++ ")"
 
-    -- An argument is written bare where the grammar allows it and
-    -- parenthesised everywhere else, which means anything that is not
-    -- already atomic: a nested application, or a negative literal.
+    -- An argument is parenthesised unless it is atomic. A nested
+    -- application and a negative literal are not.
     argument c = case c of
       CName _ -> go c
       CList _ -> go c
@@ -93,8 +90,8 @@ renderCode = go
       CDouble d | d >= 0 && not (isNegativeZero d) -> go c
       _ -> "(" ++ go c ++ ")"
 
--- | The rendered length of a tree, which is the size the hoisting pass
--- budgets against.
+-- | The rendered length of a tree. The hoisting pass budgets against
+-- it.
 codeSize :: Code -> Int
 codeSize = length . renderCode
 
@@ -108,15 +105,14 @@ codeSize = length . renderCode
 -- "YCHR.Internal.Parsed" but defined in "YCHR.Internal.Types" is
 -- aliased as @Types@, not @Parsed@.
 --
--- The alias keeps the generated source short — the compiled
--- type-checker is millions of characters of constructor applications —
+-- The alias keeps the generated source short (the compiled
+-- type-checker is millions of characters of constructor applications)
 -- and keeps two same-named types from different modules apart:
 -- @VM.Name@ is "YCHR.Internal.VM.Types.Name", @Types.Name@ is
 -- "YCHR.Internal.Types.Name".
 --
--- This table must cover every module a type in the emitted closures is
--- defined in; an unknown module is a hard error in the emitter, not a
--- silently wrong qualification.
+-- The table must cover every module that defines a type in the emitted
+-- closures. The emitter fails on an unknown module.
 aliasTable :: [(String, String)]
 aliasTable =
   [ ("YCHR.Internal.Parsed", "Parsed"),

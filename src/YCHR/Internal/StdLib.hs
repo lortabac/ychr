@@ -7,12 +7,11 @@
 -- @state@, @chr@) that every user program may import via
 -- @:- use_module(library(...))@.
 -- 'parseStdLib' turns their sources into the 'StdLib' value the compiler
--- takes as an explicit input. Where the sources come from is the
--- caller's business: the @ychr@ executable embeds them at compile time
--- (see @embed\/YCHR\/Embedded.hs@ under GHC, and the modules @make
--- resources@ writes under MicroHs), while a library embedder reads them
--- from disk. See
--- @docs\/how-to\/embed-a-chr-module.md@.
+-- takes as an input. The caller decides where the sources come from:
+-- the @ychr@ executable embeds them at compile time (see
+-- @embed\/YCHR\/Embedded.hs@ under GHC, and the modules @make
+-- resources@ writes under MicroHs), and a library embedder reads them
+-- from disk. See @docs\/how-to\/embed-a-chr-module.md@.
 module YCHR.Internal.StdLib
   ( -- * Types
     StdLib (..),
@@ -45,10 +44,9 @@ import YCHR.Internal.Parser
   )
 
 -- | The parsed standard library: every bundled library, keyed by its
--- bare library name (the name a @:- use_module(library(name))@ import
--- spells). Produced by 'parseStdLib' and passed explicitly to every
--- entry point that compiles or type-checks, so the library itself
--- carries no compile-time embedding.
+-- bare library name (the @name@ in @:- use_module(library(name))@).
+-- Produced by 'parseStdLib' and passed to every entry point that
+-- compiles or type-checks.
 newtype StdLib = StdLib (Map Text Module)
 
 -- | Errors that can arise while parsing the standard library.
@@ -67,7 +65,7 @@ data StdLibError
   deriving (Show)
 
 -- | Parse a list of @(path, source)@ pairs as the standard library.
--- Pure: any IO required to get the sources is the caller's problem.
+-- Pure: the caller does the IO to get the sources.
 --
 -- All libraries share one merged operator table. Declaration macros
 -- are expanded here, using what each library imports (plus the

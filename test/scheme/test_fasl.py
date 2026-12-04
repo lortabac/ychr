@@ -2,8 +2,9 @@
 
 The term record types are nongenerative (scheme/ychr/var.sls), so a
 ground term written by one process reads back in another one as the
-same record types, for typed functors (`m__f`) and bare ones (`f`). One process writes, a second one reads and checks.
-Chez only: fasl is Chez-specific. Skipped when Chez is not installed.
+same record types, for typed functors (`m__f`) and bare ones (`f`). One
+process writes, a second one reads and checks. Chez only: fasl is
+Chez-specific. Skipped when Chez is not installed.
 """
 
 import os

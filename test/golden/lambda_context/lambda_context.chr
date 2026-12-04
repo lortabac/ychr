@@ -7,7 +7,7 @@ applys(F, X) -> '$call'(F, X).
 
 % The lambda body's + is ambiguous while P is flexible; the expected
 % context fun(string) -> string then pins P to string, the pending
-% resolution is retried, and its candidate set is empty — reported
-% whenever that happens. The old one-shot resolution had already
-% discarded the check before the context arrived.
+% resolution is retried, and its candidate set is empty, which is
+% reported whenever it happens. A one-shot resolution would discard
+% the check before the context arrives.
 go(R) <=> R is applys(fun(P) -> P + P end, "a").

@@ -11,10 +11,10 @@ fire_bare  @ pb(X), qb(R) <=> X == 1 | R = 7.
 
 % Variable nested several levels deep inside a compound argument
 % (a list within a list): pn must observe the nested Y so that binding
-% Y reactivates it and `fire_nested` runs. Regression test for the
-% omega-r selective-reactivation bug where a stored constraint did not
-% observe variables nested in compound arguments, leaving R unbound
-% here. The extra nesting level also exercises the recursion depth on
-% both backends.
+% Y reactivates it and `fire_nested` runs. Regression test for
+% selective reactivation: a stored constraint that does not observe
+% variables nested in compound arguments leaves R unbound here. The
+% extra nesting level also exercises the recursion depth on both
+% backends.
 setup_nested @ go_nested(R, Y) <=> pn([[Y]]), qn(R), Y = 1.
 fire_nested  @ pn([[X]]), qn(R) <=> X == 1 | R = 7.

@@ -4,8 +4,7 @@ This document lists invariants that the YCHR implementation depends on
 but the type system does not enforce. Each entry is a candidate for a
 future tightening pass.
 
-The catalogue is organized by category, following the framing of the
-original audit:
+The catalogue is organized by category:
 
 1. Uses of `error` / `runtimeErrorS` for "can't happen" cases.
 2. Data types that admit invalid states.
@@ -13,7 +12,7 @@ original audit:
 4. Undocumented invariants the implementation relies on.
 5. Cross-cutting compiler ↔ runtime contracts.
 6. Clean-up ideas: duplications and structural improvements that are
-   not themselves invariants (added after the Haskell style pass).
+   not themselves invariants.
 
 Entries are concrete (file:line, code snippet) so they can be picked up
 as standalone tasks.
@@ -44,11 +43,11 @@ removable when closed.
   its operands are non-evaluating, so `BodyUnify` routes them through
   `R.exprToTerm` and `compileTerm`, mirroring the query-side
   `Run.exprToValue`.) The interpreter mirrors the evaluated path via
-  `Run.evalNestedExpr`. `Resolve.termToExpr` learns
-  to canonicalize bare-named functions when exactly one declared
-  function shares the name (e.g. `+(2, 1)` → `CallExpr prelude:+`),
-  so operator-style expressions in tell-arg position evaluate without
-  forcing the user to fully qualify. Quoting (`quote(foo(X))`) is the
+  `Run.evalNestedExpr`. `Resolve.termToExpr` canonicalizes
+  bare-named functions when exactly one declared function shares the
+  name (e.g. `+(2, 1)` → `CallExpr prelude:+`), so operator-style
+  expressions in tell-arg position evaluate without forcing the user
+  to fully qualify. Quoting (`quote(foo(X))`) is the
   opt-out for callers who want a literal data term.
 
 - **Head Normal Form: post-HNF head args are variables or wildcards.**
@@ -130,7 +129,7 @@ removable when closed.
 
   All three `error "unify': unexpected Bound after deref"` calls were
   in `unify'` itself; they become `withUnboundVar`. The other two, in
-  `unifiable`'s `uni'`, simply go away: that function only overwrites
+  `unifiable`'s `uni'`, go away: that function only overwrites
   cells through its trail and never merges observer lists, so it read
   the `VarState` purely to assert on it, and now reads nothing.
   `addObserver` and `getVarId` never panicked — they had ordinary
@@ -166,7 +165,7 @@ removable when closed.
   `Compile.buildHistoryIds` became the position-tagged producer (its
   local `sortOn` moved into the smart constructor).
 
-  Be honest about how much this enforces. `mkHistoryIds` is
+  This does not enforce much. `mkHistoryIds` is
   polymorphic in the key, so `mkHistoryIds (zip [0 ..] ids)` is an
   identity function on the list — which is exactly what the two test
   helpers do — and `historyIdsFromSerialized` will take any list at
@@ -177,9 +176,9 @@ removable when closed.
   ordering by. Typing the key as `HeadPosition` would go further, but
   `VM.Types` cannot import `Compile.Types`.
 
-  Note what is deliberately *not* encoded: the tuple is a
-  head-position-indexed tuple, not a set — see §4's history entry for
-  why a set would be wrong.
+  Deliberately *not* encoded: the tuple is a head-position-indexed
+  tuple, not a set — see §4's history entry for why a set would be
+  wrong.
 
 - **A partner's constraint type resolved in the symbol table.**
   Encoded by making `Compile.Occurrences.lookupCType` return `Maybe
@@ -194,12 +193,11 @@ removable when closed.
   occurrence is not walked by `genConstraintProcs`, so an
   `UnboundVariable` its rule body would also have reported is no
   longer emitted in the same run. That mildly undercuts `compile`'s
-  "collect errors from every sub-pass" intent, and is the reason to
-  prefer dropping over any cleverer recovery only because the miss
-  branch looks unreachable in practice: the renamer rejects an
-  undeclared head constraint first (`YCHR-20002`), so `YCHR-40001`
-  never fires from the public pipeline, and there is no golden test
-  for it.
+  "collect errors from every sub-pass" intent. Dropping is acceptable
+  only because the miss branch looks unreachable in practice: the
+  renamer rejects an undeclared head constraint first (`YCHR-20002`),
+  so `YCHR-40001` never fires from the public pipeline, and there is
+  no golden test for it.
 
   The runtime's `getStoreSnapshot` keeps its `findWithDefault` —
   pinned by `StoreTest.hs`'s "empty snapshot for unknown type", and a
@@ -211,10 +209,10 @@ removable when closed.
   `Desugar.LiftState.liftedFunctions` from reverse-prepended lists to
   `Data.Sequence.Seq` with `(|>)`, so each consumer is a `toList`
   rather than a `reverse` that has to happen exactly once. The second
-  also fixes a real (if benign) discrepancy this document previously
-  got wrong: `liftedFunctions` was never reversed at all, so reverse
-  discovery order leaked into `D.Program.functions` (and a nested
-  lambda came out after its enclosing one). Downstream is
+  also fixes a real (if benign) discrepancy: `liftedFunctions` was
+  never reversed, so reverse discovery order leaked into
+  `D.Program.functions` (and a nested lambda came out after its
+  enclosing one). Downstream is
   order-insensitive — `buildEvaluables` and `buildCallables` key by
   name, and
   `checkExhaustiveness` runs on the pre-lift program — so what shifts
@@ -370,10 +368,8 @@ the registry would close the last.
 
 ### Panics this catalogue missed
 
-A re-grep of `error` at the current revision turns up sites the
-original audit did not list. None is known-reachable from a
-well-formed program, but the inventory above is therefore not
-exhaustive:
+A grep for `error` finds sites the entries above do not list. None is
+known to be reachable from a well-formed program:
 
 | Site                                                     | Kind                                        |
 |----------------------------------------------------------|---------------------------------------------|
@@ -424,13 +420,12 @@ still carries the constructor, so each consumer keeps a defensive
 `error`. A separate post-lifting expression type (or a phase index,
 e.g. `Expr 'PreLift` / `Expr 'PostLift`) with no `LambdaExpr`
 constructor would turn all three runtime crashes into compile errors.
-The Scheme driver site is a slightly different concern: goal-argument
-expressions never reach `liftAllLambdas` at all, so it is not a
-survived-lifting case but a genuine backend gap. It is now guarded by
-`generateDriver`'s `LambdasInSchemeDriver` check (see "Already
-closed"), which makes it unreachable; the same type-level fix would
-retire the guard by making "lambdas in goal arguments" representable
-separately.
+The Scheme driver site is different: goal-argument expressions never
+reach `liftAllLambdas`, so it is a backend gap, not a survived-lifting
+case. `generateDriver`'s `LambdasInSchemeDriver` check guards it (see
+"Already closed"), which makes it unreachable; the same type-level fix
+would retire the guard by making "lambdas in goal arguments"
+representable separately.
 
 
 ## 2. Data types that admit invalid states
@@ -442,10 +437,9 @@ data VarState = Unbound !VarId ![SuspensionId] | Bound !Value
 ```
 
 The invariant is "binding a variable emits (or transfers) its
-observer list before the cell becomes `Bound`". An earlier revision of
-this entry framed it as "a `Bound` value can carry a stale observer
-list". That is **not representable**: `Bound !Value` has no list slot,
-so the data shape already rules out the stated hazard. What remains is
+observer list before the cell becomes `Bound`". The hazard is not "a
+`Bound` value can carry a stale observer list": that is **not
+representable**, since `Bound !Value` has no list slot. What remains is
 a control-flow obligation — `unify'` must go through the observer
 emit/transfer path (`Var.hs:162-195`) and not blind-write
 `Bound` — and the suggested constructor-hiding accessor module would
@@ -453,7 +447,7 @@ not encode it either: hiding the constructors centralizes the write
 but still permits `writeVarState var (Bound v)` with `obs`
 discarded.
 
-The real defence is already in place and structural: `withUnboundVar`
+The defence in place is structural: `withUnboundVar`
 (`Var.hs:123-133`) means every reader of the cell that needs its
 contents goes through a continuation that is *given* the observers,
 so there is no arm in which they can be silently dropped. Treat this
@@ -528,7 +522,7 @@ assignNumbers = zipWith (\n o -> o {number = n}) [OccurrenceNumber 1 ..]
 Paper §ωr requires 1-based numbering. The `OccurrenceNumber` newtype
 is unconstrained; a smart constructor `mkOccurrenceNumber :: Int ->
 Maybe OccurrenceNumber` (or starting from `1` only) would enforce it.
-Note that the real defect here is not `assignNumbers` but the
+The real defect is not `assignNumbers` but the
 `OccurrenceNumber 0` an `Occurrence` is born with in `mkOccurrence`
 (`Occurrences.hs:170`) — a placeholder that is always overwritten
 moments later, and the only value a 1-based smart constructor would
@@ -566,19 +560,11 @@ shape.
 Resolving rather than compiling is what makes the check total: programs,
 queries and generated drivers all reach the compiler only through
 `Resolve.termToExpr`, so an out-of-range arity cannot reach the backend.
-The limit is now a property of the surface language rather than of the
-compiler's shape: it used to be forced by the one-dispatcher-per-arity
-code generator (`genCallFunDispatches`), which keyed `'$call'` dispatch
-has removed. The compiler's `ApplyClosure` sites are arity-generic and
-would work at any arity; the cap is kept deliberately, aligned with the
-prelude's `call/N` wrapper family, and lifting it would be a separate
-language change with its own documentation and tests.
-
-This replaced a silent gap: `$call/3` … `$call/10` used to compile to a
-`call_N` name with no procedure and fail at runtime, and `$call/11`+
-did the same. The §5 procedure-name closure check remains worthwhile for
-the rest of the `CallExpr` namespace, but there is no longer a `$call`
-arity cap for it to subsume.
+The limit is a property of the surface language, not of the compiler:
+the `ApplyClosure` sites are arity-generic and would work at any arity.
+The cap is kept deliberately, aligned with the prelude's `call/N`
+wrapper family. Lifting it would be a separate language change with its
+own documentation and tests.
 
 ### `partArity` derived from desugared head matches runtime constraint shape — `src/YCHR/Internal/Compile.hs:454`
 
@@ -589,18 +575,16 @@ partArity = length partner.constraint.args
 `partArity` is used to generate `FieldArg` indices into the partner
 suspension. The compiler assumes the symbol-table arity for that
 constraint type matches the desugared-head arity; a mismatch would
-make the runtime access out-of-bounds fields. This used to compound
-with the `ConstraintType (-1)` placeholder, which is now gone (see
-"Already closed"): a symbol-table miss drops the occurrence instead
-of producing one with a bogus type, so the remaining exposure is a
-genuine arity *disagreement* between the symbol table and the
-desugared head, not a lookup failure.
+make the runtime access out-of-bounds fields. A symbol-table miss
+drops the occurrence (see "Already closed"), so the exposure is an
+arity *disagreement* between the symbol table and the desugared head,
+not a lookup failure.
 
 ### `classifyEqual` / `IndexCondition` — the bounds worry is overstated — `src/YCHR/Internal/Compile.hs:820-832`
 
-The earlier statement of this entry ("`asPartnerArg` produces an
-`ArgIndex` that is baked into an `IndexCondition` without any bounds
-check") is technically true of the type but overstates the exposure.
+`asPartnerArg` produces an `ArgIndex` that is baked into an
+`IndexCondition` without any bounds check. That is true of the type
+but overstates the exposure.
 (`IndexCondition` lives in `YCHR.Internal.VM.Types`; it is what a
 `Foreach` carries, so no pair is rebuilt for the VM.) `asPartnerArg`
 (`Compile.hs`) *generates* the index by enumerating the partner's
@@ -666,9 +650,9 @@ Nothing in the type stops a `BUnify` — or a `Store`/`Kill`/
 there; only the way `residualCheck` is built, and the fact that a
 compiled function body has no tell forms, keeps it out.
 
-This used to be a correctness nicety ("guards must not leave
-half-done bindings when they fail"). It is now load-bearing twice
-over. First, `genGuardedFire` wraps the residual in `BSoftGuard`,
+This is more than a correctness nicety ("guards must not leave
+half-done bindings when they fail"). Two things depend on it.
+First, `genGuardedFire` wraps the residual in `BSoftGuard`,
 which abandons a partly-evaluated guard on an instantiation error and
 continues with `False`. If the residual could tell, the abandoned
 prefix would leave store, history or reactivation-queue state behind
@@ -677,7 +661,7 @@ constraint alive-but-unstored throughout guard evaluation and partner
 search: sound only because no in-session `BUnify` can run in that
 window, so there is no reactivation event for the unobserved
 constraint to miss and no nested activation that could need it as a
-partner before it is stored. Note the guarantee is about *mutation*:
+partner before it is stored. The guarantee is about *mutation*:
 the store can still be read in that window — a guard reaching
 `write_store_to_list` / `print_store` through a host call will not
 list the alive-but-unstored active constraint, where eager storage
@@ -735,15 +719,15 @@ asserts it with an internal `error` (a miss is a compiler bug, not user
 input, so it is not given a diagnostic code), and a test in
 `test/YCHR/VM/ClosureTest.hs` pins the checker's own behaviour.
 
-The union caveat is handled where the item said it must be. Query-time
-procedures and callables are compiled after the program and merged in by
-`Session.withCHRExtra`, so that is where they are checked, against the
-union of the compiled names and their own (`extraClosureFailure`); the
-check short-circuits when a query adds neither, which is every query that
-does not lift a lambda. What remains a runtime error is the hand-built
-`Program` the interpreter's `interpret` entry accepts — that is not
-compiler output, and `test/YCHR/Runtime/InterpreterTest.hs` pins the
-`unknown procedure` message it produces.
+Query-time procedures and callables are compiled after the program and
+merged in by `Session.withCHRExtra`, so that is where they are checked,
+against the union of the compiled names and their own
+(`extraClosureFailure`); the check short-circuits when a query adds
+neither, which is every query that does not lift a lambda. What remains
+a runtime error is the hand-built `Program` the interpreter's
+`interpret` entry accepts — that is not compiler output, and
+`test/YCHR/Runtime/InterpreterTest.hs` pins the `unknown procedure`
+message it produces.
 
 The check is not free: it walks the program once per compile, which on
 MicroHs is 3.7 M reductions on `compile -t vm typechecker/*.chr` (+0.7 %)
@@ -921,13 +905,11 @@ equate simply has no key and lands in the fallback set.
 
 ### Session construction — `src/YCHR/Internal/Runtime/Session.hs:122-151`
 
-This entry described a layered effect stack (`runCHR` building
-Unify → CHRStore → PropHistory → ReactQueue → Writer → CallStack →
-CHR) that no longer exists: `Chr` is a `ReaderT SessionEnv IO`, and
-`initSessionEnv` allocates every piece of session state into one
-record. The ordering invariant went away with the stack.
+`Chr` is a `ReaderT SessionEnv IO`, and `initSessionEnv` allocates
+every piece of session state into one record, so there is no effect
+stack whose layers could be ordered wrongly.
 
-What is left is weaker and lives in `withCHRExtra`: the procedure map is
+What is left lives in `withCHRExtra`: the procedure map is
 `addProcedures si.slotProgram extraProcs`, i.e. query-time procedures
 deliberately *shadow* compiled ones on a name collision. The merged map
 is left-biased, so swapping the operands silently reverses that. Nothing
@@ -935,16 +917,15 @@ but the argument order says which side wins. Extras are lowered by
 `addProcedures` before the merge, so every entry in the map is in the
 same phase as the compiled ones.
 
-One asymmetry is newer than the rest and is worth stating: a *resolved*
-call does not see that shadowing. A compiled procedure's calls were
-resolved against the compiled program's own procedures when it was
-lowered, so an extra that shadows a compiled name is reached by
-host-initiated calls (a query's `tell_<c>`, `'$call'`, `is`) but not by a
-compiled call to that name. Nothing observable depends on this today:
-extras are lifted lambdas with fresh `__lambda_N` names and cannot
-collide, which is the same reason the merge order is only a convention.
-It would matter to a future feature that genuinely overrode a compiled
-procedure at query time.
+One asymmetry: a *resolved* call does not see that shadowing. A compiled
+procedure's calls were resolved against the compiled program's own
+procedures when it was lowered, so an extra that shadows a compiled name
+is reached by host-initiated calls (a query's `tell_<c>`, `'$call'`,
+`is`) but not by a compiled call to that name. Nothing observable
+depends on this today: extras are lifted lambdas with fresh
+`__lambda_N` names and cannot collide, which is the same reason the
+merge order is only a convention. It would matter to a future feature
+that overrode a compiled procedure at query time.
 
 ### The interpreter's slot phase mirrors the VM AST — `src/YCHR/Internal/Interpreter/Slots.hs`
 
@@ -1149,7 +1130,7 @@ them would change either a message or a test name.
 
 ## Suggested next targets
 
-If you want a roughly-ordered list of the most actionable wins:
+Roughly ordered, most actionable first:
 
 1. ~~**Procedure-name closure check** (§5).~~ Done: every `CallExpr` name
    and both dispatch tables are checked against the procedure table, over

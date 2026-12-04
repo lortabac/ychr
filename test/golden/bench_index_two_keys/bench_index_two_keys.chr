@@ -5,9 +5,10 @@
 % the whole store, while N picks one fact. The lookup must drive from N,
 % or `run(N, R)` is quadratic in N. The benchmark is `run(2000, R)`.
 %
-% Owners and names are integers. The other goals check the answers: `by_owner` has many facts sharing
-% N and few sharing O, and `fallback` has a fact whose N was unbound
-% when it was stored (so it sits in N's fallback set).
+% Owners and names are integers. The other goals check the answers:
+% `by_owner` has many facts sharing N and few sharing O, and `fallback`
+% has a fact whose N was unbound when stored (so it sits in N's
+% fallback set).
 :- module(bench_index_two_keys, [run/2, by_owner/1, fallback/1]).
 
 :- chr_constraint fact/3, get/3, fill/3, fill_owners/3, sum/5,

@@ -1,9 +1,9 @@
 :- module(app, [run/2]).
 :- use_module(library(prelude)).
-% Note: does NOT use_module(maths). Before the fix, Resolve.termToExpr
-% silently canonicalized 'add(X, 1)' to a call into maths:add via a
-% program-wide function-set lookup that ignored imports. Post-fix the
-% unqualified compound stays a data constructor.
+% Does NOT use_module(maths), so the unqualified 'add(X, 1)' stays a
+% data constructor. Resolve.termToExpr must not turn it into a call to
+% maths:add through a program-wide function lookup that ignores
+% imports.
 
 :- chr_constraint run/2.
 

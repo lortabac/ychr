@@ -7,8 +7,8 @@
 % the call wrong. At runtime X is the atom foo and the host `+`
 % raises, producing the nested helper <- deep call stack this test
 % pins. (The atom must arrive through the `any`-typed parameter:
-% writing it inline in the body would be a static type error now
-% that untyped function bodies are checked.)
+% writing it inline in the body would be a static type error, since
+% untyped function bodies are checked.)
 :- function helper/1.
 helper(X) -> 1 + X.
 

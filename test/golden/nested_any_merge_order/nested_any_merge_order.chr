@@ -7,9 +7,9 @@
 % position comes first.
 %
 % The two rules differ only in the order of the head conjunction, so
-% they must draw the same diagnostic. `any_first` used to type-check
-% clean: the slot was bound whole to list(any) by the first head, and
-% the merge then compared an `any` that had nowhere left to go.
+% they must draw the same diagnostic. `any_first` would type-check
+% clean if the first head bound the slot whole to list(any): the merge
+% would then compare an `any` that has nowhere left to go.
 
 :- module(nested_any_merge_order, []).
 :- use_module(library(prelude)).

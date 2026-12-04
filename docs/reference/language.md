@@ -101,10 +101,10 @@ This exports every constraint, function, type, macro and operator the
 module declares, and re-exports no imports. A file with no `:- module` header
 is an *unnamed* module with the same visibility; diagnostics call it
 `<a>` for `a.chr`. Several header-less files may be combined, but two
-inputs may not carry the same module name — whether written with an
-explicit `:- module` or taken from the same basename — and are rejected
-(`YCHR-10004`). Header-less modules do not see each other's names. To
-import one, give it a `:- module` header.
+inputs with the same module name, whether from an explicit `:- module`
+or from the basename, are rejected (`YCHR-10004`). Header-less modules
+do not see each other's names. To import one, give it a `:- module`
+header.
 
 Names are qualified with their defining module; unqualified references
 resolve through the module's imports. Data constructors and atoms are
@@ -233,9 +233,9 @@ and arity with a function-like declaration in the same module
 ## Constraint use
 
 `:- constraint_use Tag(Name/Arity), ...` declares which rule-head
-position(s) a constraint's occurrences may appear in — see
-[kept and removed](type-system.md#constraint-use-checking) for what
-those positions mean:
+positions a constraint may occur in (see
+[kept and removed](type-system.md#constraint-use-checking) for what the
+positions mean):
 
 ```prolog
 :- constraint_use fact(log/2), event(click/1), tell_only(alt/1).
@@ -253,7 +253,7 @@ Each entry names a constraint declared `:- chr_constraint` in the
 way `:- extend_function` does, so there is exactly one declaration
 site per constraint. A `Name/Arity` not declared in the module is
 `ConstraintUseUnknownConstraint`, `YCHR-16025`; naming one constraint
-more than once — under the same tag or different tags — is
+more than once, under the same tag or different tags, is
 `ConstraintUseConflictingDeclaration`, `YCHR-16026`. A constraint with
 no `:- constraint_use` entry defaults to `any`.
 
@@ -394,8 +394,8 @@ free-floating equation outside the declaring module, YCHR-16006.
 ### Inlining
 
 `:- inline name/arity, ...` marks a function declared in the same
-module as a candidate for substituting its body directly at a call
-site, in place of an ordinary call:
+module as a candidate for inlining: its body replaces the call at a
+call site.
 
 ```prolog
 :- function inc/1.
@@ -403,39 +403,37 @@ site, in place of an ordinary call:
 inc(X) -> X + 1.
 ```
 
-Only a function with exactly one equation, no guard (including one
-synthesized from a non-variable parameter pattern — every parameter
-must be a plain variable or `_`), and no statements before its result
-is eligible; declaring `:- inline` on anything else is a compile
-error (YCHR-30007/30008/30009, one per violation). The function must
-also be local (`InlineUnknownFunction`, YCHR-16023) and closed, not
+A function is eligible only if it has exactly one equation, no guard,
+and no statements before its result. Every parameter must be a plain
+variable or `_`, because any other pattern synthesizes a guard.
+`:- inline` on anything else is a compile error
+(YCHR-30007/30008/30009, one per violation). The function must also be
+local (`InlineUnknownFunction`, YCHR-16023) and closed, not
 `:- open_function` / `:- open_class` (`InlineOpenFunction`,
-YCHR-16024) — `:- class` is fine, since overloading is type-level
-only and there is one runtime equation set. Two or more `:- inline`
+YCHR-16024). `:- class` is fine, since overloading is type-level only
+and there is one runtime equation set. Two or more `:- inline`
 functions calling each other, directly or transitively, is
 `InlineCycle`, YCHR-30010: a function with no finite inlined form.
 A function is named by name and arity, so `f/1` calling `f/2` is not
 a cycle.
 
-At a given call, the substitution happens only when it cannot change
-what gets evaluated, when, or how often: an argument that is a
-variable, a literal, `_`, or a nullary constructor may always be
-substituted, but anything else (another call, a host call, `'$call'`,
-or a non-nullary constructor) only when its parameter is used exactly
-once, not inside `quote/1`, and — together with every other such
-argument — in the same left-to-right order the call wrote them in.
-Otherwise that one call site keeps calling the function; this is
-silent, not a diagnostic, and it is what makes `:- inline` safe to
-write on a function even when some of its callers cannot benefit.
+A call is inlined only when that cannot change what gets evaluated,
+when, or how often. An argument that is a variable, a literal, `_` or
+a nullary constructor may always be substituted. Anything else
+(another call, a host call, `'$call'`, or a non-nullary constructor)
+may be substituted only when its parameter is used exactly once, not
+inside `quote/1`, and all such arguments are used in the left-to-right
+order the call wrote them in. Otherwise that one call site keeps
+calling the function. This is silent, not a diagnostic, so `:- inline`
+is safe on a function even when some of its callers cannot benefit.
 `=` and `quote/1` do not evaluate their operands, so an inline call
 there is left as is.
 The function's own procedure is always compiled too, since `fun
 name/arity`, `'$call'`, and `is`'s evaluables table still need it.
 
-An inlined call has no procedure call of its own, so it also has no
-call-stack frame: an error inside it is attributed to the caller's
-frame, and it never appears as its own frame in a trace. That is the
-cost of the hint.
+An inlined call has no call-stack frame: an error inside it is
+attributed to the caller's frame, and it never appears as its own
+frame in a trace. That is the cost of the hint.
 
 The prelude marks its arithmetic and comparison functions (`+ - * /
 div mod rem < > >= =< == \==`) and its type tests (`var`, `nonvar`,
@@ -892,13 +890,11 @@ over `call/N`:
 run(Gs, X) <=> tell_list(Gs, X).
 ```
 
-`tell_list/2` is that whole rule: it tells each goal of `Gs` the way the
-hand-written `run/2` above does. `tell_list(Gs, A1, ..., Ak)` tells
-`tell(G, A1, ..., Ak)` for each `G` of the list, in order:
-`tell_list/1` appends nothing, and each wider arity appends its trailing
-arguments to every goal. The wider arities exist so a list of goals can
-share a fixed tuple of arguments; `tell_list/1` and `tell_list/2` are the
-ones usually wanted.
+`tell_list/2` tells each goal of `Gs`, as the hand-written recursive
+`run/2` above does. `tell_list(Gs, A1, ..., Ak)` tells
+`tell(G, A1, ..., Ak)` for each `G` of the list, in order. The wider
+arities let a list of goals share a fixed tuple of arguments;
+`tell_list/1` and `tell_list/2` are the ones usually wanted.
 
 - The goals are constraints of the *calling* program. A rule compiled
   into the prelude cannot name them itself, so a dynamic tell written
@@ -972,10 +968,9 @@ through it (or use `=` only to bind a fresh variable).
 
 ## The `\==` operator
 
-`\==` is ask-disequality: it is the boolean negation of `==`, so it is
-true when its two arguments are not structurally identical after
-dereferencing. It never binds, which makes it usable in a guard exactly
-like `==`:
+`\==` is ask-disequality, the boolean negation of `==`: it is true
+when its two arguments are not structurally identical after
+dereferencing. It never binds, so it works in a guard like `==`:
 
 ```prolog
 nonzero(X) <=> X \== 0 | count(X).
@@ -983,19 +978,18 @@ nonzero(X) <=> X \== 0 | count(X).
 
 `==` and `\==` are ordinary declared calls, so their arguments are
 expressions and are evaluated first, as everywhere else (see
-[Tell-side evaluation](#tell-side-evaluation)). `1 + 1 \== 2` is
-therefore false — the left operand is the value `2` before the
-comparison runs. That differs from Prolog, where it is true. A variable
-bound to an unevaluated term is compared as the data it holds:
+[Tell-side evaluation](#tell-side-evaluation)). So `1 + 1 \== 2` is
+false: the left operand is the value `2` before the comparison runs.
+That differs from Prolog, where it is true. A variable bound to an
+unevaluated term is compared as the data it holds:
 `T = 1 + 1, T \== 2` is true, since `T` holds the compound and not `2`.
 
-Two distinct unbound variables are `==` neither way round — they are
-`\==` — while `X \== X` is false. Being structural, `\==` is not a
-unifiability test: `quote(p(X, 1)) \== quote(p(2, Y))` is true for
-distinct `X` and `Y` even though the two terms unify, and there is no
-`\=` operator; write `not(unifiable(X, Y))` for that. Like `==`, `\==`
-answers normally on unbound operands rather than raising an
-instantiation failure.
+Two distinct unbound variables are `\==`, while `X \== X` is false.
+Being structural, `\==` is not a unifiability test:
+`quote(p(X, 1)) \== quote(p(2, Y))` is true for distinct `X` and `Y`
+even though the two terms unify. There is no `\=` operator; write
+`not(unifiable(X, Y))` for that. Like `==`, `\==` answers normally on
+unbound operands rather than raising an instantiation failure.
 
 The operands share a type, `'\=='(A, A) -> bool`, exactly as `==`'s do,
 so two different concrete types are a type error rather than a
@@ -1286,11 +1280,10 @@ other primitives. `'$call'` takes a callable and applies it to between
 one and ten arguments; the callable does not count, so `'$call'(F)` has
 no applied arguments and a bare `'$call'` has no callee at all. Both of
 those, and eleven or more applied arguments, are `YCHR-16022`, raised
-during resolution. The limit is a property of the surface language,
-aligned with the `call/N` family above: that family is the supported
-way to apply a callable, and every arity it covers is reachable through
-it. Prefer `call/N` and reserve `'$call'` for the layer below the typed
-wrapper.
+during resolution. The limit belongs to the surface language and
+matches the `call/N` family above, which is the supported way to apply
+a callable. Prefer `call/N` and reserve `'$call'` for the layer below
+the typed wrapper.
 
 `'$call'` also accepts the surface shape `fun name/arity` assembled at
 run time — by `list_to_compound`, a host call, or unification — not only
@@ -1418,52 +1411,58 @@ never write `host:`.
 ## Scheme backend portability
 
 `print/1`, `write_term_to_string/1`, `read_term_from_string/1` and
-`name_base/1` work on both backends. `print/1` renders its argument
-with the surface pretty-printer followed by a newline, and returns the
-unit atom `()`. `write_term_to_string/1` returns that same surface
-rendering as a string instead of printing it, so an unbound variable
-becomes the text `"_"` rather than an error.
+`name_base/1` work on both backends.
+
+`print/1` renders its argument with the surface pretty-printer followed
+by a newline, and returns the unit atom `()`.
+`write_term_to_string/1` returns the same rendering as a string, so an
+unbound variable becomes the text `"_"` rather than an error.
+
 `read_term_from_string/1` parses its string argument as a term, using
-the program's operator table — the same one the goal parser uses, so the
-prelude's arithmetic and comparison operators and any operator a loaded
-module declares are readable. Both backends do this: the Scheme compiler
-emits the table into the generated library, the session carries it, and
-the reader consults it. A session created without a compiled program
-(the runtime's hand-built sessions) gets the built-in table only, the
-same `builtinOps` the interpreter gives a hand-built session. An
-operator that is neither built-in nor declared by a loaded module is a
-syntax error on either backend.
-An unbound argument is an instantiation error, so a guard that reads
-one delays until it is bound.
-`fun name/arity` in a read string is a first-class function reference,
-exactly as the source spelling is: the reader resolves the name against
-the program's functions and yields the same closure value a compiled
-`fun name/arity` does, so `call/N` can apply it. An unqualified name
-matches any loaded module's function of that base and arity — the view a
-top-level goal has; a qualified `module:name` picks one exactly and is
-also how to disambiguate. An unknown name, or one that two modules declare at the
-same arity, raises a runtime error. A `fun` term that is not a reference
-spelling — `fun X/1`, or a lambda's parameter list — stays an ordinary
-term. The reader does not implement `quote/1`, so `fun` resolves inside
-a `quote(...)` too. Both backends do this.
-On both backends `_` becomes a fresh logical variable and a repeated
-variable name is one shared variable, and a parse failure raises a
-runtime error. Both binding printers keep their own fixed table
-(the built-in operators plus the arithmetic and comparison ones), so a
-user-declared operator prints as a compound (e.g. `'&&&'(a, b)`) even
-though it is readable, while `1 + 1` prints infix on both. Both
-backends render atoms the same way: an
-identifier starting with a lowercase letter and otherwise made of
-letters, digits and underscores prints unquoted, unless it is a
-reserved word operator, and anything else is single-quoted with `''`
-for an embedded quote and `\\`, `\n`, `\t` for a backslash, newline and
-tab — the escapes the reader decodes — so `hello world` prints as
-`'hello world'`, `is`
-as `'is'`, and the unit atom as `'()'`. Flonums are the one rendering
-exception, each backend using its host language's float format; the
-divergence is recorded in `dev-docs/SCHEME_BACKEND_GAPS.md`. NaN and
-the infinities print the same on both, in Scheme's spelling: `+nan.0`,
-`+inf.0` and `(-inf.0)`. They have no source syntax and
-`read_term_from_string` does not read them back.
-Both backends implement `run_chr_session/1` and
-all of `library(search)`.
+the program's operator table. That is the table the goal parser uses,
+so the prelude's arithmetic and comparison operators and any operator a
+loaded module declares are readable. The Scheme compiler emits the
+table into the generated library, the session carries it, and the
+reader consults it. A session created without a compiled program (the
+runtime's hand-built sessions) gets the built-in table only, the same
+`builtinOps` the interpreter gives a hand-built session. An operator
+that is neither built-in nor declared by a loaded module is a syntax
+error on either backend. An unbound argument is an instantiation error,
+so a guard that reads one delays until it is bound. `_` becomes a fresh
+logical variable, a repeated variable name is one shared variable, and
+a parse failure raises a runtime error.
+
+On both backends, `fun name/arity` in a read string is a first-class
+function reference, like the source spelling: the reader resolves the
+name against the program's functions and yields the same closure value
+a compiled `fun name/arity` does, so `call/N` can apply it. An
+unqualified name matches any loaded module's function of that base and
+arity, the view a top-level goal has. A qualified `module:name` picks
+one exactly, which is also how to disambiguate. An unknown name, or one
+that two modules declare at the same arity, raises a runtime error. A
+`fun` term that is not a reference spelling (`fun X/1`, or a lambda's
+parameter list) stays an ordinary term. The reader does not implement
+`quote/1`, so `fun` resolves inside a `quote(...)` too.
+
+Both binding printers keep their own fixed table (the built-in
+operators plus the arithmetic and comparison ones), so a user-declared
+operator prints as a compound (e.g. `'&&&'(a, b)`) even though it is
+readable, while `1 + 1` prints infix on both.
+
+Both backends render atoms the same way. An identifier starting with a
+lowercase letter and otherwise made of letters, digits and underscores
+prints unquoted, unless it is a reserved word operator. Anything else
+is single-quoted, with `''` for an embedded quote and `\\`, `\n`, `\t`
+for a backslash, newline and tab (the escapes the reader decodes). So
+`hello world` prints as `'hello world'`, `is` as `'is'`, and the unit
+atom as `'()'`.
+
+Flonums are the one rendering exception: each backend uses its host
+language's float format. The divergence is recorded in
+`dev-docs/SCHEME_BACKEND_GAPS.md`. NaN and the infinities print the
+same on both, in Scheme's spelling: `+nan.0`, `+inf.0` and `(-inf.0)`.
+They have no source syntax and `read_term_from_string` does not read
+them back.
+
+Both backends implement `run_chr_session/1` and all of
+`library(search)`.

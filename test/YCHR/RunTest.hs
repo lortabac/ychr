@@ -650,7 +650,7 @@ arityOverloadTests =
 -- ---------------------------------------------------------------------------
 --
 -- Most existing 'RunTest' cases exercise queries shaped like a single
--- @tell@ — they hit 'D.BodyTell' and the simple expression shapes inside
+-- @tell@. They hit 'D.BodyTell' and the simple expression shapes inside
 -- it, but leave the other 'executeBodyGoal' arms in 'YCHR.Run' (BodyTrue,
 -- BodyUnify standalone, BodyHostStmt, BodyCall, BodyApply) and the
 -- 'evalNestedExpr' shapes for ApplyExpr / FunRefExpr untouched. The cases
@@ -817,8 +817,8 @@ guardErrorTests =
 -- ---------------------------------------------------------------------------
 
 -- | A program whose declaration accepts a 'color' argument, so a goal
--- passing an 'int' is a goal-level type error (YCHR-60001) but a
--- perfectly ordinary runtime constraint. 'prepareQuery' and
+-- passing an 'int' is a goal-level type error (YCHR-60001) but an
+-- ordinary runtime constraint. 'prepareQuery' and
 -- 'prepareQueryUnchecked' must disagree about it.
 uncheckedQuerySource :: Text
 uncheckedQuerySource =

@@ -3,7 +3,7 @@
 -- | Tests for "YCHR.Internal.VM.Closure".
 --
 -- The check is an assertion the compiler runs over its own output, so
--- the tests here are what proves it can fail: a program with a
+-- the tests here prove it can fail: a program with a
 -- well-formed table reports nothing, and a call, an evaluables entry or
 -- a callables entry naming no procedure is reported with the name. The
 -- union form @Session.withCHRExtra@ uses is covered too, because an

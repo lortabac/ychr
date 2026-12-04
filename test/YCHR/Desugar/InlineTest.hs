@@ -5,14 +5,12 @@
 -- The golden tests in @test/golden/inline_basic@ and the compilation-
 -- negative directories (@test/golden/inline_*@) cover the feature
 -- end to end: observable behavior, and every declaration-site error.
--- What they cannot show is the one case where a wrong answer and a
--- right one look the same from outside: duplicating a non-trivial,
--- side-effect-free argument like an arithmetic expression produces
--- the same /result/ whether it is substituted twice or evaluated
--- once and reused, so a bug that duplicated it would pass unnoticed
--- there. This module asserts directly on the rewritten AST instead:
--- a single-use call becomes the host call its body names, and a
--- call whose argument would have to be duplicated keeps calling the
+-- They cannot catch a duplicated argument: a non-trivial,
+-- side-effect-free argument like an arithmetic expression gives the
+-- same /result/ whether it is substituted twice or evaluated once
+-- and reused. So this module asserts on the rewritten AST: a
+-- single-use call becomes the host call its body names, and a call
+-- whose argument would have to be duplicated keeps calling the
 -- function.
 module YCHR.Desugar.InlineTest (tests) where
 

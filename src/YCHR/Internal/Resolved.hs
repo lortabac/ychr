@@ -2,22 +2,20 @@
 
 -- | Resolved AST
 --
--- This module defines the AST produced by the resolve phase, which sits
--- between renaming and desugaring. It is the result of flattening all
--- modules into a single program and grouping function equations under
--- their declarations.
+-- The AST the resolve phase produces, between renaming and desugaring:
+-- all modules flattened into one program, with function equations
+-- grouped under their declarations.
 --
--- Key properties that hold by construction:
+-- What holds by construction:
 --
---   * Function equations live inside their 'FunctionDef', so there is
---     no way for a constraint-declared name to have equations.
+--   * Function equations live inside their 'FunctionDef', so a
+--     constraint-declared name cannot have equations.
 --
 --   * Rule heads are verified during resolution: no function-declared
 --     name can appear in a rule head.
 --
 --   * Constraint head names and function names are 'QualifiedName',
---     so the qualification invariant established by the renamer is
---     reflected in the type system.
+--     so the types show that the renamer qualified them.
 module YCHR.Internal.Resolved
   ( -- * Types
     Program (..),
@@ -78,9 +76,9 @@ data Program = Program
     functions :: [FunctionDef],
     constraintTypes :: Map ConstraintKey [TypeExpr],
     -- | Bounds declared on each @:- chr_constraint@ that carries a
-    -- @requiring@ clause. Constraints without bounds do not appear in
-    -- this map (rather than mapping to @[]@) so a single membership
-    -- check distinguishes "bounded constraint" from "unbounded".
+    -- @requiring@ clause. A constraint without bounds is absent (not
+    -- mapped to @[]@), so a membership check tells whether a
+    -- constraint is bounded.
     constraintBounds :: Map ConstraintKey [BoundSig],
     -- | The @:- constraint_use@ policy of each constraint that declares
     -- one other than @any@. Constraints absent from the map are
@@ -88,9 +86,9 @@ data Program = Program
     constraintUses :: Map ConstraintKey ConstraintUse,
     -- | For each module, every @(name, arity)@ it can name as a
     -- constraint or a function, with the qualified declarations that
-    -- provide it (more than one when the bare name is ambiguous) — the
-    -- view the renamer resolves a goal's name in. A dynamic @tell\/N@
-    -- resolves against its calling module's entry; see
+    -- provide it (more than one when the bare name is ambiguous). This
+    -- is the view the renamer resolves a goal's name in. A dynamic
+    -- @tell\/N@ resolves against its calling module's entry; see
     -- 'YCHR.Internal.Compile.buildTellables'.
     nameVisibility :: Map Text (Map UnqualifiedIdentifier [QualifiedName]),
     functionNames :: Set QualifiedName,
@@ -98,14 +96,14 @@ data Program = Program
   }
   deriving (Show)
 
--- | A rule in the resolved AST. Structurally identical to the parsed
--- rule; the three head kinds are preserved for desugaring to flatten.
+-- | A rule in the resolved AST. Same structure as the parsed rule; the
+-- three head kinds are kept for desugaring to flatten.
 --
--- Guards and bodies are 'Expr' (not 'Term'): the resolver has already
--- decided, for every compound, whether it is a function call, a data
+-- Guards and bodies are 'Expr' (not 'Term'): the resolver has decided,
+-- for every compound, whether it is a function call, a data
 -- constructor application, a dynamic dispatch, a function reference,
--- or a lambda. Downstream passes dispatch structurally and never need
--- to re-check the function-name set.
+-- or a lambda. Later passes dispatch on the constructor and never
+-- consult the function-name set.
 data Rule = Rule
   { name :: Maybe (Ann Text),
     -- | The module the rule was written in: the scope a dynamic
@@ -117,9 +115,9 @@ data Rule = Rule
   }
   deriving (Show)
 
--- | Resolved rule head. Mirrors 'YCHR.Internal.Parsed.Head' but with
--- 'QualifiedConstraint' so the constraint-name qualification invariant
--- is reflected in the type. Desugaring flattens the three kinds into
+-- | Resolved rule head. Like 'YCHR.Internal.Parsed.Head', but with
+-- 'QualifiedConstraint', so the type shows that constraint names are
+-- qualified. Desugaring flattens the three kinds into
 -- the uniform @kept \/ removed@ shape of 'YCHR.Internal.Desugared.Head'.
 --
 -- Each kind carries the rule's aggregates alongside its head
@@ -177,9 +175,9 @@ data FunctionDef = FunctionDef
     refining :: Maybe TypeExpr,
     -- | Whether this function was named by an @:- inline@ directive in
     -- its declaring module. 'YCHR.Internal.Resolve.checkInlineDeclarations'
-    -- has already verified it is local and closed; the remaining
-    -- eligibility checks (single equation, no guards, no prelude, no
-    -- inline-to-inline cycle) run on the desugared AST, after HNF — see
+    -- has verified it is local and closed. The other eligibility
+    -- checks (single equation, no guards, no prelude, no
+    -- inline-to-inline cycle) run on the desugared AST, after HNF. See
     -- 'YCHR.Internal.Desugar.Inline'.
     inline :: Bool,
     equations :: [AnnP FunctionEquation]
@@ -187,12 +185,12 @@ data FunctionDef = FunctionDef
   deriving (Show)
 
 -- | A function equation. Unlike 'YCHR.Internal.Parsed.FunctionEquation', there
--- is no @funName@ field — the name comes from the enclosing 'FunctionDef'.
+-- is no @funName@ field: the name comes from the enclosing 'FunctionDef'.
 --
--- 'args' stays as @[Term]@ because equation arguments are patterns:
--- they are normalized to 'HeadArg's by HNF in the desugarer, and the
+-- 'args' stays @[Term]@ because equation arguments are patterns: HNF
+-- in the desugarer normalizes them to 'HeadArg's, and the
 -- call-vs-constructor question does not arise for them. 'guard' and
--- 'rhs' carry expression-position 'Expr's.
+-- 'rhs' are in expression position, so they hold 'Expr's.
 data FunctionEquation = FunctionEquation
   { args :: [Term],
     guard :: AnnP [Expr],
@@ -201,12 +199,12 @@ data FunctionEquation = FunctionEquation
   deriving (Show)
 
 -- | An expression in a body, guard, or function RHS. Each constructor
--- corresponds to a single dynamic behavior at runtime, eliminating the
--- ambiguity of the uniform 'Term' shape:
+-- has one behavior at runtime, where the uniform 'Term' shape is
+-- ambiguous:
 --
 --   * 'CallExpr' is a statically-known call to a user-declared
 --     function.
---   * 'CtorExpr' is a data constructor application — compiled to a
+--   * 'CtorExpr' is a data constructor application, compiled to a
 --     @MakeTerm@ in the VM.
 --   * 'ApplyExpr' is dynamic dispatch (the surface @'$call'(F, A1..An)@).
 --   * 'FunRefExpr' is a first-class function reference
@@ -218,8 +216,8 @@ data FunctionEquation = FunctionEquation
 --     resolution and the desugarer's lambda-lifting pass, after which
 --     it is rewritten to a @__closure@-headed 'CtorExpr'. The
 --     parameter list is 'NonEmpty': the resolver rejects
---     @fun() -> Body end@ with 'EmptyLambdaParams' (YCHR-16018) and
---     downstream stages can rely on at least one parameter.
+--     @fun() -> Body end@ with 'EmptyLambdaParams' (YCHR-16018), so
+--     later stages can rely on at least one parameter.
 --   * 'HostExpr' is a call into the host language
 --     (the surface @host:f(args)@).
 data Expr
@@ -258,21 +256,19 @@ maxCallArity = 10
 maxTellArity :: Int
 maxTellArity = 10
 
--- | Convert an 'Expr' back to a surface-shaped 'Term'. Used as a
--- narrow bridge for code that still operates on 'Term' (notably the
--- @args@ field of 'YCHR.Internal.Types.QualifiedConstraint', which body-
--- constraint goals carry verbatim).
+-- | Convert an 'Expr' back to a surface-shaped 'Term', for code that
+-- works on 'Term' (notably the @args@ field of
+-- 'YCHR.Internal.Types.QualifiedConstraint', which body-constraint
+-- goals carry verbatim).
 --
--- The conversion flattens every node to its surface compound shape:
--- 'CallExpr' becomes a 'CompoundTerm' with the function's qualified
--- 'Name' as the head, 'ApplyExpr' becomes a @'$call'@ compound,
--- 'LambdaExpr' becomes its surface @fun(...) -> body@ shape, and so
--- on. The result discards the call/host/apply distinctions — those
--- live only in the 'Expr' tree. This is intentional: every consumer
--- of the resulting 'Term' (e.g. 'YCHR.Internal.Compile.compileTerm',
--- 'YCHR.Run.termToValue') treats every compound as data, which
--- matches CHR's value semantics for constraint arguments and quoted
--- @quote\/1@ subtrees.
+-- Every node becomes its surface compound shape: 'CallExpr' becomes a
+-- 'CompoundTerm' with the function's qualified 'Name' as the head,
+-- 'ApplyExpr' becomes a @'$call'@ compound, 'LambdaExpr' becomes its
+-- surface @fun(...) -> body@ shape, and so on. The call/host/apply
+-- distinctions are lost on purpose: every consumer of the 'Term'
+-- (e.g. 'YCHR.Internal.Compile.compileTerm', 'YCHR.Run.termToValue')
+-- treats every compound as data, which matches CHR's value semantics
+-- for constraint arguments and quoted @quote\/1@ subtrees.
 exprToTerm :: Expr -> Term
 exprToTerm (VarExpr v) = VarTerm v
 exprToTerm (IntExpr n) = IntTerm n

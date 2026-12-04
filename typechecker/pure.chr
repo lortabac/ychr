@@ -1,8 +1,8 @@
 % The checks that need no solver.
 %
-% Three of the checker's diagnostics need no solver at all — duplicate
+% Three of the checker's diagnostics need no solver (duplicate
 % constructors, type-definition validation, and the constructor-arity
-% walk — and are decided here, over the declarations alone. They are
+% walk) and are decided here, over the declarations alone. They are
 % ordinary functions rather than rules: an `error/3` term is data, so
 % nothing has to be told.
 %
@@ -36,8 +36,8 @@ program_errors(Env, P) ->
 
 % Units are numbered by position: rule `i` is unit `i`, and the
 % equations of the plain functions continue from there. The absolute
-% numbers do not matter — a unit id never leaves this program, and
-% warning suppression only cares which diagnostics share one — but
+% numbers do not matter (a unit id never leaves this program, and
+% warning suppression only cares which diagnostics share one), but
 % `walk.chr` has to number the same way, or an arity error and the
 % solver errors of the same rule land in different units.
 :- function all_errors(con_env, list(rule), list(fun_def), list(type_def)) -> list(error).
@@ -51,10 +51,10 @@ all_errors(Env, Rules, Funs, Tds) ->
 % Type-definition validation
 % ---------------------------------------------------------------------
 %
-% Every constructor
-% field of every declaration is walked; a field may only mention the
-% enclosing declaration's own type parameters, and every type it
-% references must be declared at the arity it is applied at.
+% Every constructor field of every declaration is walked. A field may
+% only mention the enclosing declaration's own type parameters, and
+% every type it references must be declared at the arity it is applied
+% at.
 
 :- function validate_type_defs(list(type_def)) -> list(error).
 validate_type_defs(Tds) -> validate_tds(Tds, Tds).
@@ -145,9 +145,9 @@ decl_error(Td, Code, Detail) ->
 % Duplicate constructors
 % ---------------------------------------------------------------------
 %
-% Constructor lookups are keyed on
-% name alone, so two declarations of one name collide whatever their
-% arities, and the later would silently shadow the earlier.
+% Constructor lookups are keyed on name alone, so two declarations of
+% one name collide whatever their arities, and the later would silently
+% shadow the earlier.
 
 % One declaration of a constructor: the declaring type's name, the
 % constructor's arity there, and where that type is declared.
@@ -155,8 +155,8 @@ decl_error(Td, Code, Detail) ->
 
 % One grouping pass, then one diagnostic per group of more than one.
 % `push_decl` prepends, so each group ends up in reverse encounter
-% order, which is what `dup_errors`' stable `sort_by` then sees — the
-% sort is what fixes the reported order, not the grouping.
+% order. That is what `dup_errors`' stable `sort_by` sees: the sort
+% fixes the reported order, not the grouping.
 :- function duplicate_constructors(list(type_def)) -> list(error).
 duplicate_constructors(Tds) -> dup_errors(group_decls(Tds)).
 
@@ -202,10 +202,10 @@ dup_error_for(N, [con_decl(TName, A, L), D2|Ds]) ->
 :- function decl_pair(con_decl) -> pair(any, int).
 decl_pair(con_decl(TName, A, _)) -> pair(TName, A).
 
-% Strictly earlier by source position, on `(file, line, col)` — the same
+% Strictly earlier by source position, on `(file, line, col)`: the same
 % key `List.sortOn` uses, and the strict less-than `sort_by` sorts a
 % group of declarations under. Two declarations of one *qualified*
-% constructor name can no longer sit in different files: two user
+% constructor name cannot sit in different files: two user
 % modules with the same name are rejected during collection
 % (`YCHR-10004`), so a collision is always within one module and the
 % file components compare equal. The file stays part of the key as the
@@ -226,11 +226,10 @@ decl_before(_, _) -> false.
 % Constructor arity
 % ---------------------------------------------------------------------
 %
-% A known
-% constructor used at the wrong arity is reported directly rather than
-% left to surface as a downstream type inconsistency, because the
-% checking phase treats such a site as `any` and would otherwise say
-% nothing about it.
+% A known constructor used at the wrong arity is reported directly
+% rather than left to surface as a downstream type inconsistency,
+% because the checking phase treats such a site as `any` and would
+% otherwise say nothing about it.
 
 % One offending use site: the constructor's canonical name, the arity
 % it was applied at, and the arity it was declared with.
@@ -238,8 +237,8 @@ decl_before(_, _) -> false.
 
 % The positional counters below stay `int` and are wrapped into a
 % `unit_id` where a `ctx` is built: every diagnostic they number
-% belongs to a real unit. `eqs_arity_errors` is the one exception —
-% see there.
+% belongs to a real unit. `eqs_arity_errors` is the one exception
+% (see there).
 :- function rules_arity_errors(con_env, list(rule), int) -> list(error).
 rules_arity_errors(_, [], _) -> [].
 rules_arity_errors(Env, [R|Rs], Unit) ->
@@ -310,10 +309,10 @@ fun_arity_errors(Env, fun_def(FName, _, _, _, Eqs), Unit) ->
 % The one walk that mixes the two cases, and so is the one that carries
 % a `unit_id` rather than an `int`: one unit per equation of a plain
 % function, and no unit at all for every equation of a class function.
-% Both fall out of `bump_unit`, which leaves `no_unit` alone — hence no
-% step parameter to hold the counter still, which the old
-% sentinel-integer form needed. Each equation carries its own
-% annotation, so the diagnostic context is built per equation.
+% Both fall out of `bump_unit`, which leaves `no_unit` alone, so no
+% step parameter is needed to hold the counter still. Each equation
+% carries its own annotation, so the diagnostic context is built per
+% equation.
 :- function eqs_arity_errors(con_env, any, list(ann(fun_eq)), unit_id)
        -> list(error).
 eqs_arity_errors(_, _, [], _) -> [].
@@ -352,7 +351,7 @@ arity_diag(Ctx, arity_use(N, Use, Declared)) ->
 % when the program was checked.
 %
 % Goal `i` is unit `i`, matching the walk in `walk.chr`. Goals have
-% no annotated AST node, so their origin is `origin_none` — nothing is
+% no annotated AST node, so their origin is `origin_none`: nothing is
 % echoed as the offending source, and the caller's location and label
 % are used throughout.
 :- function goals_arity_errors(con_env, list(body_goal), diag_label, loc) -> list(error).
@@ -422,7 +421,7 @@ expr_arity(Env, lambda_e(_, Body)) -> exprs_arity(Env, Body).
 
 % `quote(...)` holds data, and a bare atom in data is a functor name:
 % `quote(box / 1)` names constructor `box`, it does not apply it. So a
-% bare atom under `quote` is not checked — otherwise the `name/arity`
+% bare atom under `quote` is not checked: otherwise the `name/arity`
 % spelling would be impossible whenever a constructor has that name.
 % An application still is: `quote(some(1, 2))` is a mistake either way.
 :- function quoted_arity(con_env, expr) -> list(arity_use).
@@ -434,7 +433,7 @@ quoted_arity(Env, E) -> expr_arity(Env, E).
 :- function quoted_arities(con_env, list(expr)) -> list(arity_use).
 quoted_arities(Env, Es) -> concat_map(fun(E) -> quoted_arity(Env, E) end, Es).
 
-% An unknown name is not an arity error — a use site the environment
+% An unknown name is not an arity error: a use site the environment
 % does not recognize is left to the rest of the checker.
 :- function check_arity(con_env, any, int) -> list(arity_use).
 check_arity(Env, N, UseArity) -> arity_use_of(N, UseArity, lookup_con(Env, N)).

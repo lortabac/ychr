@@ -7,20 +7,20 @@
 -- Why a host function rather than an in-language @assert_τ\/1@
 -- predicate:
 --
---   * A host call's arguments carry no typing obligation at all
+--   * A host call's arguments carry no typing obligation
 --     (@HostExpr@ types them and returns @any@), so an observation is
---     legal at a variable typed by a /rigid/ head occurrence — where
+--     legal at a variable typed by a /rigid/ head occurrence, where
 --     there is no static type an in-language assertion could be
 --     declared at. That is where the whole polymorphic surface lives.
 --   * It sees the raw 'Value', so it can tell \"unbound\" from
 --     \"bound to something of the wrong shape\", and can recover
---     variable /identity/ with 'getVarId' — which is what makes
---     sharing between two store slots observable.
+--     variable /identity/ with 'getVarId', which makes sharing
+--     between two store slots observable.
 --   * It /records/ instead of raising, so one run yields every witness
 --     rather than dying at the first, a violation is a datum in the
 --     log rather than the absence of one, and no failure classification
 --     has to hinge on a message substring.
---   * It makes runtime facts — did this rule fire? — directly
+--   * It makes runtime facts (did this rule fire?) directly
 --     assertable with @cover@, which no in-language mechanism could do
 --     (see @Note [Firing rates]@ in "YCHR.TypeSoundness.Gen").
 --
@@ -68,7 +68,7 @@ import YCHR.TypeSoundness.Types
 -- 'SnUnbound' carries the variable's identity rather than collapsing
 -- to a placeholder: two positions holding the same 'VarId' hold the
 -- same variable, which is the fact the store-interleaving shapes turn
--- on. @valueToTerm@ cannot give this — it renders every unbound
+-- on. @valueToTerm@ cannot give this: it renders every unbound
 -- variable as a wildcard.
 data Snap
   = SnInt Integer
@@ -105,7 +105,7 @@ snapshot v = do
 -- 'NotYetBound' says the term holds no value yet. That is a statement
 -- about /mode/, which the type system deliberately does not track
 -- (@docs\/reference\/type-system.md@ §No mode checking), so it is not a
--- violation of the typing claim — the claim is about values that are
+-- violation of the typing claim: the claim is about values that are
 -- bound. 'Outside' says a value is present and inhabits some other
 -- type, which is the violation.
 data Verdict
@@ -200,8 +200,8 @@ data Bad = Bad
 
 -- | Everything the observer recorded during one run.
 data ObsLog = ObsLog
-  { -- | Hits per site code. This is what makes runtime facts —
-    -- \"this rule fired\" — assertable with @cover@.
+  { -- | Hits per site code. This makes runtime facts
+    -- (\"this rule fired\") assertable with @cover@.
     logHits :: IntMap Int,
     logBad :: [Bad],
     -- | Sites that saw a term holding no value yet. Expected in the
@@ -288,8 +288,8 @@ record table code snaps lg
     verdicts c = case c of
       ExpectPos checks -> zipWith one checks snaps
       -- A site that must never run. Reaching it is the violation, so
-      -- the verdict does not depend on the values — they are recorded
-      -- anyway, because which ones got there is the whole diagnosis.
+      -- the verdict does not depend on the values. They are recorded
+      -- anyway, because which ones got there is the diagnosis.
       MustNotBeReached why -> [(Ground, Outside why)]
     -- Paired with the position's contract, so the tolerance decision
     -- can be made without losing the fact that a free value was seen.
@@ -309,9 +309,8 @@ record table code snaps lg
       -- position's declared boundness said it would not happen.
       --
       -- Either way it is counted: 'logUnbound' is how the open
-      -- property knows a stored-unbound value actually reached a rule,
-      -- which is the difference between exercising the
-      -- store-interleaving regime and merely declaring it.
+      -- property knows a stored-unbound value reached a rule, so the
+      -- store-interleaving regime is exercised and not only declared.
       NotYetBound why ->
         let acc' = acc {logUnbound = IntMap.insertWith (+) code 1 acc.logUnbound}
          in case bnd of

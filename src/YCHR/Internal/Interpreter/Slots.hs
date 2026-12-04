@@ -17,40 +17,37 @@
 -- carrying a 'Slot' instead of a 'Name', and a 'CallExpr' carrying a
 -- 'CallTarget' that 'lowerProgram' resolves to a 'ProcIx' where it can.
 -- Everything else is a direct counterpart of a VM constructor, so the
--- phase is a total, structure-preserving rewrite of the program and
--- nothing more.
+-- phase is a total, structure-preserving rewrite of the program.
 --
 -- == Ownership
 --
--- The phase is owned by the Haskell interpreter and lives in the
--- interpreter's namespace ('YCHR.Internal.Interpreter') for that reason:
--- it is neither runtime machinery — it imports no monad, no @IORef@ and
--- no IO, and knows nothing about a session, a store or a trail — nor
--- part of the target-independent VM IR that "YCHR.Internal.VM" holds,
--- because the code-generation backends do not want it. They emit a
--- target-language binder per local (@let@ in Scheme, and the same shape
--- in JavaScript), where the target's own lexical addressing already does
--- what a slot does, and where the emitted identifier has to be a name
--- anyway. A future interpreter in another host language would
--- reimplement the idea in that host rather than reuse this AST.
+-- The phase belongs to the Haskell interpreter, hence its namespace
+-- ('YCHR.Internal.Interpreter'). It is not runtime machinery: it imports
+-- no monad, no @IORef@ and no IO, and knows nothing about a session, a
+-- store or a trail. It is not part of the target-independent VM IR in
+-- "YCHR.Internal.VM" either, because the code-generation backends do
+-- not want it. They emit a target-language binder per local (@let@ in
+-- Scheme, and the same shape in JavaScript), where the target's own
+-- lexical addressing already does what a slot does, and where the
+-- emitted identifier has to be a name anyway. A future interpreter in
+-- another host language would reimplement the idea in that host rather
+-- than reuse this AST.
 --
--- Two properties are what keep a second consumer cheap if one ever
--- appears. The module is /pure/ — data types and total pure functions,
--- importing only the VM and shared type definitions
--- ('YCHR.Internal.VM.Types', 'YCHR.Internal.Types') and @Data.*@, never
--- the interpreter monad, an @IORef@ or IO — so lifting it into a shared
--- namespace is a rename with no code change; and the mapping is total,
--- so it can be applied to any 'Program' without a failure mode. See
+-- Two properties keep a second consumer cheap if one ever appears. The
+-- module is /pure/: data types and total pure functions, importing only
+-- the VM and shared type definitions ('YCHR.Internal.VM.Types',
+-- 'YCHR.Internal.Types') and @Data.*@. So moving it to a shared
+-- namespace is a rename with no code change. And the mapping is total,
+-- so it applies to any 'Program' without a failure mode. See
 -- @dev-docs/PROJECT.md@ and @dev-docs/INVARIANTS.md@.
 --
 -- == The mirroring invariant
 --
 -- Every VM 'Stmt', 'ValExpr', 'BoolExpr', 'IdExpr' and 'CallArg'
 -- constructor has exactly one counterpart here. Adding a constructor to
--- the VM makes this module's pattern matches non-exhaustive, which the
--- build treats as an error under @-Wall -Werror@; that is the mechanism
--- that keeps the phase from going silently stale. Extend the lowering in
--- the same change as the VM.
+-- the VM makes this module's pattern matches non-exhaustive, which is a
+-- build error under @-Wall -Werror@, so the phase cannot go stale
+-- silently. Extend the lowering in the same change as the VM.
 --
 -- The one place the phase adds rather than mirrors is the callee of a
 -- 'CallExpr': the VM names it, and 'lowerProgram' resolves that name to

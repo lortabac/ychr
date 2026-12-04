@@ -4,10 +4,9 @@
 #
 # Every job in .github/workflows/ci.yml is gated on one of the outputs this
 # script prints, so a change runs the checks it can break and nothing else.
-# The default is always "everything": a path the mapping below does not know,
-# a base commit that was not fetched, a diff git refuses to compute — each of
-# those pick every job. That way a gap in the mapping costs a slow CI run,
-# never a skipped check.
+# The default is "everything": a path the mapping below does not know, a base
+# commit that was not fetched or a diff git refuses to compute selects every
+# job. So a gap in the mapping costs a slow CI run, never a skipped check.
 #
 # Usage, which is how the `changes` job runs it:
 #
@@ -15,8 +14,8 @@
 #     tools/ci-changed-paths.sh >> "$GITHUB_OUTPUT"
 #
 # BASE is the pull request's base commit or, on a push, the commit that was
-# there before; HEAD is what is being tested. With neither set every job is
-# selected, so a bare run in a checkout does the conservative thing.
+# there before. HEAD is what is being tested. With neither set, every job is
+# selected.
 #
 # The keys printed are the `changes` job's outputs, one per line, `true` or
 # `false`. Keep them in sync with that job's `outputs:` and the `if:` of the
@@ -77,9 +76,9 @@ classify() {
     pick_all
     ;;
 
-  # Programs, expectations and fixtures the suites read. `static` rides along
-  # because the link check walks every markdown file in the tree, so it also
-  # notices one of these being renamed out from under a link.
+  # Programs, expectations and fixtures the suites read. `static` is included
+  # because the link check walks every markdown file in the tree, so it
+  # notices when one of these is renamed and a link to it breaks.
   test/scheme/*)
     pick scheme
     pick static

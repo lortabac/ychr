@@ -1,6 +1,6 @@
 % `name/arity` is how a functor is written, so a bare atom under
 % `quote` is a name, not a constructor applied to no arguments. `box`
-% shares its name with a constructor, which used to make both cases
+% shares its name with a constructor, which must not make either case
 % below a YCHR-60008.
 :- module(quote_functor_pair, [p1/1, p2/1]).
 

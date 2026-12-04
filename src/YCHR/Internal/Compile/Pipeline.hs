@@ -121,8 +121,8 @@ import YCHR.Internal.VM.Index (indexablePositions)
 --
 -- 'compileModules' and 'compileFiles' /return/ this as a 'Left';
 -- everything downstream (the query entry points, 'YCHR.Convert', the
--- 'YCHR.DSL' runners) throws it, since it is an 'Exception' instance. That
--- is deliberate: a single type to catch regardless of which phase failed.
+-- 'YCHR.DSL' runners) throws it, since it is an 'Exception' instance. So
+-- there is one type to catch, whichever phase failed.
 --
 -- Render it with 'YCHR.Run.displayError', not 'show' — the derived 'Show'
 -- dumps the internal diagnostic representation, whereas 'displayError'
@@ -130,9 +130,8 @@ import YCHR.Internal.VM.Index (indexablePositions)
 --
 -- The constructors are exported so callers can tell /which/ phase failed,
 -- but their payloads are internal diagnostic types (from
--- @YCHR.Internal.*@) with no compatibility guarantee. Treat this as a tag
--- you may match on, plus a value you render — not a structure to
--- destructure.
+-- @YCHR.Internal.*@) with no compatibility guarantee. Match on the
+-- constructor and render the value; don't destructure the payload.
 data Error
   = -- | A source file could not be read: missing, a directory,
     -- unreadable, or not valid UTF-8. Carries the path and a reason
@@ -226,7 +225,7 @@ instance Exception Error
 -- fire.
 --
 -- Returned alongside the 'CompiledProgram' rather than thrown. The @ychr@
--- CLI's @--Werror@ is simply "treat a non-empty list as failure"; an
+-- CLI's @--Werror@ is "treat a non-empty list as failure"; an
 -- embedder decides for itself. Render with 'YCHR.Run.displayWarning'.
 --
 -- 'TypeCheckWarnings' and 'ExhaustivenessWarnings' are the exceptions
@@ -435,7 +434,7 @@ compileModules (StdLib stdlib) includeStdlib inputs = do
       parsed = map (.converted) expanded
       validationErrors = concatMap (.parseErrors) expanded
       declErrors = concatMap (.expansionErrors) expanded
-      -- Only modules that actually spliced something get a dump block.
+      -- Only modules that spliced something get a dump block.
       spliceDump =
         [ ModuleSplices
             { moduleName = scopeName scope,
@@ -562,8 +561,8 @@ finalizeCompilation libraryMods opExports sources parsed = do
   -- prelude is never dropped.)
   --
   -- This deduplicates across the two /sources/ of modules. Two user
-  -- modules that declare the same name still collide, which is a genuine
-  -- input error rather than something to resolve silently.
+  -- modules that declare the same name still collide, which is an input
+  -- error, not something to resolve silently.
   --
   -- A module that imports the very library it replaces is rejected
   -- first: after the dedup that import names the module itself, so it

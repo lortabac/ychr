@@ -144,10 +144,9 @@ def test_compile_error_attributed_to_extension(ychr_bin, tmp_path):
     is anchored at the extension site too, not only the type checker's.
 
     The extension equation `classify(X) -> Y` has an unbound `Y`, which
-    the compiler reports as YCHR-40002. Before per-equation annotations
-    were threaded into `Compile`, that error borrowed the owning
-    declaration's source info and pointed at `a_owner.chr`'s
-    `classify(0) -> 100`.
+    the compiler reports as YCHR-40002. `Compile` gets per-equation
+    annotations, so the error does not borrow the owning declaration's
+    source info and point at `a_owner.chr`'s `classify(0) -> 100`.
     """
     import subprocess
 
@@ -193,10 +192,10 @@ def test_duplicate_module_name_anchored_at_second_file(ychr_bin, tmp_path):
     """A header-less module's duplicate is reported against its real file.
 
     Header-less inputs are named `<basename>` and carry `dummyLoc`, so
-    the diagnostic used to read `<generated>:1:1` with no file names.
-    The input paths are now threaded to the duplicate check, which
-    anchors at the second input and lists both. Header-less files with
-    distinct basenames still combine.
+    on its own the diagnostic would read `<generated>:1:1` with no file
+    names. The duplicate check gets the input paths, so it anchors at
+    the second input and lists both. Header-less files with distinct
+    basenames still combine.
     """
     import subprocess
 

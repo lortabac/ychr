@@ -9,8 +9,8 @@
  *
  * The payload is the text the CLI would have printed, colour included:
  * `displayMsg` emits ANSI SGR sequences, which `ansiToHtml` turns into
- * spans. Keeping the payload plain text means the browser and the terminal
- * REPL show byte-for-byte the same diagnostics.
+ * spans. The payload is plain text, so the browser and the terminal REPL
+ * show the same diagnostics, byte for byte.
  *
  * Every call blocks the browser for as long as the work takes, so each
  * action paints its status line first and then calls in.
@@ -142,8 +142,8 @@
         break;
       }
       html += escapeHtml(text.slice(i, esc));
-      // Only SGR sequences carry meaning here; a stray escape is dropped
-      // rather than swallowing the text up to the next "m".
+      // Only SGR sequences mean something here. A stray escape is dropped
+      // without swallowing the text up to the next "m".
       var end = esc + 2;
       while (
         end < text.length &&
@@ -275,20 +275,18 @@
 
   /* Load one of the example programs the toolbar offers. The text comes from
      a copy of `examples/<name>` that `make playground-wasm` puts in the
-     bundle, so the page keeps `examples/` as the single source of truth
-     without reaching outside the directory it is served from.
+     bundle, so `examples/` stays the single source and the page reads
+     nothing outside the directory it is served from.
 
-     Selecting an entry is meant to end with a working program, so the editor
-     is replaced and reloaded in one step — the same thing Reload does with
-     the new text. A copy that cannot be fetched leaves both the editor and
-     the loaded program alone and says so, rather than emptying the editor on
-     a failure. */
+     Selecting an entry replaces the editor text and reloads in one step, as
+     Reload would with the new text. If the copy cannot be fetched, the
+     editor and the loaded program are left alone and the page says so. */
   async function loadPreset() {
     var name = el.preset.value;
     if (busy || name === "") return;
     if (!Module) {
-      // The menu stays disabled until the module is up, so this is belt and
-      // braces: never leave it naming a program it did not load.
+      // The menu stays disabled until the module is up, so this should not
+      // happen. Never leave the menu naming a program it did not load.
       el.preset.value = "";
       setStatus("not ready", "error");
       return;
@@ -323,10 +321,9 @@
     }
   }
 
-  /* Typecheck reloads first, so what is checked is always what the editor
-     says — never a buffer that has been edited since the last reload. A
-     reload that does not compile ends the action: the check would other-
-     wise describe the program still loaded from before. */
+  /* Typecheck reloads first, so it always checks what the editor holds.
+     A reload that does not compile ends the action: the check would
+     otherwise describe the program loaded before. */
   async function typecheck() {
     if (busy || !Module) return;
     setBusy(true);
@@ -423,10 +420,10 @@
     }
   }
 
-  /* The buffer changed: save it, and drop the menu back to its placeholder,
-     because what is in the editor is no longer the example it names. Both
-     ways of editing call this — the `input` event, and the Tab handler
-     below, which changes the value itself and so fires no event. */
+  /* The buffer changed: save it, and reset the menu to its placeholder,
+     because the editor no longer holds the example it names. Both ways of
+     editing call this: the `input` event, and the Tab handler below, which
+     changes the value itself and so fires no event. */
   function editorChanged() {
     persistProgram();
     el.preset.value = "";
@@ -464,8 +461,8 @@
   el.preset.addEventListener("change", loadPreset);
   el.program.addEventListener("input", editorChanged);
   el.program.addEventListener("keydown", function (event) {
-    // Tab indents instead of leaving the editor: CHR programs are small,
-    // and the browser's default focus change is never what you want here.
+    // Tab indents instead of leaving the editor. The browser's default
+    // focus change is not wanted here.
     if (event.key === "Tab") {
       event.preventDefault();
       var start = el.program.selectionStart;
@@ -488,7 +485,7 @@
         "build/ychr-pg.js not found. Run `make playground-wasm`, then serve " +
           "this directory (`make playground-serve`) and reload."
       );
-      // Nothing can be compiled: a working menu would only pretend otherwise.
+      // Nothing can be compiled, so the menu stays disabled.
       el.preset.disabled = true;
       return;
     }

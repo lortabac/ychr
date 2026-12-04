@@ -24,13 +24,12 @@ data Diagnostic a = Diagnostic
     -- | The underlying annotated node.
     annotation :: AnnP a,
     -- | The chain of @:- macro@ expansions that produced the code this
-    -- diagnostic points at, innermost first — each entry already
+    -- diagnostic points at, innermost first. Each entry is already
     -- rendered as one display line (@"in the expansion of m:name\/n,
-    -- used at file:l:c"@). Empty for a diagnostic that did not arise
-    -- inside an expansion. Built and rendered by
-    -- "YCHR.Internal.Rename", which is the only phase whose
-    -- diagnostics can carry one; see docs/reference/macros.md
-    -- §Diagnostics.
+    -- used at file:l:c"@). Empty for a diagnostic from outside an
+    -- expansion. Built and rendered by "YCHR.Internal.Rename", the
+    -- only phase whose diagnostics can have one. See
+    -- docs/reference/macros.md §Diagnostics.
     context :: [Text]
   }
   deriving (Show, Eq)

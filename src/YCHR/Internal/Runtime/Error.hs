@@ -57,25 +57,23 @@ import YCHR.Internal.VM (StackFrame)
 
 -- | Maximum number of call-stack frames carried on a runtime error.
 --
--- Truncation happens here, at the single point where the stack is
--- /read/, rather than on every 'YCHR.Internal.Runtime.Interpreter.pushFrame':
--- pushing is on the hot path (once per rule fire and per function
--- entry), where re-truncating would allocate a fresh spine every time.
--- The reported frames are identical either way: the stack is
--- newest-first, so taking the first @n@ of the whole thing is the same
--- as truncating on the way in.
+-- The stack is truncated here, where it is /read/, and not on every
+-- 'YCHR.Internal.Runtime.Interpreter.pushFrame': pushing is on the hot
+-- path (once per rule fire and per function entry), where truncating
+-- would allocate a fresh spine every time. The reported frames are the
+-- same either way: the stack is newest-first, so taking the first @n@
+-- of the whole thing is the same as truncating on the way in.
 --
 -- The un-truncated stack is bounded by the interpreter's call depth,
 -- because every procedure call restores the frames it found on the
--- way out. That makes the stack O(call depth) rather than O(1): a
--- program that nests a million activations deep retains a million
--- cons cells here. That is proportional to the interpreter's own IO
--- continuation chain at the same depth, so it adds no new asymptotic
--- class.
+-- way out. So the stack is O(call depth), not O(1): a program that
+-- nests a million activations deep retains a million cons cells here.
+-- That is proportional to the interpreter's own IO continuation chain
+-- at the same depth, so it adds no new asymptotic class.
 maxCallStackDepth :: Int
 maxCallStackDepth = 10
 
--- | Why a runtime error was raised. The distinction is not cosmetic:
+-- | Why a runtime error was raised. The kind matters:
 -- a rule guard catches 'InstantiationError' and evaluates to 'False'
 -- (see @Note [Soft guard catch safety]@ in
 -- "YCHR.Internal.Runtime.Interpreter"), while 'GeneralError'
@@ -85,9 +83,9 @@ data RuntimeErrorKind
     -- division by zero, an arity mismatch. Always fatal to the query.
     GeneralError
   | -- | The computation demanded the value of a variable that is
-    -- still unbound, so no verdict was possible. Raised only at a
-    -- genuine demand point — never from the mere presence of an
-    -- unbound variable in an argument list.
+    -- still unbound, so no verdict was possible. Raised only where
+    -- the value is demanded, never just because an argument list
+    -- holds an unbound variable.
     InstantiationError
   deriving (Eq, Show)
 
@@ -127,7 +125,7 @@ chrRuntimeErrorPrefix = "CHR runtime error: "
 
 -- | @'$call'@ dispatch, first failure mode: the closure operand is
 -- still an unbound logical variable, so no dispatch is decidable. An
--- /instantiation/ error, not a general one — a rule guard catches it
+-- /instantiation/ error, not a general one: a rule guard catches it
 -- and retries the occurrence once reactivation binds the variable.
 --
 -- The exact wording is part of the runtime's contract: guards, golden
@@ -140,7 +138,7 @@ closureUnboundError =
       <> " (unbound variable)"
 
 -- | @'$call'@ dispatch, second failure mode: the operand is an
--- instantiated value that is not a callable — or a callable applied at
+-- instantiated value that is not a callable, or a callable applied at
 -- an arity other than the one it was declared at. Both are definite
 -- mismatches, so both are general errors.
 closureNoMatchError :: Chr a
@@ -157,7 +155,7 @@ tellUnboundError =
       <> "tell: goal is not sufficiently instantiated (unbound variable)"
 
 -- | Dynamic @tell\/N@, second failure mode: the goal is bound to
--- something that cannot name a constraint — a number, a string, a list.
+-- something that cannot name a constraint: a number, a string, a list.
 tellNotAGoalError :: Chr a
 tellNotAGoalError =
   runtimeErrorS (chrRuntimeErrorPrefix <> "tell: goal is not a constraint term")
@@ -213,7 +211,7 @@ instance Exception SearchFailure
 -- | Thrown by a step limit: the run made one more rule fire or
 -- function call than it was allowed
 -- ('YCHR.Internal.Runtime.Limits.limitedHandler'). Carries the rendered
--- report — what limit, which rules fired, the last events — because
+-- report (what limit, which rules fired, the last events) because
 -- the throw site is the only place that has the counters.
 --
 -- Deliberately /not/ a 'RuntimeErrorThrown', for two reasons.
@@ -235,8 +233,8 @@ instance Exception LimitsReached where
 -- @host call X: …@ runtime error?
 --
 -- Four kinds qualify: asynchronous exceptions (the computation is
--- being killed), runtime errors (already carrying their own message
--- and captured stack — rewrapping would bury both), search branch
+-- being killed), runtime errors (they already carry their own message
+-- and captured stack, and rewrapping would bury both), search branch
 -- failures (whose whole point is to reach the enclosing driver), and
 -- step limits (whose report must reach the user, not the nearest host
 -- call). Everything else is a genuine host-side exception that the

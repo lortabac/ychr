@@ -307,7 +307,7 @@ rewriteExpr cands = go
 -- turns a call into a bare variable would silently flip that mode, so
 -- it is rejected here and the ordinary call is kept — even though the
 -- very same substitution is safe (and applied) everywhere else an
--- expression simply denotes a value.
+-- expression denotes a value.
 rewriteIsRhs :: Candidates -> R.Expr -> R.Expr
 rewriteIsRhs cands e = case e of
   R.CallExpr qn args ->

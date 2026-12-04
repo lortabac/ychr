@@ -203,7 +203,7 @@ quoteExpr e@(R.TextExpr _) = e
 quoteExpr e@(R.FunRefExpr _ _) = e
 quoteExpr e@(R.TypeRefExpr _ _) = e
 
--- | The primary entry point: converts a resolved program to a desugared program.
+-- | The main entry point: desugar a resolved program.
 desugarProgram :: R.Program -> Either [Diagnostic DesugarError] D.Program
 desugarProgram rprog =
   let (result, errs) = runWriter $ do
@@ -520,8 +520,8 @@ desugarGuard loc origin e
 -- Variables, calls, dynamic dispatch, host calls, the bare atoms
 -- @true@/@false@, and the canonicalized @prelude:true@/@prelude:false@
 -- constructors are accepted. Every other atom is rejected: an
--- unqualified atom that is neither @true@ nor @false@ cannot possibly
--- evaluate to a boolean.
+-- unqualified atom that is neither @true@ nor @false@ cannot evaluate
+-- to a boolean.
 guardExprIsAllowed :: R.Expr -> Bool
 guardExprIsAllowed e = case e of
   R.VarExpr {} -> True
@@ -1047,7 +1047,7 @@ each other or with user variables.
 Why 'extractSymbolTable' scans both rules and constraintTypes: the symbol
 table assigns a numeric ID to every CHR constraint type so the VM can
 dispatch activations by array index. Rule heads provide the primary
-source (they determine which constraints participate in the &omega;r
+source (they determine which constraints participate in the ωr
 activation-dispatch loop). Functions are invoked by name through
 'D.BodyCall', not through the constraint dispatch table, so they
 do not need numeric IDs. Constraints declared via ':- chr_constraint'

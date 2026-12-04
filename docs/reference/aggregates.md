@@ -127,9 +127,9 @@ write `count((k(Y), ? X == Y), N)`.
 
 `?/1` is recognized structurally inside an aggregate goal, as `,` is;
 outside one it has no meaning, and it can't be declared as a
-constraint, function, goal macro or data constructor (YCHR-20043). `library(aggregates)` exports the
-operator `op(900, fy, '?')`. Without the operator, write the functor
-quoted: `'?'(Guard)`.
+constraint, function, goal macro or data constructor (YCHR-20043).
+`library(aggregates)` exports the operator `op(900, fy, '?')`. Without
+the operator, write the functor quoted: `'?'(Guard)`.
 
 The goal is a goal position for [macros](macros.md), so the
 predefined aggregates may be nested:
@@ -239,12 +239,10 @@ silently drop the one match that raised it.
 
 A rule with aggregates fires at most once per combination of regular
 head constraints, whatever its kind. Every such rule has a propagation
-history, and it records the regular heads only, as in the paper's
-ωt (Apply′). Keeping that history is what makes the "at most once"
-hold: the history is recorded for a rule of *any* kind — a
-simplification and a simpagation too, not just a propagation — as soon
-as its head carries an aggregate. If an aggregate's value changes after
-the rule fired, the rule does not fire again for the same heads:
+history, a simplification or simpagation rule too, and it records the
+regular heads only, as in the paper's ωt (Apply′). If an aggregate's
+value changes after the rule fired, the rule does not fire again for
+the same heads:
 
 - In the banking example, a client is made platinum once; a later
   withdrawal does not derive `platinum` again, and nothing retracts
@@ -441,7 +439,7 @@ The extension is *conservative*.
 - **Without aggregates.** A program without aggregates has no goal
   occurrences and no removal steps, and §1 reduces to the ωr
   condition, so it runs exactly under ωr. The compiler generates the
-  same code it generates today.
+  same code as it would without the extension.
 - **With aggregates.** The changes are bounded by two static facts.
   Only a constraint type that appears in some aggregate goal gains
   occurrences. Only a rule that may remove such a constraint gains a

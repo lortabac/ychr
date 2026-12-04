@@ -1,6 +1,6 @@
-% A `fun name/arity` term built at run time — here with
-% `list_to_compound`, but any host call or unification that assembles the
-% shape does the same — is callable through `call/N`: the runtime
+% A `fun name/arity` term built at run time is callable through
+% `call/N`. Here `list_to_compound` builds it, but any host call or
+% unification that assembles the shape does the same. The runtime
 % resolves the flat name at the `'$call'` dispatch site, with the same
 % rules the string reader uses. The term keeps its surface shape (it is
 % not rewritten to a compiled closure), so `R is call(F, …)` is what

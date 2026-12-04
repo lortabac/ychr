@@ -1,29 +1,28 @@
 #!/bin/sh
 # Provision the pinned MicroHs environment ychr's MicroHs build needs.
 #
-# Run through `make mhs-install`, which is what CI runs before
-# `make mhs-build`, so CI and a developer compile against one environment
-# instead of each against whatever it happens to have. The pins are the
-# three revisions below and the package versions in mhs-packages.txt
-# beside this script; they are the state dev-docs/MICROHS_GAPS.md was
-# re-verified against. Everything installs into $MHS_HOME (default
-# ~/.mcabal), the package database mhs searches first.
+# Run it through `make mhs-install`. CI runs that before `make mhs-build`,
+# so CI and a developer compile against the same environment. The pins
+# are the three revisions below and the package versions in
+# mhs-packages.txt beside this script; they are the state
+# dev-docs/MICROHS_GAPS.md was re-verified against. Everything installs
+# into $MHS_HOME (default ~/.mcabal), the package database mhs searches
+# first.
 #
-# The script is skipped entirely while $MHS_HOME/.ychr-mhs-install still
-# records what it installs — the revisions, the git package names, the
-# package list and this script itself — as already in place, so a machine
-# that is up to date runs it in no time. Changing any of them reinstalls
-# the lot: an installed MicroHs revision cannot be read back out of the
-# compiler, and a package installed at the same version from different
-# sources is indistinguishable, so "what this script installs changed" is
-# the only safe trigger.
+# $MHS_HOME/.ychr-mhs-install is a stamp of what the script installs: the
+# revisions, the git package names, the package list and this script
+# itself. While the stamp matches, the script does nothing, so it is
+# instant on an up-to-date machine. Changing any of them reinstalls
+# everything: an installed MicroHs revision cannot be read back out of
+# the compiler, and a package installed at the same version from
+# different sources looks the same, so "what this script installs
+# changed" is the only safe trigger.
 #
-# Installing replaces the mhs, mcabal and cpphs binaries in
-# $MHS_HOME/bin as well as the packages, and replaces
-# $MHS_HOME/packages.txt — mcabal's only source of versions, and also the
-# Stackage list `mcabal update` writes. A developer's own file is put back
-# on the way out, including on failure, and packages set aside for a
-# version change are put back too.
+# Installing replaces the packages, the mhs, mcabal and cpphs binaries in
+# $MHS_HOME/bin, and $MHS_HOME/packages.txt (mcabal's only source of
+# versions, and also the Stackage list `mcabal update` writes). A
+# developer's own packages.txt is put back on exit, even on failure. On
+# a failed run, packages set aside for a version change are put back too.
 #
 # The package set is the subset of MicroHs's Makefile.packages that ychr
 # needs, in that file's order (dependency order: mcabal installs one
@@ -49,8 +48,8 @@ case "$MHS_HOME" in
   *) MHS_HOME="$PWD/$MHS_HOME" ;;
 esac
 
-# mhs shells out to the tools installed beside it — cpphs for every
-# package that uses CPP, and hsc2hs when one needs it — so the install
+# mhs shells out to the tools installed beside it (cpphs for every
+# package that uses CPP, and hsc2hs when one needs it), so the install
 # directory goes on PATH for everything below. CI has not put it there
 # yet: the workflow adds it to $GITHUB_PATH, which applies to the steps
 # after this one.
@@ -63,10 +62,10 @@ export PATH
 }
 
 # The two repositories MicroHs's Makefile.packages takes from git rather
-# than from a release. mcabal cannot fetch those at a commit — its
+# than from a release. mcabal cannot fetch those at a commit: its
 # '--git-ref' expands to 'git clone --depth 1 --branch <ref>', which
-# takes a branch or tag — so they are cloned here and built in place,
-# which is the same build mcabal runs for a package it fetched itself.
+# takes a branch or tag. So they are cloned here and built in place,
+# the same build mcabal runs for a package it fetched itself.
 MHS_GIT_NAMES="prettyprinter prettyprinter-ansi-terminal optparse-applicative"
 # Space-separated: MHS_ALL_NAMES is matched as " name " below, and awk
 # would otherwise hand each name over on its own line.
@@ -91,9 +90,9 @@ restore() {
     none) rm -f "$MHS_HOME/packages.txt" ;;
     *) mv "$saved" "$MHS_HOME/packages.txt" ;;
   esac
-  # On a run that did not reach the stamp — a failure, or an interrupt —
+  # On a run that did not reach the stamp (a failure or an interrupt),
   # put back the packages set aside for a version change, so the
-  # environment is left as it was rather than a package short.
+  # environment is left as it was and not a package short.
   if [ -d "$work/removed" ] && [ "$(cat "$stamp" 2>/dev/null || :)" != "${sig:-}" ]; then
     mv "$work/removed"/*.pkg "$pkgs/" 2>/dev/null || :
   fi
@@ -104,7 +103,7 @@ trap restore EXIT
 # The stamp records what this script installs: the three revisions, the
 # git package names, the package list (whose Hackage names and versions
 # both come from it) and the script itself, so any change to the installer
-# re-provisions rather than being skipped by a stamp that still matches.
+# reinstalls.
 list_sig=$(cksum < "$MHS_PACKAGES")
 self_sig=$(cksum < "$0")
 sig="$MICROHS_REV $PRETTYPRINTER_REV $OPTPARSE_REV $MHS_GIT_NAMES $list_sig $self_sig"
@@ -140,11 +139,11 @@ CABALDIR="$MHS_HOME" MHS="$work/bin/mhs" \
 make -C "$work" minstall MCABAL="$MHS_HOME"
 
 # mhs calls a package name with two versions installed ambiguous, and
-# mcabal then reports it as missing, so every package this script
-# installs is first set aside at whatever version is there — set aside,
-# not deleted, so the trap can put it back if the run does not finish.
-# The name is the file name without its "-<version>" tail, which is
-# exact: a package whose name merely starts the same (ansi-terminal-types
+# mcabal then reports it as missing. So every package this script
+# installs is first set aside, at whatever version is there. It is not
+# deleted, so the trap can put it back if the run does not finish.
+# The name is the file name without its "-<version>" tail, matched
+# exactly: a package whose name only starts the same (ansi-terminal-types
 # for ansi-terminal, prettyprinter-compat-* for prettyprinter) is a
 # different name and keeps its file.
 pkgs="$MHS_HOME/mhs-$(mhs --numeric-version)/packages"

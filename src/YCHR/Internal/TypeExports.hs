@@ -1,10 +1,10 @@
--- | Which types and data constructors a module exports, read off a
+-- | Which types and data constructors a module exports, read from a
 -- compiled program. Shared by the REPL's @:info@ and @ychr scheme-types@,
--- on top of the renamer's own 'typeExportEntry': a module with no
--- @:- module(_, [...])@ export list exports everything; @type(T\/A)@
--- exports every constructor; @type(T\/A, [C1, C2])@ exports only the
--- listed names; and a type missing from the export list exports no
--- constructors at all.
+-- on top of the renamer's 'typeExportEntry'. A module with no
+-- @:- module(_, [...])@ export list exports everything. @type(T\/A)@
+-- exports every constructor, @type(T\/A, [C1, C2])@ exports only the
+-- listed names, and a type missing from the export list exports no
+-- constructors.
 module YCHR.Internal.TypeExports
   ( TypeEntry (..),
     typeExport,
@@ -41,8 +41,8 @@ typeExport prog td = case parentModule of
 
 -- | Is the given data constructor visible through its parent type's
 -- module export list? @:info@ uses this to refuse direct queries on
--- hidden constructors while still listing them inside the parent
--- type's declaration body.
+-- hidden constructors. It still lists them in the parent type's
+-- declaration.
 isCtorExportedByParent ::
   CompiledProgram -> TypeDefinition -> DataConstructor -> Bool
 isCtorExportedByParent prog td c = case typeExport prog td of

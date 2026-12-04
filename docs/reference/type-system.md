@@ -119,11 +119,11 @@ base or function type. Distinct opaque types never unify, and an
 opaque type never unifies with its representation.
 
 **Abstraction.** An opaque type's name `T` is a *type-constructor*
-name, not a data constructor — like an algebraic type's name (`list`,
-`option`) — and is meaningful only in *type-expression* position
+name, like an algebraic type's name (`list`, `option`), not a data
+constructor. It is meaningful only in *type-expression* position
 (function and constraint signatures, other type declarations).
-`T(...)` in *term* position — `X = set(1)`, or `set(X)` in a guard,
-head, or equation pattern — does not build an opaque value: `T` is an
+`T(...)` in *term* position (`X = set(1)`, or `set(X)` in a guard,
+head, or equation pattern) does not build an opaque value: `T` is an
 unknown data constructor there, so the term is typed `any` and, like
 every unknown constructor, draws an `UndeclaredDataConstructor`
 warning (`YCHR-20101`). Opaque values are obtained and consumed by
@@ -136,9 +136,9 @@ can into a `list`-typed one.
 **Visibility.** Opaque types obey the module type-export/import rules
 ([`language.md`](language.md)) and share the type namespace with
 algebraic types, so they are exported and imported with the same
-`type(T/n)` form; there is no separate opaque-export syntax. Having no
-constructors, the `type(T/n, [...])` allowlist form is useless for one
-— naming a constructor there is rejected as unknown (`YCHR-20008`).
+`type(T/n)` form; there is no separate opaque-export syntax. An opaque
+type has no constructors, so naming one in the `type(T/n, [...])`
+allowlist form is rejected as unknown (`YCHR-20008`).
 
 ### Function types
 
@@ -503,15 +503,15 @@ Constraints come in two tiers:
 
 Solving is order-independent in this precise sense: given the
 gathering order below, the set of accepted programs and the final type
-assignment do not depend on the order pending checks are examined in;
-only error attribution (which check reports first) may vary. The reason is
-monotonicity: solving only adds information, so a candidate set only
-shrinks and never grows back from one candidate to several; the
-signature a check fires on is therefore uniquely determined whenever
-it fires, and if the chosen candidate would later have been
-eliminated, every examination order rejects the program — early firing
-surfaces the contradiction through the propagated types, late
-examination through an empty candidate set.
+assignment do not depend on the order pending checks are examined in.
+Only error attribution (which check reports first) may vary. The
+reason is monotonicity: solving only adds information, so a candidate
+set only shrinks and never grows back from one candidate to several.
+So the signature a check fires on is uniquely determined whenever it
+fires. If the chosen candidate would later have been eliminated, every
+examination order rejects the program: early firing surfaces the
+contradiction through the propagated types, late examination through
+an empty candidate set.
 
 The gathering order matters because which evidence a check may use
 depends on where it sits (§Guard-Derived Type Evidence). A rule's
@@ -550,8 +550,8 @@ Given `:- chr_constraint foo(A, A).` and a use `foo(X, Y)` with
 
 The concrete type `int` is preserved despite the `any` input.
 
-Type variables still unconstrained after solving are not errors: they
-are genuinely polymorphic usage.
+Type variables still unconstrained after solving are not errors: the
+usage is polymorphic.
 
 #### Rigid and flexible type variables
 
@@ -568,11 +568,11 @@ Unsolved type variables come in two flavors:
   an *implementation site*: a function's type parameter, in scope
   while its equations are checked, or a typed polymorphic constraint's
   type parameter, in scope at a rule-head occurrence while that rule
-  is checked. It behaves as an opaque type constant (a skolem):
+  is checked. It behaves as an opaque type constant (a skolem). It is
   consistent with itself, with `any` (nothing binds), and with
-  flexible variables — which it *binds*, so rigidity travels through
+  flexible variables, which it *binds*, so rigidity travels through
   intermediate flexibles (calling `id(A) -> A` at a rigid `T` yields a
-  `T`, not an unconstrained variable); inconsistent with every
+  `T`, not an unconstrained variable). It is inconsistent with every
   concrete type and every distinct rigid variable, so it never
   silently matches a declared concrete type. (A `GuardMatch` at a
   rigid scrutinee also introduces fresh rigid variables for the
@@ -588,20 +588,20 @@ Each rule-head occurrence allocates its **own** rigid variables, even
 between two occurrences of the same constraint. The store is a
 heterogeneous multiset: with `:- chr_constraint leq(T, T).`, an
 `leq(1, 2)` and an `leq(a, b)` may be stored side by side, and each
-head occurrence matches an independently chosen instance; a single
+head occurrence matches an independently chosen instance. A single
 rule-wide rigid `T` would silently assume all matched partners share
 one instantiation, which nothing enforces. Where matching *does* force
-instances to agree — a variable shared between head positions — the
+instances to agree (a variable shared between head positions), the
 agreement is recovered as evidence: HNF desugars the shared variable
 into an explicit `GuardEqual` (§Sources of Type Information §8), an
-evidence form which, when the variable occupies two whole rigid
-positions, merges the two skolems. That is sound because a constraint's
+evidence form that merges the two skolems when the variable occupies
+two whole rigid positions. That is sound because a constraint's
 parameters only take determined types (§Determined types). A variable
 shared only *inside* a parametric type, `list(T₁)` against `list(T₂)`,
-merges nothing — a parameter-erasing value satisfies that equality
-without the instances agreeing; §What evidence does. Multi-head idioms
-like transitivity of a polymorphic `leq(T, T)` therefore still check;
-see the worked example in §Guard-Derived Type Evidence.
+merges nothing: a parameter-erasing value satisfies that equality
+without the instances agreeing (§What evidence does). So multi-head
+idioms like transitivity of a polymorphic `leq(T, T)` still check; see
+the worked example in §Guard-Derived Type Evidence.
 
 A constraint conjunct of an aggregate goal is an implementation site
 too, with its own rigid variables. Since the aggregate folds over many
@@ -819,11 +819,11 @@ happen. Evidence availability is determined purely by source position
 and fixed when constraints are gathered; solving them remains
 order-independent (§Type Checking Procedure). The left-to-right
 sensitivity is operational, not an artifact: `integer(X), X > 0` and
-`X > 0, integer(X)` genuinely differ at runtime — in the second `>`
-can receive a non-integer — and the checker's verdicts differ in
-exactly the same way. HNF-synthetic guards (§8) represent head
-matching, which happens before any user guard runs, so their evidence
-is available to the whole guard sequence and body.
+`X > 0, integer(X)` differ at runtime (in the second, `>` can receive
+a non-integer), and the checker's verdicts differ the same way.
+HNF-synthetic guards (§8) represent head matching, which happens
+before any user guard runs, so their evidence is available to the
+whole guard sequence and body.
 
 Inside a plain aggregate the region ends with the aggregate: a guard in
 its goal, or a goal's own HNF guard, holds for each counted match, and
@@ -851,14 +851,14 @@ information can be revived by one.
 A `GuardEqual` between the HNF halves of one repeated source variable
 additionally carries the declaration-source merge of §Type states: the
 two halves are one variable, so a still-flexible half takes the
-other's type — at every depth, not just the top level: a half is
-routinely structured (matching `p([E | X])` types `X` as `list(α)`,
-and a partner `q(X)` at `q(list(int))` is what says `α` is `int`), and
-the merge reaches inside type constructors as ordinary unification
-does. That binding is ordinary meet, not evidence — evidence proper
-stays inert at a flexible variable (§What evidence does) — and the
-distinction matters only where one half has a solid declaration source
-and the other does not.
+other's type. This holds at every depth, not just the top level: a
+half is routinely structured (matching `p([E | X])` types `X` as
+`list(α)`, and a partner `q(X)` at `q(list(int))` is what says `α` is
+`int`), and the merge reaches inside type constructors as ordinary
+unification does. That binding is ordinary meet, not evidence:
+evidence proper stays inert at a flexible variable (§What evidence
+does). The distinction matters only where one half has a solid
+declaration source and the other does not.
 
 The declaration-source merge cannot be asserted of a variable whose
 two halves are `α` and a type *containing* `α`, as in `p([X | X])`: no
@@ -873,12 +873,12 @@ At a constraint's parameter a list is a contradiction instead
 (§Determined types), so `p([X | X])` at `p(T)` is a dead rule.
 
 Justifications. Ask-equality (`==`) succeeds only on structurally
-identical terms — the *same* still-unbound variable on both sides
-included — and a constructor determines its algebraic type nominally,
+identical terms (the *same* still-unbound variable on both sides
+included), and a constructor determines its algebraic type nominally,
 so equal structure entails equal *type constructor*. It does not
 entail equal type *parameters*: a parametric type has values that fail
-to determine them — `[]` inhabits `list(τ)` for every `τ`, `empty`
-inhabits `box(τ)` for every `τ` — so two structurally identical values
+to determine them (`[]` inhabits `list(τ)` for every `τ`, `empty`
+inhabits `box(τ)` for every `τ`). So two structurally identical values
 may be typed at different instantiations, and an equality between them
 proves nothing about the parameters (the observation that also
 excludes `atom(X)` as an evidence form, §Non-forms). A constraint's
@@ -942,11 +942,11 @@ list(_)`) is not a type expression and is rejected earlier, as
 The parameters carry the restriction. Evidence pins only the outermost
 constructor, at fresh parameters (§What evidence does), so `refining
 list(int)` could only ever mean `refining list(A)`: the concrete
-parameter is rejected rather than silently widened, and a parameter
-repeated as in `pair(A, A)` for the same reason. A bare type variable
-and `any` are rejected at the other end — they constrain nothing, so
-the clause would buy the caller no evidence — and a function type
-because a refinement predicate tests a value, not a callable.
+parameter is rejected rather than silently widened. A repeated
+parameter, as in `pair(A, A)`, is rejected for the same reason. A bare
+type variable and `any` are rejected too: they constrain nothing, so
+the clause would give the caller no evidence. A function type is
+rejected because a refinement predicate tests a value, not a callable.
 
 The prelude declares four: `integer/1`, `float/1`, `string/1` and
 `boolean/1`. `atom/1`, `var/1`, `nonvar/1` and `ground/1` deliberately
@@ -1003,8 +1003,8 @@ scrutinizes:
     success proves.
   - *Rigid meets a parametric application or a function type*: the
     fact pins only the outermost constructor, at **fresh rigid
-    parameters** — `T` against `list(int)` pins `T := list(β)` with
-    `β` fresh and *unrelated* to `int` — the same discipline as
+    parameters**: `T` against `list(int)` pins `T := list(β)` with
+    `β` fresh and *unrelated* to `int`. This is the same discipline as
     `GuardMatch` at a rigid scrutinee (below): the values witnessing
     the equality need not determine the parameters (`[]` inhabits
     every `list(τ)`), so nothing downstream may assume more than the
@@ -1016,9 +1016,9 @@ scrutinizes:
     test looks at the constructor name only, so the verdict does not
     depend on how the partner's parameters are solved.
 
-  Inside a shared constructor — the parameter positions of a
+  Inside a shared constructor (the parameter positions of a
   `GuardEqual` whose two sides are applications of the same constructor,
-  `box(A)` against `box(int)` — equality evidence derives *nothing*
+  `box(A)` against `box(int)`) equality evidence derives *nothing*
   about rigid variables, no pins and no merges: a parameter-erasing
   value may account for the equality, so no parameter-position fact is
   entailed. (The declaration-source merge at *flexible* parameter
@@ -1051,26 +1051,27 @@ scrutinizes:
 
 For `GuardMatch`, the instantiation of `D`'s type parameters follows
 the same states. At a rigid scrutinee `x : T`, the match binds
-`T := D(β₁, ..., βₖ)` with fresh **rigid** `βᵢ` — the matched value's
+`T := D(β₁, ..., βₖ)` with fresh **rigid** `βᵢ`: the matched value's
 field types are store-chosen, and nothing downstream may assume more
-about them than the match proved; `GuardGetArg` types the extracted
+about them than the match proved. `GuardGetArg` types the extracted
 fields at those `βᵢ`. At a constraint's rigid this needs `D` to be
 non-parametric or determining, as above. Otherwise the branch is dead,
 and the fields are still typed at the fresh `βᵢ`, so a body that
 misuses them keeps its error (and the error then suppresses the
 warning). A refinement predicate pins the same way: `is_list(X)` at a
-constraint's `X : T` is a dead branch. At a scrutinee whose type is already known —
-concrete, or a constructor application such as the `list(T)` argument
-of a polymorphic `sorted` — the fact reduces to constructor
-*membership*: `c` must belong to that type (otherwise the branch is
-inaccessible, `YCHR-20104`), and `GuardGetArg` reads field types off
-the known instantiation (matching `[X | Xs]` against `list(T)` gives
-`X : T` and `Xs : list(T)`). At an `any` scrutinee the match says
-nothing about the scrutinee — nothing narrows `any` — while the
-extracted fields are typed at a fresh all-flexible instantiation of
-the constructor's declared field types. At a flexible scrutinee the
-match is the ordinary meet: the flexible binds to `D` at a fresh
-flexible instantiation.
+constraint's `X : T` is a dead branch.
+
+At a scrutinee whose type is already known (concrete, or a constructor
+application such as the `list(T)` argument of a polymorphic `sorted`)
+the fact reduces to constructor *membership*: `c` must belong to that
+type (otherwise the branch is inaccessible, `YCHR-20104`), and
+`GuardGetArg` reads field types off the known instantiation (matching
+`[X | Xs]` against `list(T)` gives `X : T` and `Xs : list(T)`). At an
+`any` scrutinee the match says nothing about the scrutinee, since
+nothing narrows `any`, while the extracted fields are typed at a fresh
+all-flexible instantiation of the constructor's declared field types.
+At a flexible scrutinee the match is the ordinary meet: the flexible
+binds to `D` at a fresh flexible instantiation.
 
 The asymmetry is the design principle. At a rigid variable evidence is
 purely *enabling*: a skolem rejects every concrete use, so evidence
@@ -1102,8 +1103,8 @@ Without the evidence step the two skolems would stay distinct and the
 body tell would fail. The evidence recovers exactly the agreement
 runtime matching guarantees: both occurrences matched the same value
 for `Y`, and since `T` only takes determined types (§Determined types)
-that value has one type, so their instantiations coincide. Contrast a rule whose head
-occurrences share nothing:
+that value has one type, so their instantiations coincide. Contrast a
+rule whose head occurrences share nothing:
 
 ```prolog
 :- chr_constraint pair(T, T), out(T, T).
@@ -1111,10 +1112,10 @@ weird @ pair(X, _), pair(_, Y) ==> out(X, Y).
 ```
 
 No `GuardEqual` links the occurrences, so `X : T₁` and `Y : T₂` stay
-distinct and the tell `out(X, Y)` is an error — correctly so: the
-store may hold `pair(1, 1)` and `pair("a", "b")` simultaneously, and
-firing would tell an `out` at `(int, string)`, which no instantiation
-of `out(T, T)` allows.
+distinct and the tell `out(X, Y)` is an error. Rightly so: the store
+may hold `pair(1, 1)` and `pair("a", "b")` at once, and firing would
+tell an `out` at `(int, string)`, which no instantiation of
+`out(T, T)` allows.
 
 ### Worked example: type-case equations
 
@@ -1170,13 +1171,12 @@ variable linking a `box(int)` position to a `box(bool)` one — is
 **not** dead code and draws nothing: a parameter-erasing value
 (`empty`, `[]`) satisfies the equality, so the rule can fire.
 
-A contradicting fact binds nothing — the scrutinized type is
-already known — so checking simply continues with the declared
-types, and whether the warning is reported is decided after
-solving: a dead unit that also contains ordinary errors reports
-those errors and omits the warning (inaccessibility is a warning,
-and a warning never suppresses an error); a dead unit that
-otherwise checks clean reports exactly `YCHR-20104`. Had the
+A contradicting fact binds nothing, since the scrutinized type is
+already known, so checking continues with the declared types.
+Whether the warning is reported is decided after solving: a dead
+unit that also contains ordinary errors reports those errors and
+omits the warning (a warning never suppresses an error); a dead
+unit that otherwise checks clean reports exactly `YCHR-20104`. Had the
 `dead` rule's body also misused `X` — say `Y is X + 1` — the
 resulting overload error would be reported and the warning
 dropped. Both the unit's error set and the presence of a
@@ -1395,11 +1395,11 @@ constraint, which of these positions its occurrences may use:
 | `event` | removed only |
 | `tell_only` | none |
 
-The checker walks every rule head in the whole flattened program —
-every module's rules, since a constraint's mode is declared once by
-its defining module but any importing module can add an occurrence —
-and reports one `ConstraintUseViolation` (`YCHR-45001`) per occurrence
-that lands in a position its constraint's declared mode forbids:
+The checker walks every rule head of the flattened program. That
+means every module's rules, since a constraint's mode is declared once
+by its defining module but any importing module can add an occurrence.
+It reports one `ConstraintUseViolation` (`YCHR-45001`) per occurrence
+in a position its constraint's declared mode forbids:
 
 ```prolog
 :- module(m, []).
@@ -1419,12 +1419,12 @@ m.chr:7:1: YCHR-45001
 click(X)
 ```
 
-A violation is always an error, never a warning: there is no
-`--Werror` dimension to it, unlike the warnings elsewhere in this
-document. (The REPL reports it alongside type errors without refusing
-to load the program, as it does for every type error.) `tell_only`
-forbids occurrences in *either* position — a constraint so declared
-can be told, but never written in a rule head at all:
+A violation is always an error, never a warning, so `--Werror` does
+not matter here, unlike for the warnings elsewhere in this document.
+(The REPL reports it alongside type errors without refusing to load
+the program, as it does for every type error.) `tell_only` forbids
+occurrences in *either* position: a constraint so declared can be
+told, but never written in a rule head:
 
 ```prolog
 :- chr_constraint alt(list(any)), decided/0.
@@ -1438,17 +1438,15 @@ decided \ alt(_) <=> true.
 search driver finds it in the store at quiescence, so it is told but
 never matched, and `libraries/search.chr` declares it `tell_only`.
 
-**Relation to `--no-check`.** From the CLI's point of view this check
-behaves as part of ordinary type-checking: `--no-check` disables it,
-exactly as it disables the rest of this checker, for the whole
-program. (It has nothing to say about a goal or query — a goal has no
-rule head — so it runs once, at compile time, never per goal.)
-Internally it stays an *independent* pass: its own Haskell module and
-its own error type, with no dependency on the CHR-encoded checker this
-document otherwise specifies — the same separation [Exhaustiveness
-checking](#exhaustiveness-checking) uses. Its error code lives in its
-own `45xxx` bucket rather than this checker's `60xxx` band, reflecting
-that same implementation independence.
+**Relation to `--no-check`.** For the CLI this check is part of type
+checking: `--no-check` disables it for the whole program, like the
+rest of this checker. (A goal or query has no rule head, so the check
+runs once, at compile time, never per goal.) Internally it is an
+*independent* pass: its own Haskell module and its own error type,
+with no dependency on the CHR-encoded checker this document otherwise
+specifies. [Exhaustiveness checking](#exhaustiveness-checking) is
+separate in the same way. For the same reason its error code is in its
+own `45xxx` bucket rather than this checker's `60xxx` band.
 
 The check is deliberately narrow:
 
@@ -1465,13 +1463,12 @@ The check is deliberately narrow:
 - It does not look inside guards or bodies: a guard expression or a
   body goal mentioning a constraint's name as a function or data
   constructor is not an occurrence.
-- It is purely structural: it does not reason about whether an
-  occurrence can actually fire (Passive Occurrences, or a guard that
-  statically fails) — a never-reachable occurrence is still checked at
-  its syntactic position.
+- It is purely structural. It does not reason about whether an
+  occurrence can fire (Passive Occurrences, or a guard that statically
+  fails), so a never-reachable occurrence is still checked at its
+  syntactic position.
 - A constraint with no `:- constraint_use` entry is unrestricted
-  (`any`); there is no inference of a constraint's likely use from how
-  existing rules happen to use it.
+  (`any`); its use is not inferred from how existing rules use it.
 - There is no per-occurrence override: a declared mode applies to
   every occurrence of a constraint everywhere in the program, not to
   one rule.
@@ -1526,12 +1523,12 @@ Which names an aggregate shares and which it owns follows
 [aggregates.md §Variables](aggregates.md#variables):
 
 - a **shared** name is one aggregates.md §Variables lists as shared:
-  bound before the aggregate runs. It keeps its enclosing slot, except where the
-  goal matches it (§Shared variables in a goal);
+  bound before the aggregate runs. It keeps its enclosing slot, except
+  where the goal matches it (§Shared variables in a goal);
 - a **local** name gets a fresh slot in the aggregate's scope, hidden
   from the guard and body;
-- the names an aggregate **binds** — the new variables of a plain
-  form's `Result`, or of a selection's goal — are slots of the
+- the names an aggregate **binds** (the new variables of a plain
+  form's `Result`, or of a selection's goal) are slots of the
   enclosing scope.
 
 ```prolog
@@ -1558,9 +1555,9 @@ its HNF guards are evidence forms.
 Unlike a head occurrence, it is not matched once. An aggregate folds
 over every match of its goal, each match may be a different instance of
 a polymorphic constraint, and the rule fires even when there is no
-match at all. So what a goal match proves holds inside the aggregate —
-in the later conjuncts of the goal, in `Element`, in nested aggregates —
-and nowhere else.
+match at all. So what a goal match proves holds inside the aggregate
+(in the later conjuncts of the goal, in `Element`, in nested
+aggregates) and nowhere else.
 
 The checker enforces this with **levels**. A level is a scope: the
 rule, or one aggregate's goal.
@@ -1617,10 +1614,11 @@ variable *one way*:
 type (not an unpinned rigid variable, and not flexible) is made right
 after the first conjunct that matches the variable, so the rest of the
 goal sees that type. Whether the type is known is decided there, once.
-The other links are made after all of the goal's conjuncts, so that the goal's own facts can pin its rigids first. A
-selection's links follow the same timing. So if one goal rigid is
-linked both to a known type and to an outer rigid, the known type wins,
-whatever the variables are called.
+The other links are made after all of the goal's conjuncts, so that the
+goal's own facts can pin its rigids first. A selection's links follow
+the same timing. So if one goal rigid is linked both to a known type
+and to an outer rigid, the known type wins, whatever the variables are
+called.
 
 ```prolog
 :- chr_constraint p(int), q(T, T), out(int).
@@ -1667,9 +1665,9 @@ p(X), collect(Y, q(X, Y), L) ==> out(X, L).
 ```
 
 The head gives `X : T₀` at the rule's level. The goal occurrence gives
-the copy of `X` and `Y` a `T₁` at the goal's level. The link merges `T₁` into `T₀`, so
-`L : list(T₀)` and the body checks. That is right: every collected `Y`
-comes from a `q` whose first argument equals `X`.
+the copy of `X` and `Y` a `T₁` at the goal's level. The link merges
+`T₁` into `T₀`, so `L : list(T₀)` and the body checks. That is right:
+every collected `Y` comes from a `q` whose first argument equals `X`.
 
 Facts do not travel back out:
 
@@ -1681,9 +1679,9 @@ p(X), count(q(X, wrap(_)), N) ==> seen(X).   % error
 
 The goal's `GuardMatch` pins the copy's `T₁ := wrap`. The link then
 meets `T₀` with `wrap`; pinning a rule-level rigid from the goal's
-level is blocked, so `X` stays at `T₀` and `seen(X)` is rejected. Accepting it
-would be wrong: with `p(1)` and no `q` at all, the count is 0, the rule
-fires and tells `seen(1)`.
+level is blocked, so `X` stays at `T₀` and `seen(X)` is rejected.
+Accepting it would be wrong: with `p(1)` and no `q` at all, the count
+is 0, the rule fires and tells `seen(1)`.
 
 A goal can also tie one inner rigid to two outer ones:
 
@@ -1822,18 +1820,16 @@ is rejected: `W + Z` runs at `X : T₀` before the `Result` test could
 show that `X` is an `int`. Put `count(r(_), X)` before the aggregate
 and it checks: that `Result` test pins `T₀ := int` first, and at run
 time the second aggregate is only computed once the first one's test
-passed. Given the order, acceptance
-and the final types do not depend on the order in which the solver
-works (§Type Checking Procedure).
+passed. Given the order, acceptance and the final types do not depend
+on the order in which the solver works (§Type Checking Procedure).
 
 ### Goals that can never match
 
 When a contradiction inside a plain aggregate's goal (on a link, in a
 goal's `GuardEqual` or `GuardMatch`, or in a `?` guard) shows that the
-goal can never match, the
-aggregate always sees zero matches, but the rule still runs. That is not
-the inaccessible rule of YCHR-20104 but a separate warning,
-`AggregateGoalInaccessible` (YCHR-20106):
+goal can never match, the aggregate always sees zero matches, but the
+rule still runs. That is not the inaccessible rule of YCHR-20104 but a
+separate warning, `AggregateGoalInaccessible` (YCHR-20106):
 
 ```prolog
 :- chr_constraint client(string), order(int, int), report(string, int).
@@ -1904,8 +1900,8 @@ that handles function references (§Function references).
 A reference `fun name/arity` is checked against the expected function
 type at its use site: the checker instantiates the referenced
 function's declared signature with fresh unification variables,
-unifies it with the expected type, and — if the function carries a
-`requiring` clause — emits a bound check at the resulting substitution
+unifies it with the expected type, and, if the function carries a
+`requiring` clause, emits a bound check at the resulting substitution
 (§Bounded Polymorphism, §Use-site checking). The bound check is a
 residual constraint, solved together with the surrounding equation's
 other type constraints.
@@ -1916,13 +1912,13 @@ With `double(int) -> int` declared (no bound), `fun double/1` has type
 A reference to a multi-signature class is itself a residual overload
 resolution (§Type Checking Procedure): the expected function type at
 the use site filters the class's signatures, and the reference commits
-when all surviving candidates are equal after substitution; a
+when all surviving candidates are equal after substitution. A
 resolution still ambiguous when solving ends succeeds silently and the
-reference's type stays flexible. This is asymmetric with §Resolution's
+reference's type stays flexible. This differs from §Resolution's
 "result type never disambiguates": a *call*'s expected result type
 never filters an overload, but a *reference* is matched against a full
-function type, whose return component participates — a reference has
-no argument expressions, so the expected type is all the checker has.
+function type, return component included. A reference has no argument
+expressions, so the expected type is all the checker has.
 
 With `:- function max(T, T) -> T requiring '>'(T, T) -> bool.`
 declared, `fun max/2` is well-typed wherever the context lets the
@@ -1947,13 +1943,13 @@ propagates the bound to its callers, the enclosing declaration must
 hoist the bound onto its own signature with its own `requiring` clause
 (as a Haskell signature must include the constraint when partially
 applying an overloaded operator). Without it, the outcome depends on
-the enclosing declaration: if it is polymorphic, its type parameters
+the enclosing declaration. If it is polymorphic, its type parameters
 are rigid during equation checking, so the un-hoisted residual bound
-finds no consistent candidate and fails with `BoundUnsatisfied` —
-hoisting is mandatory, exactly as the missing constraint would be an
-error in Haskell; if the enclosing position is untyped or `any`-typed,
-no rigid variables are in play, so the bound discharges silently and
-is invisible to callers — the usual gradual-typing tradeoff.
+finds no consistent candidate and fails with `BoundUnsatisfied`:
+hoisting is mandatory, as the missing constraint would be an error in
+Haskell. If the enclosing position is untyped or `any`-typed, no rigid
+variables are in play, so the bound discharges silently and is
+invisible to callers, the usual gradual-typing tradeoff.
 
 ### `call`
 
@@ -1967,13 +1963,13 @@ call(F, X) -> '$call'(F, X).
 
 The internal `$call` primitive is a host-level operation typed `any`;
 checking happens at the `call` boundary, not at `$call`. The prelude
-declares one `call/N` overload per supported arity — `call/2` through
-`call/11`, every one of them typed
-`call(fun(A, …) -> R end, A, …) -> R` — so first-class application is
-checked up to ten arguments. The primitive itself takes a callable plus
-one to ten applied arguments; the callable is not counted, so
-`'$call'(F)` applies it to none. Any other number of applied arguments,
-including zero, is `YCHR-16022`, raised during resolution.
+declares one `call/N` overload per supported arity (`call/2` through
+`call/11`, each typed `call(fun(A, …) -> R end, A, …) -> R`), so
+first-class application is checked up to ten arguments. The primitive
+itself takes a callable plus one to ten applied arguments; the
+callable is not counted, so `'$call'(F)` applies it to none. Any other
+number of applied arguments, including zero, is `YCHR-16022`, raised
+during resolution.
 
 
 ## Type Definition Validation
@@ -2047,8 +2043,8 @@ signatures via `:- extend_class_type` and equations via
 ([language.md §Declaration placement](language.md#declaration-placement)).
 
 An untyped declaration (`:- function size/1.`) desugars to the
-all-`any` signature for type checking (§Defaults) but — a deliberate
-carve-out from that equivalence — does not count as a *typed*
+all-`any` signature for type checking (§Defaults). As a deliberate
+exception to that equivalence, it does not count as a *typed*
 signature for declaration grouping: it contributes nothing to the
 "more than one signature" rule that separates `:- function` from
 `:- class`. An untyped `:- function f/1.` and a typed
@@ -2061,8 +2057,8 @@ would.
 At a call to a multi-signature overloaded class the checker filters
 the declared signatures by consistency with the known argument types.
 
-- If all surviving signatures are **equal after substitution** — in
-  the common case, exactly one is consistent: the checker applies
+- If all surviving signatures are **equal after substitution** (in
+  the common case, exactly one is consistent): the checker applies
   that signature, unifying argument types and propagating the return
   type. This is the "narrow when unambiguous" behavior.
 - If **no** signature is consistent: `NoMatchingOverload` (YCHR-60006).
@@ -2106,24 +2102,24 @@ instantiation):
 
 Each equation of a multi-signature overloaded class is checked against
 the declared signatures and accepted if it type-checks under at least
-one, with its
-parameters typed by that signature's argument types and its RHS
-checked against its return type. An equation that type-checks under
-none is `NoMatchingOverload` (YCHR-60006).
+one, with its parameters typed by that signature's argument types and
+its RHS checked against its return type. An equation that type-checks
+under none is `NoMatchingOverload` (YCHR-60006).
 
 During a per-signature attempt, a guard's evidence fact that
 contradicts the candidate signature's types counts as failure under
 that signature, and no inaccessible-branch warning is emitted for the
 attempt (§Guard-Derived Type Evidence). This is how a
-refinement-predicate guard selects its signature: below, `size(N) when integer(N) -> N`
-fails under `size(string) -> int` and checks under `size(int) -> int`.
-An equation whose guards contradict *every* signature checks under
-none — the `NoMatchingOverload` error, not a warning.
+refinement-predicate guard selects its signature: below,
+`size(N) when integer(N) -> N` fails under `size(string) -> int` and
+checks under `size(int) -> int`. An equation whose guards contradict
+*every* signature checks under none: that is the `NoMatchingOverload`
+error, not a warning.
 
 Failing to check under a signature is the *only* thing that moves the
-search on: an attempt that raises a runtime error — a bug in the
-checker, not the program — aborts the check and surfaces as that error
-rather than counting as one more signature that did not fit.
+search on. An attempt that raises a runtime error (a bug in the
+checker, not the program) aborts the check and surfaces as that error.
+It does not count as one more signature that did not fit.
 
 ### Example
 
@@ -2162,13 +2158,13 @@ carrying both is a syntax error in either order.
 This is ad-hoc polymorphism without elaboration: the checker verifies
 that the required operations exist at the inferred type but never
 modifies the program or threads runtime evidence. Dispatch stays
-dynamic — the runtime selects a matching equation by pattern matching,
-exactly as for unbounded functions.
+dynamic: the runtime selects a matching equation by pattern matching,
+as for unbounded functions.
 
-The "type-class" `requiring` abstracts over is implicit (YCHR's
-`:- class` keyword is unrelated — explicit multi-signature
-overloading, §Signature Overloading — and there is no `:- instance`
-declaration). Its name is the required-function name itself:
+The "type-class" `requiring` abstracts over is implicit: there is no
+`:- instance` declaration, and YCHR's `:- class` keyword is unrelated
+(it is explicit multi-signature overloading, §Signature Overloading).
+Its name is the required-function name itself:
 `requiring '>'(T, T) -> bool` plays the role of `Ord T` in classical
 type-class systems, and the declared signatures of `>` the role of
 `Ord` instances.
@@ -2206,23 +2202,23 @@ than a function type `fun(T1, ..., Tn) -> T end`.
 two features are orthogonal: `requiring` for bounded single-signature
 declarations, `:- class` for explicit multi-signature overloading.
 
-A bounded `:- open_function` already has an extensibility story: its
-instance set is determined by what its bound-named functions are
-declared for. To extend the types at which it works, declare new
-instances of its bound-named functions — not new ground signatures of
-the bounded function itself. A type extension on a bounded open
-function draws *two* diagnostics on the offending
+A bounded `:- open_function` is already extensible: its instance set
+is determined by what its bound-named functions are declared for. To
+extend the types at which it works, declare new instances of its
+bound-named functions, not new ground signatures of the bounded
+function itself. A type extension on a bounded open function draws
+*two* diagnostics on the offending
 `:- extend_class_type`: `ExtendClassTypeOnFunction` (YCHR-16013, type
 extensions must target an `:- open_class`) and
 `ExtendTypeOnBoundedFunction` (YCHR-16007, the target's instance set
 is determined by its bound). Both are accurate; the redundancy is
-intentional so each rule fails loudly on its own terms.
+intentional, so that each rule reports its own violation.
 
 Equation extensions via `:- extend_function` *are* allowed on bounded
 open functions. The new equation is checked under the same bound as
-the original equations — the required signatures are ambient in the
-extension's checking context exactly as in the original module's — and
-the extending module needs no additional declaration.
+the original equations: the required signatures are ambient in the
+extension's checking context as in the original module's. The
+extending module needs no additional declaration.
 
 A `:- chr_constraint` declaration may carry the same clause:
 
@@ -2236,9 +2232,9 @@ Every function named in a `requiring` clause must be declared or
 imported; a bound naming an undeclared function is
 `UnknownBoundFunction` (YCHR-16009). A bound may name an *untyped*
 declaration: per §Defaults it desugars to the all-`any` signature, so
-the bound is vacuously satisfied at every substitution — opting
-callers out of bound discipline for that function, exactly like an
-explicit `g(any, ..., any) -> any` signature.
+the bound is vacuously satisfied at every substitution. That opts
+callers out of bound discipline for that function, like an explicit
+`g(any, ..., any) -> any` signature.
 
 A bound name may be module-qualified (`m:name(...) -> τᵣ`); it
 resolves like any qualified reference (see
@@ -2324,24 +2320,24 @@ signature `f(τ₁, ..., τₙ) -> τᵣ` and bound clause
 5. The call's result type is `σ(τᵣ)`.
 
 Bound checks are residual checks in the sense of §Type Checking
-Procedure — the propagation-free special case — solved together with
+Procedure (the propagation-free special case), solved together with
 the equation's other type constraints, so each bound discharges as
 soon as σ is ground enough to identify (or rule out) a consistent
 declared signature. Since a bound check does not modify σ on success
 (step 4), the order-independence argument of §Type Checking Procedure
-covers it trivially: its discharge order relative to other constraints
-cannot affect the final type assignment.
+covers it: its discharge order relative to other constraints cannot
+affect the final type assignment.
 
-A bound whose substitution is still partial when solving ends — free
-type variables no other constraint pinned down — succeeds silently per
+A bound whose substitution is still partial when solving ends (free
+type variables no other constraint pinned down) succeeds silently per
 the gradual guarantee: a check that lacks the information to fail is
 not a failure.
 
 ### Equation checking
 
 This is the rule for function equations; the analogous rule for
-constraints — head-only ambient signatures during rule checking — is
-in §Bounded constraints.
+constraints (head-only ambient signatures during rule checking) is in
+§Bounded constraints.
 
 Equations of a bounded function are checked under an extended
 declaration context: each bound signature `gᵢ(...) -> ρᵢ` is treated
@@ -2367,7 +2363,7 @@ For each equation:
    declared signatures.
 
 The ambient signatures are visible to *every* overload resolution and
-bound check performed while checking this function's equations —
+bound check performed while checking this function's equations,
 including the use-site bound checks of calls to other bounded
 functions in the body: "declared signature" in §Use-site checking
 reads "declared signature, plus any ambient signature contributed by
@@ -2411,15 +2407,15 @@ site*: it allocates rigid variables for the constraint's type
 parameters (§Rigid and flexible type variables), establishes the
 types of the head's variables through the declared argument types
 (§Sources of Type Information §1), and *assumes* the bound rather
-than discharging it — its required signatures enter the ambient
+than discharging it: its required signatures enter the ambient
 context for the rule (next subsection). A head occurrence's rigid
 variable is pinned only by guard-derived evidence (§Guard-Derived
 Type Evidence); whether the bound holds at a particular instance is
 answered at the tells that discharge there.
 
-Each occurrence — including several of the same bounded constraint in
-one rule — gets its own fresh type variables. Order-independence and
-silent success on a partial σ at use sites carry over verbatim.
+Each occurrence, including several of the same bounded constraint in
+one rule, gets its own fresh type variables. Order-independence and
+silent success on a partial σ at use sites carry over.
 
 #### Rule-level ambient signatures (replacing §Equation checking)
 
@@ -2428,7 +2424,7 @@ the set of rules whose **head** mentions the bounded constraint. While
 such a rule is checked, every bound carried by a bounded constraint in
 its head contributes its required signatures to the ambient
 declaration context. Body tells of the same bounded constraint do
-**not** contribute — they are use sites that discharge the bound, not
+**not** contribute: they are use sites that discharge the bound, not
 implementations that assume it. The asymmetry mirrors §Equation
 checking: for functions the equation body sees the bound as ambient
 and the call site discharges it; for constraints the rule head sees it
@@ -2449,14 +2445,13 @@ sorted([X, Y | Rest]) <=> X < Y | sorted([Y | Rest]).
 
 The head allocates a rigid `T`, with `X : T` and `Y : T`. Without
 ambient signatures, the guard's call to `<` at `(T, T)` would end with
-an empty candidate set — a rigid variable is inconsistent with every
-declared concrete signature — and report a spurious *rule-level*
+an empty candidate set (a rigid variable is inconsistent with every
+declared concrete signature) and report a spurious *rule-level*
 `NoMatchingOverload`. Under the bound's contract the rule may assume
 `'<'(T, T) -> bool` exists: the guard resolves against the ambient
 signature, the rule is checked parametrically in `T`, and instance
-errors fire where they belong — at the tells that discharge the bound
-— as a type-class method body defers instance selection to its
-callers.
+errors fire where they belong (at the tells that discharge the bound),
+as a type-class method body defers instance selection to its callers.
 
 The contract covers uses *at the bound's own variables*, nothing
 more:
@@ -2467,8 +2462,8 @@ weird @ sorted([X | _]), str(S) <=> X < S | true.
 ```
 
 The second head pins `S : string`, so the guard calls `<` at
-`(T, string)`. The ambient `'<'(T, T)` does not cover it — `string` is
-inconsistent with the rigid `T` — and the call is rejected
+`(T, string)`. The ambient `'<'(T, T)` does not cover it (`string` is
+inconsistent with the rigid `T`) and the call is rejected
 (`NoMatchingOverload`). Correctly so: the store chose `T` when the
 matched `sorted` was told, independently of any `str`, so the rule
 would compare a `T`-typed element against a string at whatever `T`
@@ -2482,9 +2477,8 @@ When the bounded constraint occurs in both head and body of one rule
 site and discharges its own bound: its fresh variables bind to the
 head's rigid `T` through the shared argument (a flexible binds to a
 rigid), and the discharge resolves against the ambient signature the
-head occurrence contributed — exactly as a bounded function's
-recursive call discharges against its own ambient signature (§Equation
-checking).
+head occurrence contributed, as a bounded function's recursive call
+discharges against its own ambient signature (§Equation checking).
 
 With several bounded constraints in one head, the ambient set is the
 union of their bounds. Each head occurrence's type variables are
@@ -2529,7 +2523,7 @@ gradual guarantee.
 
 A later module extending the open class with
 `:- extend_class_type ('<'(string, string) -> bool).` extends the
-admissible instance set of `sorted` with no edit to its declaration —
+admissible instance set of `sorted` with no edit to its declaration:
 the open-set property of bounded polymorphism at the constraint level.
 (The bound-named class must be `:- open_class` for cross-module
 extension; a closed `:- class` fixes the instance set at its
@@ -2541,9 +2535,9 @@ Multi-signature overloading (`:- class` / `:- open_class`, §Signature
 Overloading) and bounded polymorphism are exclusive: `:- class` cannot
 carry `requiring` (`RequiringOnClass`, YCHR-15005). Their expressive
 power overlaps for finite instance sets, but the checker behaves
-differently: a class's signatures are checked independently at use
-sites, and an equation that types under any one is accepted; a bounded
-function has a single parametric signature — equations are checked
+differently. A class's signatures are checked independently at use
+sites, and an equation that types under any one is accepted. A bounded
+function has a single parametric signature: equations are checked
 once, with the bound enlarging the context, and use sites verify the
 bound at the inferred substitution.
 
@@ -2552,8 +2546,8 @@ and there is no multi-signature form for constraints.
 
 ### Errors
 
-The bounded-polymorphism error codes — `YCHR-16007` through
-`YCHR-16010` and `YCHR-60012` — are catalogued in
+The bounded-polymorphism error codes (`YCHR-16007` through
+`YCHR-16010` and `YCHR-60012`) are catalogued in
 `src/YCHR/Internal/Display.hs`. Equation checking introduces no new
 codes (equations check under the enlarged context or fail with
 existing ones), and the constraint case shares the function case's.
@@ -2588,9 +2582,9 @@ Use site `R is max(red, green)`, for a declared
 substituted bound `>(colour, colour) -> bool` has no consistent
 declared signature; error `BoundUnsatisfied` (YCHR-60012). (The
 prelude's own `>` is declared over `string` as well as the two numeric
-types, so a *string* use site of the prelude's `max` resolves — it is
-the absence of a matching signature, not the argument being
-non-numeric, that makes a bound unsatisfiable.)
+types, so a *string* use site of the prelude's `max` resolves: what
+makes a bound unsatisfiable is the absence of a matching signature,
+not a non-numeric argument.)
 
 **Example 2 — Multi-variable bound.**
 
@@ -2614,8 +2608,8 @@ an `'=='` bound vacuously satisfied and the error below unreachable.)
 Equations are checked parametrically over `K` and `V`. The recursive
 call `lookup(K, Rest)` is itself a use site; the recursion's σ is the
 same as the outer equation's, so the inner bound is the bound under
-that σ — trivially consistent during equation checking because the
-bound's signatures are ambient.
+that σ, consistent during equation checking because the bound's
+signatures are ambient.
 
 Use site `R is lookup(3, L)` where `L : list(pair(int, string))`: σ =
 (K := int, V := string); substituted bound `eq(int, int) -> bool` is
@@ -2653,15 +2647,15 @@ correctness properties:
    (standard progress + preservation, restricted to that fragment).
    The claim is about values: a term that is still an unbound logical
    variable holds no value yet and falls under §No mode checking
-   instead. The *`any`-introduction forms* — an `any`-annotated or
-   untyped declaration position, a host call, an unknown constructor,
-   an evaluable-headed term in structural position (§Expression
-   Typing), a goal handed over as data (a dynamic tell `tell/N` or
-   `tell_list/N`, a quoted goal for `solve/1`, `findall/2` or
-   `run_chr_session/1`), whose constraint meets no declaration — delimit exactly where the guarantee stops: a
-   program that binds a symbolic `1 + 1` with `=`, calls the host, or
-   forges an unknown constructor has left the fragment at that
-   expression.
+   instead. The guarantee stops exactly at the *`any`-introduction
+   forms*: an `any`-annotated or untyped declaration position, a host
+   call, an unknown constructor, an evaluable-headed term in
+   structural position (§Expression Typing), a goal handed over as
+   data (a dynamic tell `tell/N` or `tell_list/N`, a quoted goal for
+   `solve/1`, `findall/2` or `run_chr_session/1`), whose constraint
+   meets no declaration. A program that binds a symbolic `1 + 1` with
+   `=`, calls the host, or forges an unknown constructor has left the
+   fragment at that expression.
 
    A `refining` clause is a second trusted boundary, alongside a host
    call's declared signature (§Refinement predicates). The checker
@@ -2684,9 +2678,9 @@ implementations use overloaded operations:
 overloaded operator at `T` cannot type-check without a `requiring`
 clause covering that operation or an evidence guard pinning the
 variable (§Guard-Derived Type Evidence). Without rigidity such a
-program type-checked silently (every declared signature filtered as
-"consistent" against the unbound flexible variable for `T`) but could
-fail at runtime when called at a type with no equation of the
+program would type-check silently (every declared signature filtered
+as "consistent" against the unbound flexible variable for `T`) but
+could fail at runtime when called at a type with no equation of the
 overloaded operator. The same holds for polymorphic *constraints*:
 rule-head occurrences allocate per-occurrence rigid variables, so
 `:- chr_constraint foo(T, T). foo(X, Y) <=> X > Y.` is rejected
@@ -2695,11 +2689,11 @@ a `requiring` clause or an evidence guard covers the operation.
 Multi-head idioms relying on cross-occurrence agreement (transitivity
 of a polymorphic `leq(T, T)`) stay accepted through `GuardEqual`
 evidence, which assumes exactly the agreement runtime matching
-guarantees — given that a constraint's parameters only take
-determined types (§Determined types), without which a value like `[]`
-would match at two instances. Rigidity does not constrain unannotated programs: without
-type annotations the enclosing declaration has no type variables to
-make rigid, so the gradual guarantee still holds.
+guarantees. That relies on a constraint's parameters only taking
+determined types (§Determined types); otherwise a value like `[]`
+would match at two instances. Rigidity does not constrain unannotated
+programs: without type annotations the enclosing declaration has no
+type variables to make rigid, so the gradual guarantee still holds.
 
 Property 1 is exercised by randomized property tests
 (`test/YCHR/TypeSoundnessTest.hs`, generator under
@@ -2719,21 +2713,20 @@ shared head variable forces, guard-derived evidence in each of its
 forms, and `requiring` bounds with the ambient signatures a rule head
 contributes. Since the generator models rigidity itself, a program it
 believes well-typed that the checker rejects is a failure, not a
-discarded sample — that disagreement is the defect the tests look for,
-and one has already been found and fixed (the parameter pinning of
-§What evidence does).
+discarded sample: that disagreement is the defect the tests look for.
+They found one, the parameter pinning of §What evidence does.
 
 Two regimes are covered, as two properties. In the *closed* one every
 argument position is ground. In the *open* one some positions are
 declared willing to hold a term not yet bound, the goal stores query
-variables at them, and later rules bind those variables — so a value
+variables at them, and later rules bind those variables, so a value
 arrives from a different unit than the one that stored it. The open
 property checks the claim in its sharpest form: a query variable
 passed unbound into a declared position must, if anything binds it, be
 bound within that position's type, however many units and
 reactivations it passed through. A term still free at the end is not a
-violation — that is the mode axis below, whose discipline the
-generator observes.
+violation: that is the mode axis below, whose discipline the generator
+observes.
 
 The generator makes no aggregates, so the levels and the escape check of
 §Aggregates are covered by the claim but not by these tests.
@@ -2749,7 +2742,7 @@ Bounded polymorphism preserves the gradual guarantee (property 2):
 - **Conservativity over `any`.** Replacing every type variable in a
   bounded declaration with `any` (and consequently every bound with
   the all-`any` form of its named function) produces a program that
-  type-checks unchanged — the standard "more `any` never adds errors"
+  type-checks unchanged: the standard "more `any` never adds errors"
   property.
 - **No elaboration.** The checker does not modify the AST: the bound
   is verified at each use site, and once verified no residual evidence
@@ -2773,14 +2766,14 @@ shared variable identities.
 
 ### No mode checking
 
-YCHR types terms; it does not track their *mode* — ground, partially
+YCHR types terms; it does not track their *mode*: ground, partially
 instantiated, or still a free variable. A declaration `c(int)` says
 the `X` in `c(X)` is a term which, whenever bound, is an integer; it
 does not say `X` is bound, and nothing checks the mode preconditions
 of operations that require one.
 
 ("Mode" is the runtime instantiation state of a term, in Mercury's
-sense — a different axis from the entirely static *type-variable*
+sense. It is a different axis from the static *type-variable*
 instantiation of §Type variables and instantiation.)
 
 The store is what makes the gap reachable. A constraint may be told
@@ -2797,18 +2790,18 @@ r @ c(N)     <=> N > 0 | out(N).   % N is E, still unbound, when r is first trie
 ```
 
 This type-checks with no errors and no warnings, and `r` reaches
-`prelude:'>'/2` with no value at all — not a value of the wrong type.
+`prelude:'>'/2` with no value at all, not a value of the wrong type.
 The same situation is described from the language side in [Tell-time
 evaluation errors](language.md#tell-time-evaluation-errors):
 evaluation is eager, with no auto-suspension and no symbolic fallback.
 
 What happens next is decided at run time, not by the checker. `>`
-raises an *instantiation* failure, and a rule guard is exactly where
-such a failure is caught ([Soft guard
-failure](language.md#soft-guard-failure)): the guard yields false, `r`
-does not fire, `l` binds `E`, the binding reactivates `c`, and `r`
-fires on the later activation with `N = 1`. So the program does
-produce `out(1)` — the mode gap is *tolerated* at a guard, not closed.
+raises an *instantiation* failure, and a rule guard catches such a
+failure ([Soft guard failure](language.md#soft-guard-failure)): the
+guard yields false, `r` does not fire, `l` binds `E`, the binding
+reactivates `c`, and `r` fires on the later activation with `N = 1`.
+So the program does produce `out(1)`: the mode gap is *tolerated* at a
+guard, not closed.
 The same `N > 0` in a rule body or an `is` expression is a hard
 `YCHR-60001`, because only guards are retried.
 
@@ -2816,8 +2809,8 @@ The runtime also names the gap where it can. When a free variable
 reaches a *function equation's* pattern test rather than a host call,
 the `YCHR-60001` message reads "argument *K* of `M:f/N` is not
 sufficiently instantiated to select an equation" instead of "no
-matching equation in `M:f/N`" — the mode failure said out loud, at the
-one place the compiler can see it.
+matching equation in `M:f/N`". That is the one place the compiler can
+see the mode failure.
 
 A boundness guard makes the same wait explicit:
 
@@ -2825,39 +2818,37 @@ A boundness guard makes the same wait explicit:
 r @ c(N) <=> integer(N), N > 0 | out(N).
 ```
 
-`integer(N)` is statically redundant — `N` is already declared `int`,
+`integer(N)` is statically redundant: `N` is already declared `int`,
 and as an evidence form (§Evidence forms) it contributes a fact the
-declaration already gave — but operationally it states the
-precondition: it fails on a free variable, so the rule does not fire
-until `E` is bound. Since soft guard failure gives the unguarded rule
-the same schedule, the conjunct is a matter of style, not a
-requirement: write it when the wait is part of what the rule means,
-leave it out when the delay is incidental. That a conjunct can be
-redundant for typing and load-bearing for execution is exactly the
-mark of the axis the type system does not cover.
+declaration already gave. Operationally it states the precondition: it
+fails on a free variable, so the rule does not fire until `E` is
+bound. Soft guard failure gives the unguarded rule the same schedule,
+so the conjunct is a matter of style, not a requirement: write it when
+the wait is part of what the rule means, leave it out when the delay
+is incidental. A conjunct that is redundant for typing but matters for
+execution is the mark of the axis the type system does not cover.
 
 `var/1`, `nonvar/1` and `ground/1` serve the same purpose, and are
 deliberately *not* evidence forms (§Non-forms): their success entails
-a boundness fact, not a typing one — the same separation stated from
-the other side.
+a boundness fact, not a typing one.
 
 None of this is mode *checking*. Nothing warns that `r` may be tried
-unbound, nothing proves it is ever retried — a variable no stored
+unbound, and nothing proves it is ever retried: a variable no stored
 constraint observes is never bound and the rule delays for ever,
-silently. The type system stays silent on the mode axis; the runtime
-simply fails more gently at guards.
+silently. The type system says nothing about modes; the runtime only
+fails more gently at guards.
 
-This is a scope boundary, not an oversight: a mode system is a second
+This is a scope boundary, not an oversight. A mode system is a second
 analysis over the same programs, with its own annotation burden, and
-in CHR a constraint argument's mode is genuinely flow-dependent — the
-same argument position can be free in one activation of a rule and
-bound in the next.
+in CHR a constraint argument's mode is flow-dependent: the same
+argument position can be free in one activation of a rule and bound in
+the next.
 
 Since YCHR erases types completely (no runtime casts, no blame
 tracking), the checker cannot guarantee that programs using `any` are
 type-safe at runtime: it catches inconsistencies where it has enough
-information and is silent where it does not — the standard trade-off
-of gradual typing without runtime enforcement.
+information and is silent where it does not. That is the standard
+trade-off of gradual typing without runtime enforcement.
 
 The ingredients behind these properties:
 

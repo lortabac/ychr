@@ -44,8 +44,8 @@ print_store -> host:print_store.
 % the language's only error catcher.
 %
 % Both return true if and only if the goal reaches a solution. A
-% commit keeps only the values of the goal's variables -- the unbound
-% variables reachable from the goal at the call -- so pass fresh
+% commit keeps only the values of the goal's variables (the unbound
+% variables reachable from the goal at the call), so pass fresh
 % out-variables to read results back. Everything else is undone,
 % including every false. A commit onto a goal variable watched by a
 % live stored constraint of the caller is a runtime error, from either
@@ -58,8 +58,8 @@ run_chr_session_ep(G) -> host:run_chr_session_ep(G).
 
 % The local part of a name atom: `name_base(mod:foo)` is `foo`, and an
 % unqualified `name_base(foo)` is `foo`. Two names have the same base
-% exactly when their unqualified spellings match, which is what makes
-% this the operation for asking "is this a reference to a name declared
-% in some module?" without knowing the module. Errors on a non-atom; an
-% unbound argument is an instantiation failure (a guard delays).
+% exactly when their unqualified spellings match, so this answers "is
+% this a reference to a name declared in some module?" without knowing
+% the module. Errors on a non-atom; an unbound argument is an
+% instantiation failure (a guard delays).
 name_base(A) -> host:name_base(A).

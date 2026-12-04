@@ -5,9 +5,8 @@ on:
     branches: [master]
   pull_request:
 
-# A push to a pull request supersedes the run it replaces: the superseded one
-# stops, and the runner pool stays free for branches whose result still
-# matters. Pushes to master are left alone — each one is a result worth having.
+# A new push to a pull request cancels the run still in progress, which frees
+# the runners. Runs on master are never cancelled: every result there matters.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -139,10 +138,9 @@ jobs:
           cd /tmp/sdist-check/ychr-*
           cabal haddock --haddock-for-hackage
 
-  # The Haskell suite, on the primary compiler. It gets a job of its own
-  # because it is the longest single check here and Tasty already threads it
-  # over every core: on a four-core runner there is nothing left for another
-  # suite to overlap with it.
+  # The Haskell suite, on the primary compiler. It has its own job because it
+  # is the longest check here and Tasty already runs it on every core, so on
+  # a four-core runner no other suite could run beside it.
   test-haskell:
     needs: changes
     if: needs.changes.outputs.haskell == 'true'
@@ -156,10 +154,10 @@ jobs:
 
       # Exercises ychr-codegen end to end: it compiles the generator,
       # runs it on the real libraries/ and typechecker/ sources, and
-      # parses and typechecks the result with GHC — so a broken emitter
-      # fails here rather than in a later MicroHs build. The MicroHs
-      # build itself, which is the only other consumer of the output,
-      # runs in the 'microhs' job below, without tests.
+      # parses and typechecks the result with GHC. A broken emitter then
+      # fails here and not in a later MicroHs build. The MicroHs build,
+      # the only other consumer of the output, runs in the 'microhs' job
+      # below, without tests.
       - name: make resources
         run: make resources
 
@@ -250,20 +248,24 @@ jobs:
   # builds under a compiler other than GHC. No tests run here: the MicroHs
   # package set has no tasty/hedgehog, so the test suite, the benchmark and
   # the stlc example are GHC-only (dev-docs/MICROHS_GAPS.md records that
-  # and the divergences that remain); the gate is that the build produces
+  # and the remaining divergences). The gate is that the build produces
   # the executable.
   #
-  # This is a normal build, not a dry one. MicroHs does have a no-code
-  # mode — 'mhs -fno-code' prints "No code generated" — but it cannot
-  # stand in for a package build: mcabal builds a library with '-P', which
-  # mhs checks before -fno-code, so the flag is ignored there; on an
-  # executable it *is* honoured and mhs then generates nothing, while
-  # mcabal still exits 0 because it never checks. mcabal's only other dry
-  # flag, '--dry-run', prints the commands without building anything.
+  # This is a normal build, not a dry one. MicroHs has a no-code mode
+  # ('mhs -fno-code' prints "No code generated"), but it cannot stand in
+  # for a package build:
   #
-  # The environment is not the job's own: `make mhs-install` builds the
-  # same pinned one a developer gets, from tools/mhs-install.sh and
-  # tools/mhs-packages.txt, and the step below only adds a cache for it.
+  # - mcabal builds a library with '-P', which mhs checks before -fno-code,
+  #   so the flag is ignored there.
+  # - On an executable the flag is honoured and mhs generates nothing, but
+  #   mcabal still exits 0 because it never checks.
+  #
+  # mcabal's only other dry flag, '--dry-run', prints the commands without
+  # building anything.
+  #
+  # `make mhs-install` builds the same pinned environment a developer gets,
+  # from tools/mhs-install.sh and tools/mhs-packages.txt. The step below
+  # only adds a cache for it.
   microhs:
     needs: changes
     if: needs.changes.outputs.microhs == 'true'
@@ -282,9 +284,9 @@ jobs:
 
       # Keyed on the two files that carry the pins, so bumping one starts
       # from a clean package set. No restore-keys: the compiled packages
-      # are tied to the compiler that built them. A stale cache would not
-      # be trusted anyway — `make mhs-install` installs whenever its own
-      # stamp no longer matches the pins.
+      # are tied to the compiler that built them. A stale cache is harmless:
+      # `make mhs-install` reinstalls whenever its own stamp no longer
+      # matches the pins.
       - name: Cache MicroHs
         uses: actions/cache@v4
         with:
@@ -309,10 +311,10 @@ jobs:
           make mhs-install
           echo "$HOME/.mcabal/bin" >> "$GITHUB_PATH"
 
-      # The documented MicroHs build order — regenerate the resources with
-      # GHC, then compile with mcabal — and the end of the gate. The
-      # 'test -x' guards the false success described above: mcabal reports
-      # success even when mhs produced no binary.
+      # The documented MicroHs build order: regenerate the resources with
+      # GHC, then compile with mcabal. The 'test -x' guards the false
+      # success described above: mcabal reports success even when mhs
+      # produced no binary.
       - name: make mhs-build
         run: |
           make mhs-build

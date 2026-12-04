@@ -1,20 +1,18 @@
 -- | Turning values into 'Code'.
 --
 -- 'ToCode' is the emitter's one class. Every type the generated
--- resources contain has an instance: the product\/sum plumbing comes
+-- resources contain has an instance. The product\/sum plumbing comes
 -- from 'GHC.Generics' ("YCHR.Embedded.Generate.Instances" derives it per
--- type), and the leaves — scalars, text, the container types — are
--- written out here so that each one renders as the constructor
--- application MicroHs should read rather than as an internal
--- representation.
+-- type). The leaves (scalars, text, the container types) are written
+-- here, so that each one renders as a constructor application and not
+-- as an internal representation.
 --
--- Generic programming is otherwise avoided in this codebase
--- (@dev-docs\/STYLE.md@, "Mind compilation times"); it is used here
--- because this module is not part of the shipped library — only the
--- generator and the test suite compile it — and because the alternative
--- is a hand-written instance per constructor of the AST, which would
--- silently drop a constructor added to a type instead of failing the
--- build.
+-- This codebase otherwise avoids generic programming
+-- (@dev-docs\/STYLE.md@, "Mind compilation times"). It is used here
+-- for two reasons. This module is not part of the shipped library: only
+-- the generator and the test suite compile it. And a hand-written
+-- instance per constructor would silently drop a constructor added to a
+-- type, instead of failing the build.
 module YCHR.Embedded.Generate.ToCode
   ( -- * The class
     ToCode (..),
@@ -56,8 +54,8 @@ genericToCode = gToCode . from
 -- Generic plumbing
 -- ---------------------------------------------------------------------------
 
--- | A datatype in the generic representation: supplies its defining
--- module so that each constructor can be qualified with that module's
+-- | A datatype in the generic representation. It gives its defining
+-- module, so that each constructor is qualified with that module's
 -- import alias.
 class GToCode f where
   gToCode :: f p -> Code
@@ -80,8 +78,8 @@ instance (GSum f, GSum g) => GSum (f :+: g) where
 instance (Constructor c, GFields f) => GSum (M1 C c f) where
   gSum m x = CApp (CName (qualify m (conName x))) (gFields (unM1 x))
 
--- | A datatype with no constructors has no values to render; the arm
--- exists so that the ''M1' 'D' instance is total for every 'Rep'.
+-- | A datatype with no constructors has no values to render. The arm
+-- makes the ''M1' 'D' instance total for every 'Rep'.
 instance GSum V1 where
   gSum _ _ = error "ychr-codegen: cannot render a value of an empty datatype"
 
@@ -118,8 +116,8 @@ instance ToCode Int where
   toCode = CInt . toInteger
 
 -- | @Word@ slots (VM @ArgIndex@, @GetArg@ indices, @BMatchTerm@ arities)
--- render as ordinary non-negative integer literals; the generated
--- module reads them back through 'fromInteger'.
+-- render as non-negative integer literals. The generated module reads
+-- them back through 'fromInteger'.
 instance ToCode Word where
   toCode = CInt . toInteger
 
@@ -135,11 +133,11 @@ instance ToCode Double where
 instance ToCode Char where
   toCode = CChar
 
--- | @String@ is emitted as one string literal rather than as a list of
--- 'Char' literals: 'YCHR.Internal.Loc.SourceLoc' carries a file name and
--- every annotation carries a location, so the list form would dominate
--- the generated source. @OverloadedStrings@ in the generated module
--- makes the same literal work for 'Text'.
+-- | @String@ is emitted as one string literal, not as a list of 'Char'
+-- literals: 'YCHR.Internal.Loc.SourceLoc' carries a file name and every
+-- annotation carries a location, so the list form would dominate the
+-- generated source. @OverloadedStrings@ in the generated module makes
+-- the same literal work for 'Text'.
 instance {-# OVERLAPPING #-} ToCode String where
   toCode = CString
 
@@ -159,10 +157,9 @@ instance (ToCode a, ToCode b) => ToCode (a, b) where
 instance (ToCode a) => ToCode (NonEmpty a) where
   toCode = CApp (CName "NE.fromList") . pure . toCode . NE.toList
 
--- The container instances rebuild through the type's own @fromList@
--- rather than a serialized representation, which is what makes the
--- generated module portable: MicroHs's containers package is not
--- required to share GHC's internal structure.
+-- The container instances rebuild through the type's own @fromList@,
+-- not a serialized representation. MicroHs's containers package need
+-- not share GHC's internal structure.
 instance (ToCode k, ToCode v) => ToCode (Map k v) where
   toCode = CApp (CName "Map.fromList") . pure . CList . map pair . Map.toList
 

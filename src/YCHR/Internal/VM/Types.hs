@@ -1,10 +1,9 @@
 -- | CHR Virtual Machine — type definitions.
 --
--- This module defines the abstract VM that serves as the intermediate
--- representation for the CHR compiler. The VM is a small imperative
--- language with domain-specific instructions for CHR constraint store
--- operations, logical variables, term manipulation, and propagation
--- history management.
+-- The abstract VM is the intermediate representation of the CHR
+-- compiler. It is a small imperative language with domain-specific
+-- instructions for CHR constraint store operations, logical variables,
+-- term manipulation, and propagation history management.
 --
 -- Architecture:
 --
@@ -21,18 +20,18 @@
 --      compiler and the runtime. The compiler never emits calls to
 --      runtime functions by name.
 --
---   2. CallExpr is used exclusively for calling compiler-generated
---      procedures (occurrence procedures, activate, tell, etc.).
+--   2. CallExpr only calls compiler-generated procedures (occurrence
+--      procedures, activate, tell, etc.).
 --
---   3. HostCall is used for calling host language functions (arithmetic,
+--   3. HostCall calls host language functions (arithmetic,
 --      user-written guards and body expressions, etc.).
 --
 --   4. Logical variables and algebraic terms are opaque values from the
 --      VM's perspective. The runtime provides NewVar, Unify, Equal,
 --      MakeTerm, MatchTerm, and GetArg as primitives.
 --
---   5. Recursion optimizations (trampolining, explicit stack) are the
---      responsibility of each backend, not the VM.
+--   5. Recursion optimizations (trampolining, explicit stack) belong
+--      to each backend, not to the VM.
 --
 --   6. Expressions are split by the kind of value they produce:
 --      'ValExpr' produces an ordinary 'Value' (the unification domain),
@@ -314,7 +313,7 @@ lambdaClosureFunctor = Name (T.pack "__closure")
 --   * @occurrence_c_j@: checking one occurrence of a constraint
 --   * @reactivate_dispatch@: dispatching reactivation by constraint type
 --
--- Note: @reactivate_all@ (paper §5.1–5.2) is not generated.  YCHR
+-- @reactivate_all@ (paper §5.1–5.2) is not generated.  YCHR
 -- implements the /Selective Constraint Reactivation/ optimization
 -- (paper §5.3, observer pattern): 'Store' registers constraints as
 -- observers of their arguments, 'BUnify' populates the reactivation
@@ -455,7 +454,7 @@ data Stmt
 
     -- | Push a frame onto the runtime call stack.
     -- Emitted by the compiler at rule fire and function entry points.
-    -- The interpreter automatically pops frames when a procedure
+    -- The interpreter pops frames when a procedure
     -- returns (save\/restore around 'callProc').
     PushFrame StackFrame
   | -- Trace markers
@@ -604,7 +603,7 @@ data BoolExpr
     -- and all control flow, propagates unchanged.
     --
     -- Emitted around rule-occurrence guard residuals, so that a guard
-    -- that cannot yet be decided simply does not fire the rule; when
+    -- that cannot yet be decided does not fire the rule; when
     -- the offending variable is later bound, constraint reactivation
     -- retries the occurrence.
     BSoftGuard BoolExpr

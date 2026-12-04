@@ -127,28 +127,28 @@ Under Chez the table has one more column, `bytes/iter`: the mean bytes
 allocated per iteration, from `(sstats-bytes (statistics))`. The Guile
 launcher does not pass a counter, so its run leaves the column out.
 
-`session` is the cost every other case pays a *library-specific* part of: a
-library that registers many evaluables and callables costs more to open than
-`bench_fib` does, so subtracting this row from another case is only a rough
-indication.
+Every other case pays the `session` cost too, but the amount depends on the
+library: one that registers many evaluables and callables costs more to open
+than `bench_fib` does. So subtracting this row from another case is only a
+rough indication.
 
-`leq_closure` is the case that exercises the store index: its `leq` bucket
-grows past `indexThreshold`, so its partner searches are answered from the
-index. It was ~200 ms (Guile) / 1.81 ms (Chez) before the Scheme runtime
-gained the index. `graph`'s buckets stay below the threshold, so it is the
-case that measures the *cost* of having the optimization available — one
-type-index check per `Foreach` execution, ≈20 µs here.
+`leq_closure` exercises the store index: its `leq` bucket grows past
+`indexThreshold`, so its partner searches are answered from the index. It
+was ~200 ms (Guile) / 1.81 ms (Chez) before the Scheme runtime gained the
+index. `graph`'s buckets stay below the threshold, so it measures the
+*cost* of having the optimization available: one type-index check per
+`Foreach` execution, ≈20 µs here.
 
-`sum` is the case that measures the Scheme backend's control flow: a
-non-tail-recursive user function was wrapped in one `call/cc` escape per
-procedure — and once more for each prelude arithmetic/comparison helper
-it called — so every level captured the continuation and the whole run
-was O(N²). The backend now compiles a procedure to a plain
-value-producing expression unless a `Return` is trapped in a loop body,
-which leaves equation dispatch and the arithmetic helpers as the cost
-(3.7 ms at N = 2000, down from ≈1.4 s). `fib` is the same effect through
-constraint recursion, and `Continue` escapes are still emitted only for
-loops that name them.
+`sum` measures the Scheme backend's control flow. A non-tail-recursive
+user function used to get one `call/cc` escape per procedure, and one
+more for each prelude arithmetic/comparison helper it called, so every
+level captured the continuation and the whole run was O(N²). The
+backend now compiles a procedure to a plain value-producing expression
+unless a `Return` is trapped in a loop body. That leaves equation
+dispatch and the arithmetic helpers as the cost (3.7 ms at N = 2000,
+down from ≈1.4 s). `fib` shows the same effect through constraint
+recursion. `Continue` escapes are still emitted only for loops that
+name them.
 
 The medians are the `median ms` column of a default run on the development
 machine (Guile 3.0.9, Chez Scheme 10.3.0); the before/after figures quoted
@@ -157,12 +157,14 @@ above come from the previous revision of this table (for `fib`,
 the change. They are machine- and implementation-specific and are **not**
 golden-tested; only the result checks are asserted, and every case has one:
 `session` must return a session, `guard` 5, `fib(20)` 6765, `list_sum`
-124750, `maplist` 41541750, `sum(2000)` 2001000, `terms` 2379750, `copy` 1503000, `unifiable` and `unifiable_oc` 1000, the `build/*`, `size/*` and `rewrite/*` cases 371366 nodes, `graph` the three expected
+124750, `maplist` 41541750, `sum(2000)` 2001000, `terms` 2379750, `copy`
+1503000, `unifiable` and `unifiable_oc` 1000, the `build/*`, `size/*` and
+`rewrite/*` cases 371366 nodes, `graph` the three expected
 `found`/`none` results, and `leq_closure` the 190 live `leq` constraints the
 20-node closure must leave. A case that has silently stopped doing its work
-fails its check rather than posting a suspiciously good time. Case sizes
-are tuned for the slower implementation — the same size is reused on Chez,
-where the budget simply buys many more iterations.
+fails its check instead of posting a suspiciously good time. Case sizes
+are tuned for the slower implementation. The same size is reused on Chez,
+where the budget buys many more iterations.
 
 ### Adding a case
 
@@ -206,8 +208,8 @@ running, because it supplies the clock.
   `time-second`/`time-nanosecond` from `(chezscheme)`, converted to integer
   nanoseconds. Monotonic avoids wall-clock jumps.
 
-The following are load-bearing and were established by running both
-implementations; deviate from them and one of the two breaks.
+The rules below were found by running both implementations. If you
+break one, one of the two implementations stops working.
 
 - The shared library imports exactly:
 

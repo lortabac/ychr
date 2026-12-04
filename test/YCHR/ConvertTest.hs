@@ -606,12 +606,11 @@ hostFunctionTests =
       testCase "unbound argument raises a runtime error" $
         expectHostError "UnboundValue" (term "bad_unbound" [var "Y", var "R"]),
       -- The same UnboundValue failure, raised in a rule guard instead of
-      -- an `is`, is caught there: the rule delays rather than aborting
+      -- an `is`, is caught there: the rule delays instead of aborting
       -- the query, and reactivation retries it once the variable is
-      -- bound. This is the host-function face of soft guard failure
-      -- (docs/reference/convert.md), and the only thing that
-      -- distinguishes it from a general failure -- which would still
-      -- abort -- is the error's kind.
+      -- bound. This is soft guard failure for host functions
+      -- (docs/reference/convert.md). Only the error's kind tells it
+      -- apart from a general failure, which would still abort.
       testCase "UnboundValue in a rule guard delays, then fires on retry" $ do
         r <- runHost hostRegistry (term "guard_unbound" [var "R"])
         r @?= (Right 4 :: Either ConvertError Int),

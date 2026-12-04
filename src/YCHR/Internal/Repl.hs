@@ -3,19 +3,18 @@
 
 -- | Interactive REPL for compiled CHR programs.
 --
--- Owns all REPL UI: outer command loop (one-off queries plus colon
+-- All the REPL UI: outer command loop (one-off queries plus colon
 -- commands like @:list_declarations@), live-session loop (persistent
 -- constraint store between queries, exit with @:end@), prompts, and
 -- the help text. Line input (history, tab completion, EOF handling)
--- is delegated to 'YCHR.Internal.LineInput', whose implementation differs
--- between GHC (haskeline) and MicroHs (bare 'getLine').
+-- is in 'YCHR.Internal.LineInput', implemented with haskeline on GHC
+-- and with 'getLine' on MicroHs.
 --
--- 'runRepl' is the entry point; 'modulesText', 'declarationsText' and
+-- 'runRepl' is the entry point. 'modulesText', 'declarationsText' and
 -- 'infoText' are the pure renderings behind @:list_modules@,
 -- @:list_declarations@ and @:info@. They are exported so the web
--- playground ('YCHR.Playground') prints the same output into its REPL
--- pane instead of growing a second, drifting implementation; the
--- terminal REPL is just @putStr@ of them.
+-- playground ('YCHR.Playground') prints the same output. The terminal
+-- REPL @putStr@s them.
 module YCHR.Internal.Repl
   ( ReplBackend (..),
     ReplOptions (..),
@@ -222,12 +221,11 @@ data ReplInputs = ReplInputs
   }
 
 -- | Build the outer and live line inputs, which share one history file.
--- If that file cannot be used — its parent directory is not creatable,
--- or the file itself is read-only, unreadable, or a directory — the
--- REPL starts in degraded mode with history disabled and says so once
--- on stderr instead of aborting startup. @--quiet@ drops the notice,
--- matching how it drops compile warnings. Tab completion, prompts and
--- the rest of the session are unaffected.
+-- If that file cannot be used (its parent directory cannot be created,
+-- or the file is read-only, unreadable, or a directory), the REPL
+-- starts with history disabled and says so once on stderr. @--quiet@
+-- drops the notice, as it drops compile warnings. Tab completion,
+-- prompts and the rest of the session are unaffected.
 mkReplInputs :: Bool -> [String] -> IO ReplInputs
 mkReplInputs quietMode exported = do
   attempt <-
@@ -253,28 +251,26 @@ mkReplInputs quietMode exported = do
 -- ---------------------------------------------------------------------------
 
 -- | Normalize one raw line of REPL input: drop a trailing @%@ line
--- comment, then trim trailing whitespace — the @\\r@ of a CRLF line
--- ending included.
+-- comment, then trim trailing whitespace, including the @\\r@ of a
+-- CRLF line ending.
 --
 -- The language lexer treats @%@ as a comment to end of line
--- (docs\/reference\/language.md), so files and the REPL must agree on
--- what a line means. The REPL reads raw lines and hands them straight
--- to the query parser, so normalizing here — in front of both the outer
--- loop and the live session — keeps the two in step. A comment-only
--- line collapses to @""@, which both dispatch paths already treat as a
--- no-op, and the trim turns CRLF into plain LF (a stray @\\r@ would
--- otherwise ride along into colon-command matching, so @:quit\\r@ would
--- miss @:quit@).
+-- (docs\/reference\/language.md), and the REPL must agree with files
+-- on that. The REPL passes raw lines to the query parser, so both the
+-- outer loop and the live session normalize here first. A comment-only
+-- line becomes @""@, which both treat as a no-op. Without the trim, a
+-- @\\r@ would reach colon-command matching, and @:quit\\r@ would
+-- miss @:quit@.
 stripCommentAndCR :: String -> String
 stripCommentAndCR = reverse . dropWhile isSpace . reverse . stripComment
 
 -- | Drop everything from the first @%@ that starts a line comment.
 -- A @%@ inside a double-quoted string or a quoted atom is literal and
 -- kept, so 'stripComment' tracks those regions with the lexer's escape
--- rules: a backslash escapes the following character in both, and @''@
--- is a literal quote inside a quoted atom. An unterminated literal
--- stays in its region to the end of the line: the parser rejects that
--- line anyway, and keeping the @%@ is the less surprising failure.
+-- rules: a backslash escapes the next character in both, and @''@ is a
+-- literal quote inside a quoted atom. An unterminated literal runs to
+-- the end of the line: the parser rejects that line anyway, and
+-- keeping the @%@ is the less surprising failure.
 stripComment :: String -> String
 stripComment = go
   where
@@ -357,9 +353,8 @@ outerLoop opts inputs backendRef = go
           if opts.werror && not (null warnings)
             then do
               printWarnings warnings
-              -- Surface type errors of the rejected program too, so the
-              -- user sees the full diagnostic picture before deciding
-              -- what to fix; the previous program stays loaded.
+              -- Show the type errors of the rejected program too. The
+              -- previous program stays loaded.
               printTypeDiagnosticsWhen opts.typeChecker prog'
               go prog
             else do
@@ -381,11 +376,9 @@ outerLoop opts inputs backendRef = go
                       go prog'
 
 -- | Run a one-off query in the outer REPL: parse, typecheck, execute
--- in a fresh CHR session. Distinct exception classes are surfaced
--- differently — 'Error' values via 'displayMsg', everything else as
--- @"Error: " ++ displayException@. Under @--Werror@, query-rename
--- warnings short-circuit before execution; the constraint store is
--- untouched (one-shot queries get a fresh store anyway).
+-- in a fresh CHR session. An 'Error' is printed with 'displayMsg',
+-- any other exception as @"Error: " ++ displayException@. Under
+-- @--Werror@, a query with rename warnings is not executed.
 runOuterQuery :: ReplOptions -> Maybe Chez -> CompiledProgram -> String -> IO ()
 runOuterQuery = runOuterQueryWith False
 
@@ -470,9 +463,7 @@ reportQueryException exc = case fromException exc of
   Nothing -> putStrLn ("Error: " ++ displayException exc)
 
 -- | Render an elapsed CPU time, in picoseconds, as seconds with
--- microsecond resolution: @0.000123s@. Six decimals is the resolution
--- the REPL reports; a platform whose clock is finer has the extra
--- digits rounded away rather than shown.
+-- microsecond resolution: @0.000123s@. Finer digits are rounded away.
 formatElapsed :: Integer -> String
 formatElapsed ps = "Time: " ++ showFFloat (Just 6) seconds "s"
   where
@@ -529,10 +520,10 @@ libraryModuleNames (StdLib m) = Map.keysSet m
 -- | Parse @[OPTION...] [--] GOAL@. Options are the leading tokens that
 -- start with @-@; the goal is the rest of the line, as written.
 --
--- The limits are the REPL's own (@--max-fires@ / @--max-calls@ on the
--- command line); the two limit options of a @:trace@ line override
--- them field by field, so a session-wide call limit keeps applying to
--- a query that sets only a fire limit.
+-- The limits are the REPL's (@--max-fires@ / @--max-calls@ on the
+-- command line). The two limit options of a @:trace@ line override
+-- them field by field, so a session-wide call limit still applies to a
+-- query that sets only a fire limit.
 parseTraceArgs :: Limits -> Set.Set Text -> String -> Either String TraceRequest
 parseTraceArgs base libs = go emptyOpts
   where
@@ -646,8 +637,8 @@ emptyOpts =
       optGiven = False
     }
 
--- | Warnings for @-c@ and @-r@ names the program does not have. A typo
--- would otherwise just print an empty trace.
+-- | Warnings for @-c@ and @-r@ names the program does not have.
+-- Without them a typo would print an empty trace.
 unknownTraceNames :: CompiledProgram -> TraceFilter -> [String]
 unknownTraceNames prog flt =
   [ "Warning: no constraint " ++ renderSpec c
@@ -699,9 +690,9 @@ showTimeUsage =
 -- Live REPL session
 -- ---------------------------------------------------------------------------
 
--- | Run an interactive live session. A single 'withCHR' call wraps
--- the whole session, so the constraint store, propagation history,
--- and reactivation queue persist across queries entered at the
+-- | Run an interactive live session. One 'withCHR' call wraps the
+-- whole session, so the constraint store, propagation history, and
+-- reactivation queue persist across the queries entered at the
 -- @ychr live>@ prompt. The session ends when the user types @:end@,
 -- hits EOF, or a runtime error aborts execution.
 runLiveSession ::
@@ -755,7 +746,7 @@ runLiveSession opts liveInput backend cp = case backend of
         hPutStrLn stderr "live session aborted due to runtime error."
 
 -- | The Chez live-session loop. The store lives in the child process, so
--- this loop is plain 'IO'; a single generated query runs per prompt line.
+-- this loop is plain 'IO'. One generated query runs per prompt line.
 runLiveSessionChez ::
   ReplOptions ->
   LineInput ->
@@ -818,9 +809,8 @@ classifyLiveException exc = case fromException exc :: Maybe Error of
   Nothing -> QueryFatal (renderLiveFatal exc)
 
 -- | A fatal exception is most often an 'Error' (e.g. a runtime error
--- escaping 'executePreparedQuery'); rendering through 'displayMsg'
--- gives the same nicely-formatted output the outer REPL produces.
--- Anything else falls back to 'displayException'.
+-- escaping 'executePreparedQuery'), rendered through 'displayMsg' like
+-- in the outer REPL. Anything else falls back to 'displayException'.
 renderLiveFatal :: SomeException -> String
 renderLiveFatal exc = case fromException exc :: Maybe Error of
   Just err -> displayMsg err
@@ -906,8 +896,8 @@ handleLiveQueryChez opts cp chez src = do
 -- ---------------------------------------------------------------------------
 
 -- | A REPL colon-command. The names list is the command plus its
--- aliases; @description@ is the help text. This list is the single
--- source of truth for tab-completion and the @:help@ output.
+-- aliases; @description@ is the help text. Tab-completion and the
+-- @:help@ output both come from this list.
 data Command = Command
   { names :: [String],
     description :: String
@@ -1020,21 +1010,19 @@ showOperators prog = mapM_ (putStrLn . renderOp) entries
 -- :info / :i — identifier inspection
 -- ---------------------------------------------------------------------------
 
--- | Hard-coded set of names recognized as the type checker's base
--- types. These are the /source-level/ spellings — what a user types at
--- @:info@ and what @encode_ty@ (@typechecker\/walk.chr@) matches
--- on. The @ty@ constructors backing them carry a @ty_@ prefix that
--- never surfaces here; @displayTypeAtom@
--- ("YCHR.Internal.TypeCheck.Render") strips it on the way out.
+-- | The names of the type checker's base types, hard-coded. These are
+-- the /source-level/ spellings: what a user types at @:info@ and what
+-- @encode_ty@ (@typechecker\/walk.chr@) matches on. Their @ty@
+-- constructors have a @ty_@ prefix that never shows here:
+-- @displayTypeAtom@ ("YCHR.Internal.TypeCheck.Render") strips it.
 builtinTypeNames :: [Text]
 builtinTypeNames = ["int", "float", "string", "type_name", "any"]
 
 -- | The module qualifier @:info@ shows a built-in type under. No
--- module of the /user's/ program is ever spelled this way; the name is
--- the checker's own CHR module, which is where the type
--- representation really lives — hence the reuse of 'typeModule'
--- rather than a second literal. Pinned by @docs\/reference\/repl.md@
--- and @test\/repl\/test_repl.py@.
+-- module of the /user's/ program has this name. It is the checker's
+-- own CHR module, where the type representation is declared, so this
+-- reuses 'typeModule'. Pinned by @docs\/reference\/repl.md@ and
+-- @test\/repl\/test_repl.py@.
 builtinTypeModule :: Text
 builtinTypeModule = typeModule
 
@@ -1055,8 +1043,8 @@ data InfoQuery = InfoQuery
 
 -- | Parse the argument to @:info@. Accepts @name@, @name/arity@,
 -- @mod:name@, or @mod:name/arity@. Returns 'Nothing' if the parse
--- fails or the resulting term is not a recognized identifier shape,
--- in which case 'showInfo' falls back to "unknown identifier".
+-- fails or the term is not one of these shapes. 'showInfo' then
+-- prints "unknown identifier".
 parseInfoArg :: CompiledProgram -> Text -> Maybe InfoQuery
 parseInfoArg prog raw = case parseTermWith prog.opTable "<:info>" raw of
   Left _ -> Nothing
@@ -1073,8 +1061,8 @@ termToInfoArg = \case
     Just InfoQuery {name = Right (QualifiedName m n), arity = Nothing}
   _ -> Nothing
 
--- | One discovered fact about an identifier. The qualified name is
--- always attached so 'renderInfoEntry' does not need to re-derive it.
+-- | One fact about an identifier. It always holds the qualified name,
+-- so 'renderInfoEntry' need not derive it again.
 data InfoEntry
   = -- | The identifier is a constraint, with its argument types. These
     -- are always 'Just' here: the resolver gives an untyped constraint
@@ -1090,16 +1078,15 @@ data InfoEntry
   | -- | The identifier is one of the four typechecker-module base
     -- types (@int@, @float@, @string@, @any@).
     IEBuiltinType QualifiedName
-  | -- | The identifier exists at this arity but is exported by
-    -- multiple modules; the user must qualify to disambiguate. The
-    -- list of module names mirrors the @AmbiguousExport@ entry in
-    -- 'CompiledProgram.exportMap'.
+  | -- | The identifier exists at this arity but several modules
+    -- export it, so the user must qualify it. The module names come
+    -- from the @AmbiguousExport@ entry in 'CompiledProgram.exportMap'.
     IEAmbiguous Text Int [Text]
   deriving (Show)
 
--- | Look up every fact known about an identifier. Order matters: the
--- caller prints entries in the order returned, so the most specific
--- match is emitted first.
+-- | Look up every fact known about an identifier. The caller prints
+-- the entries in the order returned, so the most specific match comes
+-- first.
 lookupInfo :: CompiledProgram -> Either Text QualifiedName -> Maybe Int -> [InfoEntry]
 lookupInfo prog name mArity =
   let arityMatches a = maybe True (== a) mArity
@@ -1129,10 +1116,9 @@ lookupInfo prog name mArity =
                 ]
            in builtinEntries ++ exportEntries ++ typeEntries ++ ctorEntries
 
--- | Arities to inspect for an unqualified name. When the user supplied
--- an arity, only that one is returned; otherwise every arity present
--- in 'exportMap' under this name is returned (in ascending order so
--- output is deterministic).
+-- | Arities to inspect for an unqualified name: the one the user
+-- gave, or else every arity 'exportMap' has under this name, in
+-- ascending order.
 matchingArities :: CompiledProgram -> Text -> Maybe Int -> [Int]
 matchingArities prog n = \case
   Just a -> [a | Map.member (Types.UnqualifiedIdentifier n a) prog.exportMap]
@@ -1144,9 +1130,8 @@ matchingArities prog n = \case
       ]
 
 -- | Resolve an unqualified name at a specific arity through 'exportMap'.
--- An unambiguous match dispatches to 'classifyQualified'; an ambiguous
--- one becomes a single 'IEAmbiguous' entry that the user must clear
--- by qualifying.
+-- An unambiguous match goes to 'classifyQualified'. An ambiguous one
+-- becomes a single 'IEAmbiguous' entry.
 resolveExportArity :: CompiledProgram -> Text -> Int -> [InfoEntry]
 resolveExportArity prog n a =
   case Map.lookup (Types.UnqualifiedIdentifier n a) prog.exportMap of
@@ -1154,10 +1139,10 @@ resolveExportArity prog n a =
     Just (UniqueExport qn) -> classifyQualified prog qn a
     Just (AmbiguousExport ms) -> [IEAmbiguous n a ms]
 
--- | Look up a qualified name directly in the compiled program. No
--- 'exportMap' traversal because the user has already disambiguated.
--- Types and constructors are matched regardless of arity when the user
--- omitted it (matching the behavior of the unqualified path).
+-- | Look up a qualified name in the compiled program. 'exportMap' is
+-- not needed, since the user has already disambiguated. Types and
+-- constructors match at any arity when the user gave none, as in the
+-- unqualified path.
 qualifiedLookup :: CompiledProgram -> QualifiedName -> Maybe Int -> [InfoEntry]
 qualifiedLookup prog qn mArity =
   let arityMatches a = maybe True (== a) mArity
@@ -1207,12 +1192,12 @@ qualifiedLookup prog qn mArity =
    in builtinEntries ++ classifyAt ++ typeEntries ++ ctorEntries
 
 -- | Decide what kind of declaration a @(qn, arity)@ pair refers to.
--- Priority: function over constraint — an identifier cannot be both
+-- Functions are tried before constraints. An identifier cannot be both
 -- at the same arity (the resolver rejects that as
--- @ConstraintFunctionCollision@). Every declared constraint, typed
--- or not, lives in 'constraintTypes' (untyped constraints have an
--- @any@-filled signature synthesized by the resolver), so a single
--- lookup there covers both forms.
+-- @ConstraintFunctionCollision@). Every declared constraint, typed or
+-- not, is in 'constraintTypes' (the resolver gives an untyped
+-- constraint an @any@-filled signature), so one lookup there covers
+-- both forms.
 classifyQualified :: CompiledProgram -> QualifiedName -> Int -> [InfoEntry]
 classifyQualified prog qn arity =
   case [f | f <- prog.desugaredProgram.functions, f.name == qn, f.arity == arity] of
@@ -1232,9 +1217,9 @@ classifyQualified prog qn arity =
 -- | Recover the @function@ / @open_function@ / @class@ / @open_class@
 -- keyword for a 'D.Function' by scanning every parsed module's
 -- declarations. Returns the first matching 'Parsed.FunctionDecl' (in
--- 'allModules' iteration order); defaults to 'DKFunction' if none is
--- found, which only happens for synthetic declarations like lifted
--- lambdas (@__lambda_N@) that users would not normally inspect.
+-- 'allModules' iteration order). Defaults to 'DKFunction' if there is
+-- none, which only happens for synthetic declarations like lifted
+-- lambdas (@__lambda_N@).
 functionDeclKind :: CompiledProgram -> QualifiedName -> Int -> DeclKind
 functionDeclKind prog qn arity =
   let matches =
@@ -1258,12 +1243,12 @@ toDeclKind True Parsed.DKFunction = DKOpenFunction
 toDeclKind False Parsed.DKClass = DKClass
 toDeclKind True Parsed.DKClass = DKOpenClass
 
--- The renamer guarantees that 'TypeDefinition.name' and
--- 'DataConstructor.conName' are always 'Qualified' once resolution
--- completes (see 'renameDataConstructor' and 'renameTypeDefinition'
--- in "YCHR.Internal.Rename"). The 'Unqualified' arms below are defensive
--- fallbacks that compare on the base name only; they should never
--- fire in a well-formed compiled program.
+-- After the renamer, 'TypeDefinition.name' and
+-- 'DataConstructor.conName' are always 'Qualified' (see
+-- 'renameDataConstructor' and 'renameTypeDefinition' in
+-- "YCHR.Internal.Rename"). The 'Unqualified' arms below are fallbacks
+-- that compare the base name only. They should never fire in a
+-- well-formed compiled program.
 
 typeBaseName :: TypeDefinition -> Text
 typeBaseName td = case td.name of
@@ -1285,16 +1270,15 @@ ctorMatchesQN c qn = case c.conName of
   Qualified m n -> m == qn.moduleName && n == qn.baseName
   Unqualified _ -> False
 
--- | Print the result of an @:info@ query. The qualified name and the
--- declaration form are printed on consecutive lines for each match;
--- multiple matches are separated by blank lines. An empty result set
--- (no matches in any category) prints "unknown identifier: <raw>".
+-- | Print the result of an @:info@ query. Each match prints its
+-- qualified name and its declaration on consecutive lines, and matches
+-- are separated by blank lines. No match prints
+-- "unknown identifier: <raw>".
 showInfo :: CompiledProgram -> String -> IO ()
 showInfo prog raw = putStr (infoText prog raw)
 
 -- | @:info@ rendered to a 'String'. Pure for the same reason as
--- 'modulesText': the web playground shows exactly what the terminal
--- REPL shows.
+-- 'modulesText'.
 infoText :: CompiledProgram -> String -> String
 infoText prog raw =
   let trimmed = T.strip (T.pack raw)
@@ -1359,12 +1343,11 @@ exportedNames prog =
 printWarnings :: [Warning] -> IO ()
 printWarnings = mapM_ (hPutStr stderr . displayMsg)
 
--- | Type-check the loaded program and print both its errors and its
--- warnings, together with any @:- constraint_use@ violations and
--- exhaustiveness warnings. None of them aborts the REPL: type
--- diagnostics are informational here, so @--Werror@ (which governs the
--- /compile/ warnings deciding whether a program loads at all) does not
--- consult them.
+-- | Type-check the loaded program and print its errors and warnings,
+-- with any @:- constraint_use@ violations and exhaustiveness warnings.
+-- None of them aborts the REPL. Type diagnostics are informational
+-- here: @--Werror@ only looks at the /compile/ warnings, which decide
+-- whether a program loads.
 printTypeDiagnostics :: SessionInput -> CompiledProgram -> IO ()
 printTypeDiagnostics typeChecker prog = do
   mapM_ (hPutStr stderr) (constraintUseErrors prog.desugaredProgram)
@@ -1374,14 +1357,14 @@ printTypeDiagnostics typeChecker prog = do
   printWarnings report.warnings
 
 -- | 'printTypeDiagnostics' when a checker is available. The CLI's
--- @--no-check@ passes 'Nothing' and gets no report at all.
+-- @--no-check@ passes 'Nothing' and gets no report.
 printTypeDiagnosticsWhen :: Maybe SessionInput -> CompiledProgram -> IO ()
 printTypeDiagnosticsWhen Nothing _ = pure ()
 printTypeDiagnosticsWhen (Just typeChecker) prog = printTypeDiagnostics typeChecker prog
 
 -- | Prepare a query, type-checking its goals only when a checker is
--- available. @--no-check@ passes 'Nothing' here, so the query runs
--- through the unchecked preparation in "YCHR.Run" instead.
+-- available. @--no-check@ passes 'Nothing', so the query goes through
+-- the unchecked preparation in "YCHR.Run".
 prepareQueryWith ::
   Maybe SessionInput ->
   CompiledProgram ->

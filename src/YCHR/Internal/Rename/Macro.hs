@@ -512,19 +512,18 @@ expandStep instantiate chain use def = get >>= go
 -- Conjunctions
 -- ---------------------------------------------------------------------------
 
--- | Split a term on the top-level @,@ operator, the same conjunction
--- 'YCHR.Internal.Parser.flattenComma' splits at the surface level,
--- but operating on the already-converted 'Term' representation a
--- macro body (and its instantiation) is held in.
+-- | Split a term on the top-level @,@ operator. Like
+-- 'YCHR.Internal.Parser.flattenComma', but on a converted 'Term',
+-- which is what a macro body (and its instantiation) is held in.
 flattenConj :: Term -> [Term]
 flattenConj (CompoundTerm (Unqualified ",") [l, r]) = flattenConj l ++ flattenConj r
 flattenConj t = [t]
 
 -- | The inverse of 'flattenConj': rebuild a right-associated @,@ chain
 -- from a list of goals, so a macro expansion that produced several
--- goals can be spliced back in wherever a single 'Term' is expected
--- (a disjunction branch). An empty list — a branch whose goals all
--- expanded to nothing — is @true@.
+-- goals can be spliced back in where a single 'Term' is expected (a
+-- disjunction branch). An empty list (a branch whose goals all
+-- expanded to nothing) is @true@.
 goalsToChain :: [Term] -> Term
 goalsToChain [] = CompoundTerm (Unqualified "true") []
 goalsToChain [t] = t
@@ -534,12 +533,12 @@ goalsToChain (t : ts) = CompoundTerm (Unqualified ",") [t, goalsToChain ts]
 -- Head-position validity
 -- ---------------------------------------------------------------------------
 
--- | The outcome of classifying one goal produced by a head expansion:
--- either a constraint conjunct to splice into the head (kept or
--- removed, per the use site), or a term that cannot appear in a head
--- at all (a bare variable or literal, or one of the structural
--- operators @,@\/@;@\/@\\@\/@|@\/@->@\/@=@\/@is@ — a head is a
--- conjunction of constraints, not an arbitrary goal).
+-- | What one goal produced by a head expansion is: a constraint
+-- conjunct to splice into the head (kept or removed, per the use
+-- site), or a term that cannot appear in a head (a bare variable or
+-- literal, or one of the structural operators
+-- @,@\/@;@\/@\\@\/@|@\/@->@\/@=@\/@is@). A head is a conjunction of
+-- constraints, not an arbitrary goal.
 data HeadConjunctResult = HeadConjunctOk Constraint | HeadConjunctInvalid Term
 
 -- | Classify one goal of a (flattened) head expansion. See

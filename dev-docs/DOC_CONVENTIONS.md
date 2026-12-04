@@ -31,8 +31,8 @@ ychr live> :end
 ychr>
 ```
 
-A test harness that executes these fences will land later. Until then,
-the convention is the contract.
+A test harness that runs these fences is planned. Until then, follow
+the convention by hand.
 
 ## Examples
 

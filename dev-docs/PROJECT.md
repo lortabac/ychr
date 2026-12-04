@@ -161,12 +161,12 @@ This is *Selective Constraint Reactivation* (paper §5.3). The blanket
 
 ### Delay Avoidance
 
-Implemented for one case. A constraint type is
-*inert* when its `activate_c` runs no occurrence procedure (no
-occurrences, or only passive ones). The compiler lists the inert types
-in the program header and neither runtime registers observers for them.
-This is what keeps a deep search's rule-less choice points (`search:alt`)
-off every variable's observer list.
+Implemented for one case. A constraint type is *inert* when its
+`activate_c` runs no occurrence procedure (no occurrences, or only
+passive ones). The compiler lists the inert types in the program header
+and neither runtime registers observers for them. This keeps a deep
+search's rule-less choice points (`search:alt`) off every variable's
+observer list.
 
 ### Recursion Optimizations Belong to Backends
 

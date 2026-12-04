@@ -1293,8 +1293,8 @@
                (lambda ()
                  (%read-term-from-string (ambiguous-funref-session)
                                          "fun clash/1"))))
-  ;; A `fun` that is not a reference spelling is data, exactly as before:
-  ;; a variable name, a non-literal name, and a lambda's parameter list.
+  ;; A `fun` that is not a reference spelling stays data: a variable
+  ;; name, a non-literal name, and a lambda's parameter list.
   (test-equal "a variable name stays data" 'fun
               (term-functor (read-term "fun X/1")))
   (test-equal "a non-literal name stays data" 'fun

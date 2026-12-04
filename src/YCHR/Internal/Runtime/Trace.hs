@@ -7,8 +7,7 @@
 -- entry into an occurrence procedure, partner match, history hit,
 -- rule fire, guard decision, store, kill, reactivation, unification.
 -- It also emits events for function calls, lambda calls, and host
--- calls so the whole picture — not just the CHR scheduling — is
--- visible.
+-- calls, so the trace shows more than the CHR scheduling.
 --
 -- Several of those are statements that exist only to be reported:
 -- 'YCHR.Internal.VM.Types.TraceFire' (a rule firing, which a
@@ -27,13 +26,12 @@
 -- 'YCHR.Internal.Runtime.Monad.SessionEnv' holds an optional
 -- 'TraceHandler'; when there is none, the cost of tracing is one
 -- 'Data.IORef.IORef' read and a branch at each emission site, plus one
--- more read when an occurrence procedure is entered — that is where the
--- context stack is maintained — and one write when a guard soft-fails.
+-- more read when an occurrence procedure is entered (that is where the
+-- context stack is maintained) and one write when a guard soft-fails.
 -- None of that is on the Scheme backend's path: it leaves the markers
--- out of the code it generates, so it runs what it ran before. The
--- REPL's @:trace@ command installs 'defaultTraceHandler' for the
--- duration of one query, behind the filter in
--- "YCHR.Internal.Runtime.TraceFilter".
+-- out of the code it generates. The REPL's @:trace@ command installs
+-- 'defaultTraceHandler' for the duration of one query, behind the
+-- filter in "YCHR.Internal.Runtime.TraceFilter".
 module YCHR.Internal.Runtime.Trace
   ( -- * Events
     TraceEvent (..),
@@ -69,8 +67,8 @@ type TraceHandler = Int -> TraceEvent -> IO ()
 -- its occurrences, and where the rule's head is in the source.
 --
 -- Carried by every event that happens inside an occurrence procedure,
--- so a consumer — the text trace, the filter, or a tool reading a JSON
--- trace — does not have to reconstruct it from the enclosing events.
+-- so a consumer (the text trace, the filter, or a tool reading a JSON
+-- trace) does not have to reconstruct it from the enclosing events.
 -- An event outside any occurrence carries 'Nothing'.
 data OccCtx = OccCtx
   { -- | The rule's display name, as written in the source.
@@ -155,8 +153,8 @@ data TraceEvent
   | -- | Trying one alternative of the current choice point: its 1-based
     -- number, the total, and the goal about to be told.
     TETryAlt !Int !Int !Term
-  | -- | The current branch was abandoned. Everything it did — bindings,
-    -- store, history, reactivation queue — has been undone by the time
+  | -- | The current branch was abandoned. Everything it did (bindings,
+    -- store, history, reactivation queue) has been undone by the time
     -- this is emitted, which is what the surrounding @kill@ and
     -- @reactivate@ events would otherwise leave unsaid.
     TEBacktrack !BacktrackReason
@@ -189,10 +187,9 @@ data SearchOutcome
 -- | Why a search branch was abandoned. Reported by 'TEBacktrack'.
 --
 -- The first three are exactly the three ways the specification says a
--- branch can fail. The fourth is not a failure at all — it is
--- @findall@ recording a solution and asking for the next one — and it
--- is distinguished precisely so that a trace never shows a successful
--- branch being reported as exhausted.
+-- branch can fail. The fourth is not a failure: it is @findall@
+-- recording a solution and asking for the next one. It is kept apart
+-- so that a trace never reports a successful branch as exhausted.
 data BacktrackReason
   = -- | @search:fail\/0@ was called. This covers @try_unify\/2@, and
     -- therefore @choose\/2@, both of which fail through it.

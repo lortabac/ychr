@@ -243,8 +243,9 @@ runProgramWithGoalDSL ::
 runProgramWithGoalDSL cp hostCalls constraint =
   fst <$> runProgramWithGoalDSLWithWarnings cp hostCalls constraint
 
--- | 'runProgramWithGoalDSL' plus the canonicalization warnings — the only
--- way an embedder sees @YCHR-20101@; render them with 'displayWarning'.
+-- | 'runProgramWithGoalDSL' plus the canonicalization warnings. This is
+-- the only way an embedder sees @YCHR-20101@. Render them with
+-- 'displayWarning'.
 -- See Note [Goal argument canonicalization] in "YCHR.Convert".
 runProgramWithGoalDSLWithWarnings ::
   CompiledProgram ->
@@ -258,8 +259,8 @@ runProgramWithGoalDSLWithWarnings cp hostCalls constraint = do
 
 -- | Run a goal with no renaming and no type checking. The goal /must/ come
 -- from 'prepareGoal' \/ 'prepareGoalTerm': a raw host-built 'Constraint'
--- keeps its constructor references unqualified, so rules silently never
--- fire. Use 'runProgramWithGoalDSL' unless staging the work yourself.
+-- keeps its constructor references unqualified, so rules never fire.
+-- Use 'runProgramWithGoalDSL' unless staging the work yourself.
 runGoalConstraint ::
   Limits ->
   CompiledProgram ->
@@ -348,9 +349,9 @@ displayWarning = displayMsg
 -- | Re-throw what the runtime raises as the 'RuntimeError' constructor
 -- of 'Error', so callers match one exception type. Two exceptions
 -- qualify: 'RuntimeErrorThrown' (the program failed) and
--- 'LimitsReached' (a step limit stopped it — its report becomes the
--- message, and it carries no stack, because a limit is not a place in
--- the program).
+-- 'LimitsReached' (a step limit stopped it). The report of a
+-- 'LimitsReached' becomes the message, with no stack, because a limit
+-- is not a place in the program.
 convertRuntimeError :: IO a -> IO a
 convertRuntimeError action = handle rethrow action
   where
@@ -416,10 +417,10 @@ prepareGoalTerm cp original@(Constraint cname0 cargs0) = do
             warnings = [RenameWarnings renamed.warnings | not (null renamed.warnings)]
           }
     -- A macro expanding to a conjunction (or to zero goals, or to a
-    -- bare variable/literal) cannot be represented as a single
-    -- 'Constraint'. The single-goal entry points parse exactly one
-    -- constraint; reject with a hint toward the multi-goal API. The
-    -- un-expanded original name/arity is what the message names.
+    -- bare variable/literal) is not a single 'Constraint'. The
+    -- single-goal entry points take exactly one constraint, so reject
+    -- it with a hint to the multi-goal API. The message names the
+    -- un-expanded name/arity.
     _ -> throwIO (GoalNotAConstraint (Constraint cname0 cargs0) MacroNotSingleGoal)
 
 -- | Turn a 'MalformedConstraint' goal (bare literal, variable, wildcard)
@@ -436,7 +437,7 @@ goalShapeConstraint other = Left other
 -- Throws 'TypeErrors'.
 --
 -- The 'SessionInput' is the compiled type-checker, an explicit input
--- because the @ychr@ library embeds nothing at compile time; build it
+-- because the @ychr@ library embeds nothing at compile time. Build it
 -- once and reuse it across goals.
 --
 -- The 'Limits' are the debugger's: 'noLimits' runs the goal to
@@ -603,13 +604,12 @@ prepareQuery typeChecker cp src = do
       [TypeCheckWarnings tcResult.warnings | not (null tcResult.warnings)]
 
 -- | 'prepareQuery' without the type check: parse, rename, desugar and
--- lambda-lift the query, and report its rename warnings, but do not run
--- the checker over its goals. This is what @ychr repl --no-check@ uses,
--- and what an embedder that does not want the optional type system uses
--- in place of 'prepareQuery'.
+-- lambda-lift the query, and report its rename warnings. Used by
+-- @ychr repl --no-check@, and by an embedder that does not want the
+-- type system.
 --
 -- Only the checker is skipped: parse, rename, resolve and desugar errors
--- still throw, exactly as in 'prepareQuery'.
+-- still throw, as in 'prepareQuery'.
 prepareQueryUnchecked :: CompiledProgram -> Text -> IO PreparedQuery
 prepareQueryUnchecked cp src = do
   resolved <- resolveQueryGoals cp src
@@ -732,8 +732,7 @@ runProgramWithQuery typeChecker cp hostCalls src = do
 
 type QueryM = StateT (Map Text Value) Chr
 
--- | Run a 'Chr' action in 'QueryM'. The single lift this stack needs;
--- named so call sites read as "do this in the session".
+-- | Run a 'Chr' action in 'QueryM'. The only lift this stack needs.
 liftChr :: Chr a -> QueryM a
 liftChr = lift
 {-# INLINE liftChr #-}
@@ -788,10 +787,10 @@ executeBodyGoal (D.BodyHostStmt f args) = do
       resT <- snapshotValue result
       pure (TECallHost f argTs resT)
 executeBodyGoal (D.BodyIs v expr) = do
-  -- Mirror the compiled 'EvalIs': when the RHS is syntactically a
+  -- As in the compiled 'EvalIs': when the RHS is syntactically a
   -- variable, walk the dereferenced value so a bound compound with an
   -- evaluable functor gets evaluated (@X = 1 + 1, R is X@ ⇒ @R = 2@).
-  -- For all other RHS shapes the result is already final.
+  -- For any other RHS the result is already final.
   raw <- evalNestedExpr expr
   result <- case expr of
     R.VarExpr _ -> liftChr (deepEvalValue raw)

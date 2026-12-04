@@ -2,11 +2,10 @@
 -- program boundary, the 'Name's inside them, the 'Constraint' shape of
 -- a raw goal, and the type-declaration vocabulary used by "YCHR.DSL".
 --
--- This is the supported, version-policy-covered subset of the
--- compiler's shared type module. The compiler-internal remainder
--- (symbol tables, qualified-name forms, post-HNF head shapes, …) lives
--- in "YCHR.Internal.Types" and is not covered by the package version
--- policy.
+-- This is the supported subset of the compiler's shared type module,
+-- covered by the package version policy. The rest (symbol tables,
+-- qualified-name forms, post-HNF head shapes, …) lives in
+-- "YCHR.Internal.Types" and is not covered.
 module YCHR.Types
   ( -- * Terms
     Term (..),

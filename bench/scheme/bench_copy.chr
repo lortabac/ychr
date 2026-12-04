@@ -3,11 +3,10 @@
 %
 % It builds N groups of terms of arity 1, 2, 3 and 9 (all but the
 % first holding one free variable), copies the list with copy_term/1,
-% then sums the
-% copy. Copying rebuilds every term at run time, through the runtime's
-% generic term code (`term-map`, `make-term`), not through code the
-% compiler emitted. The result is 12 * N * (N + 1) / 2: 1503000 at
-% N = 500, which is the value the harness checks.
+% then sums the copy. Copying rebuilds every term at run time, through
+% the runtime's generic term code (`term-map`, `make-term`), not through
+% code the compiler emitted. The result is 12 * N * (N + 1) / 2: 1503000
+% at N = 500, which is the value the harness checks.
 :- module(bench_copy, [go/2]).
 
 :- chr_type t(X) ---> a(int) ; b(int, X) ; c(int, int, X)

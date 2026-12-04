@@ -60,7 +60,7 @@ caller_key(M, R) <=> new_m(3), R is run_state(n, 0, quote(get_m(M))).
 % The low-level requests work inside a run too.
 close_in_run(R) <=> R is run_state(k, 1, quote([close_k, new_k(2)])).
 
-% The runner's values are dynamically typed, as on master: this creates
+% The runner's values are dynamically typed: this creates
 % `state_k("a")` for a key declared `int`.
 unchecked(R) <=> [pair(k, R)] is run_states([pair(k, "a")], quote([])).
 

@@ -182,18 +182,17 @@ data RenameError
     -- Carries the constructor name and the list of providers.
     AmbiguousDataConstructor Text [Text]
   | -- | A bare reference to a name that is visible both as a data
-    -- constructor and as a function. The two namespaces would
-    -- otherwise be told apart by syntactic position — pattern
-    -- positions take the constructor, evaluating positions take the
-    -- function — which makes the same text mean different things in
-    -- different parts of one rule. Arity is not part of the
-    -- comparison: constructors are name-only in the type system, and
-    -- the reader cannot use arity to tell which is meant.
+    -- constructor and as a function. Without this error the position
+    -- would decide (the constructor in a pattern, the function where
+    -- the term is evaluated), and the same text would mean different
+    -- things in different parts of one rule. Arity is not compared:
+    -- constructors are name-only in the type system, and the reader
+    -- cannot use arity to tell which is meant.
     --
     -- Qualifying the reference resolves it, since @a:foo@ and
     -- @b:foo@ name exactly one thing each. The same clash /inside/ one
-    -- module has no such escape and is rejected at the declaration
-    -- instead ('YCHR.Internal.Resolve.ConstructorFunctionCollision',
+    -- module cannot be qualified away, so it is rejected at the
+    -- declaration ('YCHR.Internal.Resolve.ConstructorFunctionCollision',
     -- YCHR-16020).
     --
     -- Carries the name, the modules declaring it as a constructor, and
@@ -216,17 +215,16 @@ data RenameError
     TypeShadowsImport Text Int Text
   | -- | A @use_module@ directive targeting the prelude carries an import
     -- list. The prelude is imported implicitly and in full by every
-    -- module, so an import list on it has no effect; rather than
-    -- silently ignoring it, reject it. The unrestricted form
+    -- module, so an import list on it has no effect. It is rejected,
+    -- not silently ignored. The unrestricted form
     -- (@:- use_module(library(prelude)).@) is still accepted, and
     -- redundant.
     PreludeImportList
   | -- | A rule body uses the disjunction operator @;@ in a module that
     -- does not import @library(search)@. @;@ lowers to a
     -- @search:alt\/1@ choice point, so the module that writes one has
-    -- to import the module that declares it — qualification is not an
-    -- escape here, because the reference is generated rather than
-    -- written.
+    -- to import the module that declares it. Qualifying does not
+    -- help, because the reference is generated, not written.
     DisjunctionWithoutSearch
   | -- | The disjunction operator @;@ appears where a body goal cannot:
     -- a guard, an @is@ right-hand side, or a function body. @;@ is a
@@ -243,12 +241,12 @@ data RenameError
     MacroOutsideGoalPosition QualifiedName Int
   | -- | A macro use was reached again while it was still being
     -- expanded, with the same macro and identical arguments up to
-    -- renaming of variables — the expansion can never finish. Carries
-    -- the qualified macro name and arity; the macro-expansion chain on
-    -- the diagnostic itself names every macro in the cycle.
+    -- renaming of variables: the expansion can never finish. Carries
+    -- the qualified macro name and arity. The diagnostic's
+    -- macro-expansion chain names every macro in the cycle.
     MacroCycle QualifiedName Int
   | -- | A rule-head expansion produced something other than a
-    -- conjunction of constraints — a disjunction, a simpagation
+    -- conjunction of constraints: a disjunction, a simpagation
     -- @\\@, a bare variable or literal, or any other non-constraint
     -- shape. Carries the macro whose expansion produced it.
     MacroInvalidInHead QualifiedName Int
@@ -272,8 +270,8 @@ data RenameError
     -- arguments.
     UnsupportedTellArity Int
   | -- | A @tell\/N@ whose goal is written literally as a body control
-    -- form — a conjunction, a disjunction, @true@, @=@, @is@ or another
-    -- @tell@ — rather than a constraint. Each is a goal the body can
+    -- form (a conjunction, a disjunction, @true@, @=@, @is@ or another
+    -- @tell@), not as a constraint. Each is a goal the body can
     -- state directly, and none is a constraint @tell@ could reach.
     -- Carries the form's name and arity.
     TellControlGoal Text Int
@@ -492,13 +490,12 @@ renderMacroChain :: RenameCtx -> [Text]
 renderMacroChain ctx =
   renderExpansionChain (map (.step) ctx.macroChain ++ ctx.declChain)
 
--- | Global environments consulted while renaming one module. Bundled
--- into a record so recursive helpers don't have to thread every
--- environment as a separate parameter.
+-- | Global environments consulted while renaming one module, in one
+-- record so recursive helpers take a single parameter.
 --
--- @currentModule@ is the module currently being renamed; it provides the
--- import list against which imported-name references are validated, and
--- the name used when a reference resolves to the module itself.
+-- @currentModule@ is the module being renamed. It gives the import
+-- list that imported-name references are checked against, and the
+-- name used when a reference resolves to the module itself.
 data RenameCtx = RenameCtx
   { declEnv :: DeclEnv,
     exportEnv :: ExportEnv,
@@ -575,9 +572,8 @@ data RenameCtx = RenameCtx
     inPattern :: Bool
   }
 
--- | Inputs to 'renameProgram' beyond the module list itself. Lets the
--- caller supply per-module operator export tables and trailing-location
--- information without hard-coding additional parameters.
+-- | Inputs to 'renameProgram' besides the module list: per-module
+-- operator export tables and trailing locations.
 data RenameInputs = RenameInputs
   { -- | Map from module name to its exported operators (used to validate
     -- @op(...)@ entries inside import lists).
@@ -588,8 +584,8 @@ data RenameInputs = RenameInputs
     trailingLoc :: Map Text (Maybe SourceLoc)
   }
 
--- | An empty 'RenameInputs' suitable for callers that do not have header
--- information (e.g. test fixtures, query renaming).
+-- | An empty 'RenameInputs', for callers with no header information
+-- (e.g. test fixtures, query renaming).
 defaultRenameInputs :: RenameInputs
 defaultRenameInputs =
   RenameInputs
@@ -655,9 +651,9 @@ buildDataConProviders cons =
 -- 'Qualified' form when exactly one visible module declares the name, at
 -- any arity. Constructors are name-only, so arity plays no part: a
 -- wrong-arity use still resolves, and the type checker reports it.
--- Returns 'Nothing' for unknown or ambiguous names — callers fall back to
--- their existing handling (typically: leave the name 'Unqualified' and
--- emit an undeclared-data-constructor warning).
+-- Returns 'Nothing' for unknown or ambiguous names. Callers then
+-- usually leave the name 'Unqualified' and emit an
+-- undeclared-data-constructor warning.
 canonicalizeDataCon :: RenameCtx -> Text -> Maybe Name
 canonicalizeDataCon ctx n =
   case conProvidersAnyArity ctx n of
@@ -683,10 +679,10 @@ canonicalizeData ctx name@(Unqualified n) arity
 
 -- | Emit 'AmbiguousDataConstructor' (YCHR-20012) when more than one
 -- visible module declares a data constructor named @n@, at any arity.
--- Mirrors the multi-provider arm of 'resolveName' (YCHR-20001) but for
--- the constructor namespace. Callers invoke this at every non-opaque use
--- site that would otherwise silently fall through 'canonicalizeData'
--- (which collapses both unknown and ambiguous into a no-op rewrite).
+-- Like the multi-provider arm of 'resolveName' (YCHR-20001), for the
+-- constructor namespace. Called at every non-opaque use site, since
+-- 'canonicalizeData' leaves unknown and ambiguous names alike
+-- unchanged and reports nothing.
 checkAmbiguousDataCon :: RenameCtx -> Site -> Text -> Rename ()
 checkAmbiguousDataCon ctx site n =
   case conProvidersAnyArity ctx n of
@@ -717,12 +713,11 @@ checkAmbiguousDataCon ctx site n =
 --     @fun leaf/1@ is a function reference no matter what
 --     constructors are in scope.
 --
--- The /constraint/ namespace is outside this check because it raises
--- no ambiguity to resolve: 'Resolve.termToExpr' never turns a
--- compound into a constraint call, so a constraint name and a
--- constructor name never contend for the same reading. A constraint
--- may share a name with a data constructor. Hence this check reads
--- only 'FunctionDecl' (see 'buildVisibleFunctionNames').
+-- The /constraint/ namespace is not checked, because there is no
+-- ambiguity: 'Resolve.termToExpr' never turns a compound into a
+-- constraint call, so a constraint may share a name with a data
+-- constructor. So this check reads only 'FunctionDecl' (see
+-- 'buildVisibleFunctionNames').
 checkConstructorFunctionAmbiguity ::
   RenameCtx -> Site -> Text -> Rename ()
 checkConstructorFunctionAmbiguity ctx site n
@@ -1110,9 +1105,9 @@ validateImportLists :: [CollectedModule] -> RenameCtx -> Rename ()
 validateImportLists mods ctx =
   traverse_ checkImport ctx.currentModule.imports
   where
-    -- The prelude import list is rejected wholesale rather than
-    -- item-by-item: reporting each item as an unknown import on top of
-    -- the real diagnostic would be pure noise. The synthetic prelude
+    -- The prelude import list is rejected as a whole, not item by
+    -- item: reporting each item as an unknown import on top of the
+    -- real diagnostic would only add noise. The synthetic prelude
     -- imports added by the pipeline carry no item list, so they never
     -- reach this arm. "prelude" here always names the bundled prelude:
     -- a user module can't carry that name (YCHR-16019).
@@ -1821,11 +1816,11 @@ renameLambdaBody ctx site t = case t of
 
 -- | Rename one branch of a disjunction. A branch is a body
 -- conjunction, so walk the top-level commas and rename each item the
--- way a rule-body item is renamed (including macro expansion — a
--- disjunct is a goal position too). Mirrors 'renameLambdaBody'; unlike
--- it, a leaf's macro expansion can produce several goals, spliced back
--- in via 'goalsToChain' since this function's own return type is one
--- 'Term'.
+-- way a rule-body item is renamed (macro expansion included: a
+-- disjunct is a goal position too). Like 'renameLambdaBody', except
+-- that a leaf's macro expansion can produce several goals.
+-- 'goalsToChain' splices them back in, since this function returns
+-- one 'Term'.
 renameBodySeq :: RenameCtx -> Site -> Term -> Rename Term
 renameBodySeq ctx site t = case t of
   CompoundTerm (Unqualified ",") [l, r] -> do
@@ -2089,11 +2084,11 @@ renameTerm ctx site mode t = case t of
     renamedRhs <- renameTerm ctx site ResolveAll rhs
     pure (CompoundTerm (Unqualified "is") [renamedLhs, renamedRhs])
   -- Disjunction: @(A ; B)@ in a rule body. Both operands are body
-  -- conjunctions rather than data, so each is renamed the way a body
-  -- item is — 'renameBodySeq' walks the top-level commas the way
-  -- 'renameLambdaBody' does for a lambda. Falling through to the
-  -- generic compound arm would rename them 'NoResolve' and quietly
-  -- turn every goal in the branch into a data term.
+  -- conjunctions, not data, so each is renamed the way a body item
+  -- is: 'renameBodySeq' walks the top-level commas the way
+  -- 'renameLambdaBody' does for a lambda. The generic compound arm
+  -- would rename them 'NoResolve' and silently turn every goal in
+  -- the branch into a data term.
   --
   -- 'ResolveAll' is every other evaluating position (a guard, an @is@
   -- right-hand side, a function body), none of which has goals in it.
@@ -2260,25 +2255,22 @@ renameTerm ctx site mode t = case t of
           -- Three legs by what the function/constraint namespace says:
           --   []      — no visible callable; this is a pattern-style
           --             use of an unqualified name. Run the data-
-          --             constructor checks ('warnUnknownDataCon' for
-          --             the bare 'is this declared anywhere' question,
-          --             'checkAmbiguousDataCon' for the cross-module
-          --             data-constructor ambiguity question).
+          --             constructor checks: 'warnUnknownDataCon' (is
+          --             it declared anywhere?) and
+          --             'checkAmbiguousDataCon' (do several modules
+          --             declare it?).
           --   [_]     — exactly one callable; 'Resolve.termToExpr' will
           --             canonicalize this to a 'CallExpr' for tell-side
           --             argument evaluation, so it is not a misspelled
-          --             data constructor. Any data-constructor ambiguity
-          --             with the same name is moot for this use.
-          --   _:_:_   — multiple callables and 'Resolve.termToExpr' has
-          --             no way to pick one (the multi-provider entry
-          --             silently falls through to 'CtorExpr', see
-          --             'Resolve.hs' on the @CompoundTerm Unqualified@
-          --             arm). Mirror the multi-provider arm of
-          --             'resolveName' (which 'ResolveTop'/'ResolveAll'
-          --             positions already go through) so that pattern-
-          --             position uses get the same 'AmbiguousName'
-          --             diagnostic instead of a silent downstream
-          --             failure.
+          --             data constructor. A data-constructor ambiguity
+          --             on the same name does not matter for this use.
+          --   _:_:_   — several callables, and 'Resolve.termToExpr'
+          --             cannot pick one (its @CompoundTerm
+          --             Unqualified@ arm silently falls through to
+          --             'CtorExpr'). Report 'AmbiguousName' here, as
+          --             the multi-provider arm of 'resolveName' does
+          --             for 'ResolveTop'/'ResolveAll' positions, or
+          --             the use would fail silently later.
           Unqualified n ->
             case visibleProviders ctx n (length args) of
               [] -> do
@@ -2298,11 +2290,10 @@ renameTerm ctx site mode t = case t of
           Qualified m n -> validateQualified ctx site m n (length args)
         pure (canonicalizeData ctx name (length args))
       NoResolveQuoted ->
-        -- Inside a 'quote/1' quote the body is fully opaque: no
-        -- visibility checks fire and qualified atoms are kept
-        -- as-written. This is the supported escape hatch for
-        -- constructing arbitrary qualified atoms as data (e.g. type
-        -- tags inside the typechecker's CHR program).
+        -- Inside a 'quote/1' quote the body is opaque: no visibility
+        -- checks fire and qualified atoms are kept as written. This
+        -- is the supported way to build arbitrary qualified atoms as
+        -- data (e.g. type tags inside the typechecker's CHR program).
         pure (canonicalizeData ctx name (length args))
       ResolveTop
         | isConstructorGoal ctx name (length args) -> do
@@ -2447,11 +2438,11 @@ resolveName _ ctx site name@(Qualified m n) arity = do
 
 -- | Verify that a qualified reference @M:n/a@ is in scope as a
 -- /value-level/ identifier: function, constraint, or data
--- constructor. Types are intentionally not accepted — they live in a
--- separate namespace and cannot appear in value positions. Users who
--- need a qualified atom as opaque data (e.g. the typechecker's
--- type-name tags) must wrap it with @quote/1@, which switches the
--- renamer into 'NoResolveQuoted' mode and skips this check entirely.
+-- constructor. Types are not accepted: they live in a separate
+-- namespace and cannot appear in value positions. A qualified atom
+-- meant as opaque data (e.g. the typechecker's type-name tags) must be
+-- wrapped in @quote/1@, which switches the renamer into
+-- 'NoResolveQuoted' mode and skips this check.
 -- The @host@ pseudo-module is exempt (host calls are external).
 --
 -- For a miss, the diagnostic pinpoints the actual cause, first match
@@ -2585,15 +2576,13 @@ visibleMacroProviders ctx kind n arity =
       Just d -> d.kind == kind
       Nothing -> False
 
--- | The classification of an unqualified or qualified name at a /goal
--- position/ (a rule head conjunct, a rule-body or query goal): either
--- not a macro at all (resolve it normally), a
--- macro provided by exactly one module (expand it), or ambiguous
--- because more than one visible provider answers to the name —
--- whether several ordinary providers, several macro providers, or one
--- of each. See 'isVisibleMacro' for the simpler check used outside
--- goal positions, which does not need to weigh macro providers against
--- ordinary ones.
+-- | What an unqualified or qualified name is at a /goal position/ (a
+-- rule head conjunct, a rule-body or query goal): not a macro (resolve
+-- it normally), a macro provided by exactly one module (expand it), or
+-- ambiguous because several visible providers have the name (ordinary
+-- ones, macros, or both). See 'isVisibleMacro' for the simpler check
+-- used outside goal positions, which does not weigh macro providers
+-- against ordinary ones.
 data GoalNameClass
   = NotAMacro
   | AmbiguousGoalName [Text]
@@ -2623,13 +2612,13 @@ classifyGoalName ctx (Qualified m n) arity
       IsDeclMacro m
   | otherwise = NotAMacro
 
--- | Whether @(n, arity)@ is visible as a macro at all, regardless of
--- any competing ordinary (constraint\/function) binding. Used outside
--- goal positions — guards, @is@ right-hand sides, lambda bodies,
--- function equations, @fun name\/arity@ references — where a macro
--- name is simply not applicable (spec: "Elsewhere a macro name is an
--- error"), so there is nothing to disambiguate against an ordinary
--- binding the way 'classifyGoalName' does.
+-- | Whether @(n, arity)@ is visible as a macro at all, whatever
+-- ordinary (constraint\/function) binding competes with it. Used
+-- outside goal positions (guards, @is@ right-hand sides, lambda
+-- bodies, function equations, @fun name\/arity@ references). There a
+-- macro name is not applicable (spec: "Elsewhere a macro name is an
+-- error"), so, unlike 'classifyGoalName', this does not weigh it
+-- against an ordinary binding.
 isVisibleMacro :: RenameCtx -> Name -> Int -> Maybe Text
 isVisibleMacro ctx (Unqualified n) arity =
   case visibleMacroProviders ctx GoalMacro n arity of
@@ -2867,12 +2856,12 @@ renameClassTypeExtension ctx (Ann ed loc) = do
 -- | Rename a 'BoundSig' inside a @requiring@ clause: resolve the bound
 -- function's name to a 'Qualified' form (so the resolver can look it up
 -- by qualified name) and rename type-expression references in the
--- argument and return types. Unresolvable bound names are deferred to
--- the resolver, which emits the dedicated 'unknown_bound_function'
--- diagnostic (YCHR-16009) with the requiring-clause context. We do not
--- reuse 'resolveName' here because 'ResolveTop' would emit the generic
--- 'UnknownName' (YCHR-20002) on a miss and 'ResolveAll' would trigger
--- spurious 'warnUnknownDataCon' warnings — a bound reference never
+-- argument and return types. A bound name that does not resolve is left
+-- to the resolver, which emits the 'unknown_bound_function'
+-- diagnostic (YCHR-16009) with the requiring-clause context.
+-- 'resolveName' is not used here: 'ResolveTop' would emit the generic
+-- 'UnknownName' (YCHR-20002) on a miss, and 'ResolveAll' would emit
+-- 'warnUnknownDataCon' warnings, though a bound reference never
 -- names a data constructor.
 renameBoundSig :: RenameCtx -> SourceLoc -> BoundSig -> Rename BoundSig
 renameBoundSig ctx _ bs = do
@@ -3055,9 +3044,8 @@ renameQueryTerms (QueryRenameEnv ctx) mode terms =
 -- | Expand a single goal constraint if its name names a macro,
 -- repeating until the head is no longer a macro (so a macro that
 -- expands to exactly one further macro use keeps unfolding). Returns
--- the flattened list of resulting goal terms, unrenamed otherwise — a
--- plain, non-macro constraint comes back as its own singleton list,
--- completely unchanged.
+-- the flattened list of resulting goal terms, not renamed. A
+-- non-macro constraint comes back unchanged, as a one-element list.
 --
 -- Used by the single-goal entry points ('YCHR.Run.prepareGoalTerm' and
 -- callers), which parse a goal as one 'Constraint' and rename only its

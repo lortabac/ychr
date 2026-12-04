@@ -4,9 +4,9 @@
 :- chr_type pair(A, B) ---> pair(A, B).
 
 % A constructor term reached through a variable is a value, exactly as
-% the same term written inline is. The walker used to raise
-% `is: functor is not evaluable: pair/2` for the stored form, because it
-% had no procedure for a constructor functor.
+% the same term written inline is. A constructor functor has no
+% procedure, but the walker must not raise
+% `is: functor is not evaluable: pair/2` for the stored form.
 deref(R) <=> X = pair(1, 2), R is X.
 written(R) <=> R is pair(1, 2).
 

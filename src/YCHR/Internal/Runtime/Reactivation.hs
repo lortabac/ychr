@@ -39,7 +39,7 @@ enqueue ids = do
 -- session's store is /foreign/: logical variables are shared across
 -- forked sessions ("YCHR.Internal.Runtime.Search") while suspension
 -- ids are globally unique, so a variable's observer list may carry
--- ids that belong to a different session — which this session cannot
+-- ids that belong to a different session, which this session cannot
 -- reactivate. An id whose suspension is dead is /stale/: a kill only
 -- flips the @alive@ flag, and nothing ever removes an id from an
 -- observer list, so a variable observed by a constraint that has
@@ -52,8 +52,8 @@ enqueue ids = do
 -- its own liveness check regardless: a constraint can die between
 -- being enqueued and being reached.
 --
--- Returns how many ids were actually enqueued, which is what the
--- tracer reports as the reactivation count of a unification.
+-- Returns how many ids were enqueued, which the tracer reports as the
+-- reactivation count of a unification.
 enqueueObservers :: [SuspensionId] -> Chr Int
 enqueueObservers ids = do
   SessionEnv {storeById} <- ask

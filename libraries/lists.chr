@@ -74,14 +74,13 @@
     (range(int, int) -> list(int)),
     (range_(int, int, list(int)) -> list(int)).
 
-% head/1, tail/1 and nth/2 are deliberately left untyped.
+% head/1, tail/1 and nth/2 are left untyped on purpose.
 %
-% They are partial -- there is no sensible `head([])` -- and the
-% language currently offers no way to write the failing equation, since
-% raising a runtime error from source is not expressible. A `list(T)`
-% signature is what enables the exhaustiveness checker, so typing them
-% would make every module that merely imports this library emit
-% YCHR-20103, which is fatal under `--Werror`.
+% They are partial (there is no sensible `head([])`), and the language
+% has no way to write the failing equation, since source cannot raise a
+% runtime error. A `list(T)` signature enables the exhaustiveness
+% checker, so typing them would make every module that imports this
+% library emit YCHR-20103, which is fatal under `--Werror`.
 %
 % Calling any of them on an empty list is a runtime error ("no matching
 % equation") either way; only the static check differs.
@@ -93,17 +92,17 @@
 cons(X, Xs) -> [X|Xs].
 
 % Whether a value is a proper list: a spine of cons cells ending in
-% `[]`. The elements are never inspected, which is what lets the
-% `refining` clause promise `list(A)` for a fresh `A` -- a promise the
-% checker takes on trust, and the reason the walk goes all the way down
-% rather than stopping at the first cons cell: `[1|foo]` has to answer
-% `false`. A guard calling this on a bare variable types that variable
+% `[]`. The elements are never inspected, so the `refining` clause can
+% promise `list(A)` for a fresh `A`. The checker takes that promise on
+% trust, so the walk goes all the way down instead of stopping at the
+% first cons cell: `[1|foo]` has to answer `false`. A guard calling this
+% on a bare variable types that variable
 % (docs/reference/type-system.md).
 %
-% The catch-all is what makes this total where the rest of the library
-% is partial: a tail that is neither `[]` nor a cons cell answers
-% `false` instead of raising, and so does an unbound one -- a variable
-% is not a list yet. That answer is not final. A rule whose guard it
+% The catch-all makes this total where the rest of the library is
+% partial: a tail that is neither `[]` nor a cons cell answers `false`
+% instead of raising, and so does an unbound one, since a variable is
+% not a list yet. That answer is not final. A rule whose guard it
 % blocked is retried when the variable is bound, and then sees a list.
 is_list([]) -> true.
 is_list([_|Xs]) -> is_list(Xs).
@@ -173,9 +172,9 @@ all(_, [_|_]) -> false.
 
 % The pairwise `all`: true when the two lists have the same length and
 % the predicate holds of every pair of elements at the same position.
-% Lists of different lengths are `false` rather than "true as far as
-% they go", so `all2` is a conjunction of the length check and the
-% pointwise one -- `zip_with`'s clamping would silently accept a prefix.
+% Lists of different lengths are `false`, not "true as far as they go":
+% `all2` is the length check and the pointwise one together, where
+% `zip_with`'s clamping would silently accept a prefix.
 all2(_, [], []) -> true.
 all2(F, [X|Xs], [Y|Ys]) when call(F, X, Y) -> all2(F, Xs, Ys).
 all2(_, _, _) -> false.

@@ -5,28 +5,27 @@
 -- "YCHR.Playground".
 --
 -- This module is compiled only by the WASM build (@make playground-wasm@,
--- which invokes @mhs@ directly). It is deliberately /not/ listed in
--- @ychr.cabal@, so the GHC build never sees the @foreign export@
--- declarations and the native harness links the bridge logic alone.
+-- which invokes @mhs@ directly). It is not listed in @ychr.cabal@ on
+-- purpose, so the GHC build never sees the @foreign export@
+-- declarations and the native harness links only the bridge logic.
 --
--- The protocol is the response envelope documented in "YCHR.Playground":
--- every function returns a freshly allocated UTF-8 C string that the
--- caller must hand back to @ychr_pg_free@.
+-- The protocol is the response envelope documented in "YCHR.Playground".
+-- Every function returns a freshly allocated UTF-8 C string that the
+-- caller must pass back to @ychr_pg_free@.
 --
 -- Strings are marshalled with 'peekCString' and 'newCString', which are
--- MicroHs's UTF-8 pair. (The @…AString@ names are the /eight-bit/ pair
--- there — the opposite of GHC's convention — and would truncate any
--- character the compiler generates outside Latin-1, such as the em dash
--- in a diagnostic.)
+-- MicroHs's UTF-8 pair. The @…AString@ names are the /eight-bit/ pair
+-- there, the opposite of GHC's convention. They would truncate any
+-- character outside Latin-1, such as the em dash in a diagnostic.
 --
 -- @mhs_init()@ (emitted by the MicroHs runtime, exported to JavaScript
--- by the build) brings the runtime up; the module is built with
--- @-sINVOKE_RUN=0@, so the @main@ below never runs — it exists only
+-- by the build) starts the runtime. The module is built with
+-- @-sINVOKE_RUN=0@, so the @main@ below never runs. It exists only
 -- because the MicroHs compiler wants a @main@ binding in the entry
 -- module.
 --
--- State lives in one 'IORef' because the page calls these functions one
--- at a time and the loaded program must survive between calls. The
+-- State lives in one 'IORef': the page calls these functions one at a
+-- time and the loaded program must survive between calls. The
 -- exported closures are GC roots in the MicroHs runtime (the @ffe@ table
 -- is marked on every collection), so the reference stays valid across
 -- calls.
@@ -87,10 +86,10 @@ foreign export ccall "ychr_pg_check" pgCheck :: IO (Ptr CChar)
 
 foreign export ccall "ychr_pg_free" pgFree :: Ptr CChar -> IO ()
 
--- | Make the playground ready, on the resources built into the module
+-- | Set up the playground from the resources built into the module
 -- (the standard library and the compiled type checker, decoded at build
 -- time by @make resources@). Nothing is read or parsed here. A second
--- call drops whatever program was loaded.
+-- call drops the loaded program.
 pgInit :: IO (Ptr CChar)
 pgInit = do
   writeIORef stateRef (Just (newPlayground resources))

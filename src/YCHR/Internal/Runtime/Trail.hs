@@ -5,9 +5,9 @@
 -- in "YCHR.Internal.Runtime.Search" and covers the session references
 -- that hold persistent structures (store, history, reactivation
 -- queue), for which undo is a pointer write. This module is the other
--- half: the individual mutable cells a snapshot cannot reach —
--- logical-variable cells and the @alive@ \/ @stored@ flags on
--- suspensions — which are recorded write-by-write and replayed in
+-- half: the individual mutable cells a snapshot cannot reach
+-- (logical-variable cells and the @alive@ \/ @stored@ flags on
+-- suspensions), which are recorded write-by-write and replayed in
 -- reverse.
 --
 -- The recording hooks sit at the two choke points that own those
@@ -18,17 +18,16 @@
 -- 'case'.
 --
 -- 'YCHR.Internal.Runtime.Var.deref' writes through 'writeVarState' too,
--- so path compression is trailed. That is not merely harmless, it is
--- necessary: a cell compressed to point /past/ a variable the branch
--- bound has to be restored alongside that variable, or unwinding leaves
--- it pointing at a value the branch was supposed to have taken back.
+-- so path compression is trailed. That is necessary: a cell compressed
+-- to point /past/ a variable the branch bound has to be restored
+-- alongside that variable, or unwinding leaves it pointing at a value
+-- the branch was supposed to have taken back.
 --
 -- 'YCHR.Internal.Runtime.Var.unifiable' (and its occurs-check twin,
 -- which shares the walk) is the one deliberate exception. It reverts
 -- its own hypothetical writes from a private micro-trail before
--- returning, so they must not reach the shared one; its walk uses a
--- non-compressing deref precisely so that the private trail is its
--- only writer.
+-- returning, so they must not reach the shared one. Its walk uses a
+-- non-compressing deref so that the private trail is its only writer.
 module YCHR.Internal.Runtime.Trail
   ( -- * Recording
     recordVarWrite,
@@ -89,8 +88,8 @@ push (Trail ref) e =
       }
 
 -- | The current trail position. 'TrailMark' @0@ when no search is
--- active, which makes 'unwindTo' a no-op — the honest answer, since
--- there is then nothing recorded to undo.
+-- active, which makes 'unwindTo' a no-op: there is then nothing
+-- recorded to undo.
 trailMark :: Chr TrailMark
 trailMark = do
   env <- ask
@@ -107,9 +106,9 @@ trailMark = do
 -- they were made, so a cell written several times inside the branch
 -- ends up holding the value it had at the mark.
 --
--- Unwinding past @mark@ is impossible by construction — marks are
+-- Unwinding past @mark@ is impossible by construction (marks are
 -- taken by nested drivers in increasing order and unwound to in
--- decreasing order — but a mark beyond the current length is treated
+-- decreasing order), but a mark beyond the current length is treated
 -- as "nothing to do" rather than an error.
 unwindTo :: TrailMark -> Chr ()
 unwindTo (TrailMark mark) = do

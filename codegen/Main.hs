@@ -3,16 +3,16 @@
 -- | @ychr-codegen@: the build step that precomputes the bundled
 -- resources for the MicroHs build.
 --
--- It decodes @libraries\/*.chr@ and @typechecker\/*.chr@ once, at build
--- time, and writes two Haskell modules holding the result as literal
--- data. The MicroHs @ychr@ executable compiles those modules instead of
--- parsing the standard library and compiling the type-checker on every
--- process, which is the fixed per-process cost measured in
+-- It decodes @libraries\/*.chr@ and @typechecker\/*.chr@ at build time
+-- and writes two Haskell modules holding the result as literal data.
+-- The MicroHs @ychr@ executable compiles those modules, so it does not
+-- parse the standard library and compile the type-checker on every
+-- start. That is the fixed per-process cost measured in
 -- @dev-docs\/MICROHS_PERFORMANCE.md@ §3.
 --
--- Invoked by @make resources@; see that target for the output
--- directory. @--check@ re-emits in memory and diffs against what is on
--- disk, so a stale @generated\/@ can be detected without rewriting it.
+-- Run by @make resources@; see that target for the output directory.
+-- @--check@ re-emits in memory and compares with the files on disk, so
+-- a stale @generated\/@ is detected without rewriting it.
 module Main (main) where
 
 import Data.ByteString qualified as BS
@@ -102,9 +102,9 @@ loadBoth libraryDir typeCheckerDir libraries typechecker = do
   typecheckerSources <- requireSources typeCheckerDir typechecker
   pure Sources {libraries = librarySources, typeChecker = typecheckerSources}
 
--- | An empty directory is almost always a root one level off, and an
--- empty standard library would otherwise be accepted silently — the
--- same rule "YCHR.Internal.Resources.loadResourcesAt" applies.
+-- | Reject an empty directory: it usually means a wrong @--root@, and
+-- an empty standard library would be accepted silently.
+-- "YCHR.Internal.Resources.loadResourcesAt" applies the same rule.
 requireSources ::
   FilePath ->
   Either Text [(FilePath, Text)] ->
@@ -145,10 +145,9 @@ readStrict path = do
 sourceBytes :: GeneratedModule -> BS.ByteString
 sourceBytes m = TE.encodeUtf8 (T.pack m.source)
 
--- | Write each module, touching a file only when its contents actually
--- change: @mcabal@ rebuilds a component whose source file it sees
--- modified, and a regenerated file with identical contents would cause
--- a needless rebuild of a multi-megabyte module.
+-- | Write each module, but only when its contents change. @mcabal@
+-- rebuilds a component when a source file is modified, and these
+-- modules are several megabytes.
 writeModules :: Options -> [GeneratedModule] -> IO ()
 writeModules opts = mapM_ writeOne
   where

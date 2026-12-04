@@ -45,9 +45,10 @@
   ;;; Slot 1: its length, kept alongside so that `trail-mark` and
   ;;; `trail-unwind!` are O(1) to start. A mark is taken per alternative,
   ;;; and a search path of depth k has a trail of length O(k), so calling
-  ;;; `length` there made a deep search quadratic. A vector so the hooks
-  ;;; can read and write it without a session, and so `trail-enter!` /
-  ;;; `trail-exit!` can save and restore it around a nested search.
+  ;;; `length` there would make a deep search quadratic. A vector so the
+  ;;; hooks can read and write it without a session, and so
+  ;;; `trail-enter!` / `trail-exit!` can save and restore it around a
+  ;;; nested search.
   (define trail-box (vector #f 0))
 
   (define (trail-active?) (vector-ref trail-box 0))
@@ -63,8 +64,7 @@
         (vector-set! trail-box 1 (+ (vector-ref trail-box 1) 1)))))
 
   ;;; The current trail position: the number of entries recorded so far,
-  ;;; or 0 when no search is active — the honest answer, since there is
-  ;;; then nothing recorded to undo.
+  ;;; or 0 when no search is active, since nothing is recorded then.
   (define (trail-mark)
     (if (vector-ref trail-box 0) (vector-ref trail-box 1) 0))
 

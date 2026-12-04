@@ -157,10 +157,10 @@ limitFlag name desc =
       [(n, "")] | n >= (0 :: Int) -> Right n
       _ -> Left ("expected a number >= 0, got " ++ show s)
 
--- | @--no-check@: skip the optional type checker entirely, both the
--- whole-program check and the per-goal \/ per-query check. Compilation
--- itself is unchanged — parse, rename, resolve and compile errors still
--- fail — and so is @--Werror@ over the warnings that remain.
+-- | @--no-check@: skip the type checker, both the whole-program check
+-- and the per-goal \/ per-query check. Parse, rename, resolve and
+-- compile errors still fail, and @--Werror@ still applies to the
+-- warnings that remain.
 noCheckFlag :: Parser Bool
 noCheckFlag =
   switch (long "no-check" <> help "Skip type checking (program and goal checks)")
@@ -428,12 +428,10 @@ commandParser =
 
 main :: IO ()
 main = do
-  -- Parse before loading: '--help' and usage errors must not need a
-  -- resource tree, which under MicroHs would otherwise fail a bare
-  -- @ychr --help@ run from outside a YCHR source tree
-  -- (dev-docs/MICROHS_GAPS.md, gap 5).
+  -- Parse before loading, so that '--help' and usage errors don't need
+  -- the resources (dev-docs/MICROHS_GAPS.md, gap 5).
   --
-  -- No 'fullDesc' modifier: it has been an effect-free modifier since
+  -- No 'fullDesc' modifier: it has done nothing since
   -- optparse-applicative 0.8, and the post-0.19 source MicroHs builds
   -- from has dropped it (dev-docs/MICROHS_GAPS.md, gap 8).
   cmd <- execParser (info (commandParser <**> helper) (progDesc "CHR compiler"))
@@ -460,13 +458,13 @@ main = do
     SchemeTypes opts files -> runSchemeTypes resources opts files
     Check opts files -> runCheck resources opts files
 
--- | Load the two resources the CLI runs on. Both providers hand back
--- values that were decoded before the binary ran — a Template Haskell
--- splice under GHC, the modules @make resources@ writes under MicroHs
--- (@dev-docs\/MICROHS_PERFORMANCE.md@, option B) — so neither reads the
--- filesystem and the 'Left' branch is unreachable in the shipped
--- executable. It stays because the loader's type admits a failure, and
--- a library embedder may supply one that does.
+-- | Load the two resources the CLI runs on. Both providers return
+-- values decoded at build time: a Template Haskell splice under GHC,
+-- the modules @make resources@ writes under MicroHs
+-- (@dev-docs\/MICROHS_PERFORMANCE.md@, option B). Neither reads the
+-- filesystem, so the 'Left' branch is unreachable in the shipped
+-- executable. It stays because the loader's type allows a failure,
+-- and an embedder's loader may fail.
 loadResourcesOrExit :: IO Resources
 loadResourcesOrExit = do
   result <- loadResources
@@ -492,9 +490,8 @@ runGoal resources opts files = withCompiled resources files $ \prog warnings -> 
       let constraint = prepared.constraint
       printWarnings prepared.warnings
       exitOnWerror opts.werror (warnings ++ typeWarnings ++ prepared.warnings)
-      -- Without the checker the goal runs through 'runGoalConstraint',
-      -- the same unchecked entry point the library exposes; with it,
-      -- 'runPreparedGoal' type-checks the goal first.
+      -- 'runGoalConstraint' runs the goal unchecked. 'runPreparedGoal'
+      -- type-checks it first.
       outcome <-
         try @SomeException $
           let tc = resources.typeCheckerProgram
@@ -519,8 +516,7 @@ runGoal resources opts files = withCompiled resources files $ \prog warnings -> 
 
 -- | Write generated output to a file, creating its directory first.
 -- A failure (bad path, no permission, …) prints "Error: cannot write
--- <path>: <reason>" and exits 1, instead of an uncaught 'IOException';
--- success prints the path, as every target already did.
+-- <path>: <reason>" and exits 1. Success prints the path.
 --
 -- Reports 'ioeGetFileName' when set: mkdir can fail on a parent dir
 -- (@-d file\/sub@).
@@ -588,9 +584,8 @@ runGenDriver resources opts files = do
     printWarnings warnings
     typeWarnings <- typeCheckUnless opts.noCheck resources prog
     -- 'prepareGoal' parses the goal and canonicalizes bare
-    -- data-constructor references in its arguments, so they reach the
-    -- runtime in the same flat-functor form the compiled head patterns
-    -- expect.
+    -- data-constructor references in its arguments, so they match the
+    -- compiled head patterns.
     prepResult <- try @SomeException (prepareGoal prog opts.goal)
     prepared <- case prepResult of
       Left e -> reportGenErrorAndExit e
@@ -600,9 +595,8 @@ runGenDriver resources opts files = do
     queryTell <- case outcome of
       Left e -> reportGenErrorAndExit e
       Right queryTell -> pure queryTell
-    -- Combine file-level, type-check, and goal-level warnings into a
-    -- single Werror decision so a single run reports every warning
-    -- before exiting.
+    -- One Werror decision over all the warnings, so a run reports
+    -- every one of them before exiting.
     exitOnWerror opts.werror (warnings ++ typeWarnings ++ prepared.warnings)
     case generateDriver imports (T.pack "program") queryTell.name queryTell.args of
       Left err -> do
@@ -684,10 +678,10 @@ runCheck resources opts files =
 -- | Point at the Scheme runtime after emitting Scheme.
 --
 -- Generated code imports @(ychr runtime)@ and friends, which live in
--- @scheme\/@ in the YCHR source tree rather than in the installed
--- package — so an installed @ychr@ can emit Scheme it cannot itself run.
--- Written to stderr to keep stdout a clean list of generated paths (or,
--- for @gen-driver@, the driver source).
+-- @scheme\/@ in the YCHR source tree and not in the installed package.
+-- So an installed @ychr@ can emit Scheme it cannot run. The note goes
+-- to stderr, so stdout stays a list of generated paths (or, for
+-- @gen-driver@, the driver source).
 schemeRuntimeNote :: IO ()
 schemeRuntimeNote =
   hPutStr stderr $
@@ -698,9 +692,8 @@ schemeRuntimeNote =
       ++ "      the output. See docs/how-to/scheme-repl.md.\n"
 
 -- | Compile @files@ (or an empty program if @files@ is empty) and
--- pass the resulting 'CompiledProgram' and warnings to the
--- continuation. On compilation failure, print the diagnostic to
--- stdout and exit non-zero — the continuation does not run.
+-- pass the 'CompiledProgram' and the warnings to the continuation. If
+-- compilation fails, print the diagnostic to stdout and exit non-zero.
 --
 -- The standard library is not compiled whole (@includeStdlib@ is
 -- 'False'): only the libraries the program imports are pulled in.
@@ -718,32 +711,27 @@ withCompiled resources files k = do
     Right (prog, warnings) -> k prog warnings
 
 -- | Print the declaration-macro splices of @prog@ to stderr when
--- @--dump-splices@ was given. The dump comes before any warnings, so a
--- `--dump-splices` run reads top-down as: what was spliced, then what
--- the compiler thought of it. See
+-- @--dump-splices@ was given. The dump comes before the warnings. See
 -- [macros.md](../docs/reference/macros.md#dumping-the-splices).
 dumpSplicesIf :: Bool -> CompiledProgram -> IO ()
 dumpSplicesIf dump prog =
   when dump (hPutStr stderr (renderSplices prog.splices))
 
--- | Type-check @prog@ and return the warnings to fold into the caller's
--- @--Werror@ decision, unless @--no-check@ was given — in which case the
--- checker does not run at all and there are no type or exhaustiveness
--- warnings. The
--- @--no-check@ case still compiles and still reports compile warnings.
+-- | Type-check @prog@ and return the warnings, for the caller's
+-- @--Werror@ decision. With @--no-check@ the checker does not run, so
+-- there are no type or exhaustiveness warnings. Compile warnings are
+-- still reported.
 typeCheckUnless :: Bool -> Resources -> CompiledProgram -> IO [Warning]
 typeCheckUnless noCheck resources prog
   | noCheck = pure []
   | otherwise = typeCheckOrExit resources prog
 
--- | Type-check the compiled program with the loaded type-checker, check
--- its rule heads against their @:- constraint_use@ declarations, and
--- check its functions for exhaustiveness (independent passes, but part
--- of type checking as far as the CLI and @--no-check@ are concerned).
--- If any reports errors, print them all to stderr and exit non-zero.
--- Otherwise print the warnings and return them, so the caller can
--- fold them into its @--Werror@ decision together with the compile-time
--- warnings.
+-- | Type-check the compiled program, check its rule heads against
+-- their @:- constraint_use@ declarations, and check its functions for
+-- exhaustiveness. The passes are independent, but the CLI and
+-- @--no-check@ treat them all as type checking. If any reports errors,
+-- print them all to stderr and exit non-zero. Otherwise print the
+-- warnings and return them for the caller's @--Werror@ decision.
 typeCheckOrExit :: Resources -> CompiledProgram -> IO [Warning]
 typeCheckOrExit resources prog = do
   check <- checkProgram resources.typeCheckerProgram prog

@@ -2,19 +2,18 @@
 
 -- | Decoding a host-call argument into constraint tells.
 --
--- Several host calls take "a goal" — a constraint term, a list of them
--- run in order, or a @;@ disjunction of either — kept symbolic with
--- @quote\/1@, and run it in a forked session: the search entry points
--- and @run_chr_session\/1@, all of which live in
--- "YCHR.Internal.Runtime.Search". The search driver reads the
--- alternatives of a choice point the same way. This module is the
--- decoding they share.
+-- Several host calls take a goal and run it in a forked session: the
+-- search entry points and @run_chr_session\/1@, all in
+-- "YCHR.Internal.Runtime.Search". A goal is a constraint term, a list
+-- of them run in order, or a @;@ disjunction of either, kept symbolic
+-- with @quote\/1@. The search driver reads the alternatives of a choice
+-- point the same way. This module is the decoding they share.
 --
 -- Names are resolved, and their tell procedures looked up, before the
 -- tell happens. For a caller-supplied goal that is done in the
--- /calling/ session, before the fork exists, which is what keeps a
--- misspelled or unexported constraint a loud caller error rather than
--- a @false@ result or a failed search branch.
+-- /calling/ session, before the fork exists. So a misspelled or
+-- unexported constraint is a loud caller error, not a @false@ result
+-- or a failed search branch.
 module YCHR.Internal.Runtime.Goal
   ( -- * Decoding goals
     ResolvedTell (..),
@@ -93,8 +92,8 @@ altGoalConstraints :: String -> Value -> Chr [ResolvedTell]
 altGoalConstraints = goalTells AnyDeclared
 
 -- | The constraint a query goal's dynamic @tell(G, A1, …, Ak)@ tells:
--- @G@'s functor, resolved against the program's exports — what a query
--- can name — at the arity @G@'s own arguments plus the appended ones
+-- @G@'s functor, resolved against the program's exports (what a query
+-- can name) at the arity @G@'s own arguments plus the appended ones
 -- give it. A rule body's dynamic tell resolves through the compiled
 -- tellables table instead ('YCHR.Internal.Runtime.Interpreter.tellTerm'),
 -- because it is scoped to the module the rule was written in; the
@@ -133,7 +132,7 @@ oneGoal scope who v = do
 -- @(a ; b ; c)@ is @';'(a, ';'(b, c))@ and yields three alternatives.
 -- A left-nested @((a ; b) ; c)@ keeps its left operand as a single
 -- alternative, which is itself a disjunctive goal and becomes a
--- nested choice point — the same solution order either way.
+-- nested choice point. The solution order is the same either way.
 semicolonAlts :: Value -> Chr [Value]
 semicolonAlts v = do
   v' <- deref v

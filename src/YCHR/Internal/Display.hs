@@ -103,13 +103,12 @@ import YCHR.Internal.VM (StackFrame (..))
 class Display a where
   displayMsg :: a -> String
 
--- | Diagnostic severity. Drives both the header label (e.g. @=== error
+-- | Diagnostic severity. Sets the header label (e.g. @=== error
 -- ===@) and the foreground color of 'displayMsgWithSrcLoc'.
 --
 -- 'SevRuntimeError' is the top frame of a runtime-error stack (magenta),
--- and 'SevStackTrace' is each subsequent frame (cyan). Keeping them
--- distinct lets readers locate the actual error site at a glance even
--- when the stack is deep.
+-- and 'SevStackTrace' is each following frame (cyan). The two colors
+-- make the error site easy to find in a deep stack.
 data Severity
   = SevError
   | SevWarning
@@ -230,10 +229,9 @@ displayMsgWithSrcLoc block =
         ++ maybe
           ""
           ( \n ->
-              -- Skip the message/node separator when msg is empty so a
-              -- stack-trace frame (which carries no message of its own)
-              -- doesn't render a phantom blank line between '<<label>>'
-              -- and the italicized source snippet.
+              -- Skip the message/node separator when msg is empty, so a
+              -- stack-trace frame (which has no message) doesn't get a
+              -- blank line between '<<label>>' and the source snippet.
               (if null msg then "" else "\n")
                 ++ setSGRCode [SetItalicized True]
                 ++ n
@@ -277,15 +275,15 @@ displayDiagnostic sev codeOf msgOf (Diagnostic lbl (AnnP err loc origin) ctx) =
         context = map T.unpack ctx
       }
 
--- | Join multiple error messages. Each message is expected to end with
--- a newline, so a single @\"\\n\"@ separator produces a blank line between
+-- | Join multiple error messages. Each message should end with a
+-- newline, so a single @\"\\n\"@ separator gives a blank line between
 -- messages.
 displayErrors :: [String] -> String
 displayErrors = intercalate "\n"
 
--- | Append a hint line to a diagnostic message. Hints are rendered as
--- a second sentence, indented two spaces, so they stand apart from the
--- headline inside the 'displayMsgWithSrcLoc' block.
+-- | Append a hint line to a diagnostic message. A hint is a second
+-- sentence, indented two spaces, so it stands apart from the headline
+-- in the 'displayMsgWithSrcLoc' block.
 withHint :: String -> String -> String
 withHint msg hint = msg ++ "\n  Hint: " ++ hint
 
@@ -473,9 +471,9 @@ renameWarningCode (UnusedMacroParameter _ _) = ErrorCode 20105
 exhaustivenessWarningCode :: ExhaustivenessWarning -> ErrorCode
 exhaustivenessWarningCode (NonExhaustiveMatch _ _) = ErrorCode 20103
 
--- | 2x1xx — type-check warnings. The type checker's /errors/ live in
--- the 6xxxx band, but its warnings join the shared warning band so
--- every @--Werror@-eligible diagnostic carries a @2x1xx@ code.
+-- | 2x1xx — type-check warnings. The type checker's /errors/ are in
+-- the 6xxxx band, but its warnings are in the shared warning band, so
+-- every diagnostic @--Werror@ applies to has a @2x1xx@ code.
 typeCheckWarningCode :: TypeCheckWarning -> ErrorCode
 typeCheckWarningCode (InaccessibleBranch _ _) = ErrorCode 20104
 typeCheckWarningCode (AggregateGoalInaccessible _ _) = ErrorCode 20106
@@ -500,9 +498,9 @@ compileErrorCode (AggregateLocalEscapes _) = ErrorCode 40003
 compileErrorCode (AggregateNestedTake _) = ErrorCode 40004
 compileErrorCode AggregateResultNotMaybe = ErrorCode 40005
 
--- | 45xxx — constraint-use check. Its own bucket rather than the type
--- checker's 6xxxx band: the pass is independent of the CHR checker,
--- even though @--no-check@ gates the two together.
+-- | 45xxx — constraint-use check. Not in the type checker's 6xxxx
+-- band: the pass is independent of the CHR checker, even though
+-- @--no-check@ disables both.
 constraintUseErrorCode :: ConstraintUseError -> ErrorCode
 constraintUseErrorCode (ConstraintUseViolation _ _ _ _) = ErrorCode 45001
 
@@ -522,10 +520,10 @@ typeCheckErrorCode (UndeterminedInstance _ _) = ErrorCode 60016
 
 -- | 5xxxx — top-level errors.
 --
--- These standalone code constants are not attached to an enumerable error
--- constructor, so the uniqueness guard in @test/YCHR/ErrorCodeTest.hs@
--- cannot discover them by reflection: any new constant added below must
--- also be listed in that test's @standaloneCodes@.
+-- These code constants are not attached to an enumerable error
+-- constructor, so the uniqueness test in @test/YCHR/ErrorCodeTest.hs@
+-- cannot find them. A new constant added below must also be listed in
+-- that test's @standaloneCodes@.
 parseErrorCode :: ErrorCode
 parseErrorCode = ErrorCode 50001
 
@@ -555,7 +553,7 @@ schemeTypesModuleCode = ErrorCode 50007
 
 -- | 20013 — @ychr run -g GOAL@ received a goal that is not a single
 -- declared constraint (bare expression, conjunction, function call,
--- or an unknown name). Lives in the rename/resolution range because
+-- or an unknown name). It is in the rename/resolution range because
 -- the rejection is about goal-name resolution, not runtime behavior.
 goalNotAConstraintCode :: ErrorCode
 goalNotAConstraintCode = ErrorCode 20013
@@ -1727,10 +1725,10 @@ renameErrorMsg (ConstructorFunctionAmbiguity name conMods funMods) =
           | m <- take 1 conMods ++ take 1 funMods
           ]
         ++ ") to say which you mean, or rename one of them"
-        -- The prelude is imported in full by every module and its
-        -- import list cannot be narrowed (YCHR-20019), so "rename
-        -- yours" is the only advice that applies to a prelude clash.
-        -- Say so only when the prelude is actually one of the sides.
+        -- Every module imports the whole prelude and cannot narrow
+        -- that import (YCHR-20019), so "rename yours" is the only
+        -- advice for a prelude clash. Say so only when the prelude is
+        -- one of the sides.
         ++ if "prelude" `elem` conMods ++ funMods
           then
             "; the prelude's import cannot be narrowed, so renaming your"
@@ -2075,9 +2073,9 @@ displayParseError :: PE.ParseError -> String
 displayParseError err =
   let loc = sourceLocFromPos (PE.errorPos err)
       -- parsec's @show@ on 'ParseError' prepends a line such as
-      -- @\"file\" (line N, column M):@ before the actual messages.
-      -- Our 'displayMsgWithSrcLoc' renders the location itself, so
-      -- strip parsec's prefix to avoid duplication.
+      -- @\"file\" (line N, column M):@ to the messages.
+      -- 'displayMsgWithSrcLoc' renders the location itself, so strip
+      -- parsec's prefix.
       raw = show err
       msg = case dropWhile (/= '\n') raw of
         ('\n' : rest) -> dropWhile (== '\n') rest
@@ -2229,8 +2227,8 @@ instance Display Error where
       nameArity = T.unpack (Types.flattenName c.name) ++ "/" ++ show (length c.args)
   displayMsg (RuntimeError msg stack) = displayErrors (renderFrames msg stack)
     where
-      -- An empty stack means the error fired before any 'PushFrame'; we
-      -- still produce a runtime-error block, just anchored at 'dummyLoc'.
+      -- An empty stack means the error fired before any 'PushFrame'.
+      -- The runtime-error block is then anchored at 'dummyLoc'.
       renderFrames m [] =
         [ displayMsgWithSrcLoc
             MsgBlock
