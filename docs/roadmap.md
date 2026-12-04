@@ -11,6 +11,9 @@ what is planned.
 - [x] Desugaring
 - [x] User-defined functions (pattern-matching equations with guards)
 - [x] Lambdas and function references
+- [x] Macros, goal and declaration (see [macros.md](reference/macros.md))
+- [x] Labelled fields
+- [x] Dynamic tells (`tell/N`, `tell_list/N`)
 
 ## Compiler
 
@@ -18,6 +21,8 @@ what is planned.
 - [x] Occurrence numbering
 - [x] CHR-to-VM compilation (refined operational semantics)
 - [x] VM serialization
+- [x] Early drop
+- [x] Backjumping
 - [ ] Loop-invariant code motion
 - [ ] Join ordering
 - [x] Late storage
@@ -27,7 +32,7 @@ what is planned.
 - [x] Passive occurrences (subsumption/symmetry; see
       [passive-occurrences.md](../dev-docs/passive-occurrences.md))
 - [ ] Propagation history elimination
-- [ ] Delay avoidance
+- [ ] Delay avoidance (done for inert constraint types only)
 - [ ] Memory reuse
 - [x] Keyed `'$call'` dispatch (a callables dispatch table plus a
       closure-apply VM construct, mirroring the evaluables table used
@@ -51,6 +56,7 @@ what is planned.
 - [x] Refinement-predicate declaration mechanism — the `refining`
       clause on a function signature; nothing in the checker keys off
       a function name any more
+- [x] Constraint-use checking (`:- constraint_use`)
 - [ ] Opt-in warning pass flagging doomed uses of `any`-typed values
       via refinement predicates (bug finding only; never errors)
 
@@ -59,13 +65,16 @@ what is planned.
 - [x] Haskell interpreter
 - [x] Scheme backend
 - [x] Scheme runtime
+- [x] Scheme libraries for `chr_type`s (`ychr scheme-types`)
 - [ ] JavaScript backend
 - [ ] JavaScript runtime
 - [ ] Native closure representation (represent closures as host
       closures behind the closure-apply VM construct, removing the
       dispatch-table lookup)
 
-## Runtime (Haskell)
+## Runtime
+
+Haskell and Scheme, unless noted.
 
 - [x] Logical variables with unification
 - [x] Constraint store
@@ -75,6 +84,8 @@ what is planned.
       [PROJECT.md](../dev-docs/PROJECT.md#constraint-store-implementation)
 - [x] Propagation history
 - [x] Reactivation queue
+- [x] Selective constraint reactivation
+- [x] Step limits (`--max-fires`, `--max-calls`; Haskell only)
 - [x] Store introspection capabilities
 - [ ] Meta-programming capabilities
 
@@ -98,8 +109,7 @@ page with a program editor and a REPL. See the
 - [x] Editor + REPL page with Reload and Typecheck
 - [x] Native harness and headless WASM test sharing one expectation table
 - [ ] Live sessions (`:begin`) in the page
-- [ ] Precompiled `typechecker.vm` embedded in the build, to remove the
-      checker's one-off compile cost
+- [x] Standard library and compiled type checker built into the module
 - [ ] Web Worker, so a long compile does not block the page
 - [ ] Editor with syntax highlighting and in-place diagnostics
 
@@ -127,8 +137,8 @@ page with a program editor and a REPL. See the
       time. Solutions are fetched with `solve/1`, `findall/2` or the
       iterator `fold_solutions/4`, over which `forall/3` and `find_n/3`
       are derived; `fail/0` abandons a branch, and `try_unify/2` is
-      Prolog's `=`, which fails one rather than raising. Haskell
-      runtime only; no VM changes. See the
+      Prolog's `=`, which fails one rather than raising. Both
+      runtimes; no VM changes. See the
       [search specification](reference/search.md).
 - [x] Aggregates, as described in Sneyers, Van Weert, Schrijvers,
       Demoen, 2007. *Aggregates in CHR*: the core form, the predefined
@@ -136,6 +146,11 @@ page with a program editor and a REPL. See the
       occurrences, the removal step and their typing. See the
       [aggregates specification](reference/aggregates.md).
 - [ ] Rule priorities
+
+## Standard library
+
+- [x] `lists`, `pairs`, `maybe`, `strings`, `files`, `state`, `meta`,
+      `chr`, `aggregates`, `search` (see [`libraries/`](../libraries/))
 
 ## Tooling
 

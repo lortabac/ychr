@@ -71,7 +71,7 @@ Aim adversarially. Promising categories:
   top-level goals are *evaluated* — exercise the boundary between
   evaluated expressions and quoted `quote(...)` forms, especially when
   variables are still unbound at tell time (should be a runtime
-  error, per `PROJECT.md`).
+  error, per `language.md`).
 - **Guard vs body semantics.** `==` (ask) and `=` (tell) must not be
   interchangeable; build cases that fail only if one is silently
   substituted for the other.
@@ -79,7 +79,7 @@ Aim adversarially. Promising categories:
   later rule only if the reactivation queue is drained in the
   documented order.
 - **Error codes.** For every `YCHR-NNNNN` code mentioned in
-  `src/YCHR/Internal/Display.hs` or `PROJECT.md`, build the smallest
+  `src/YCHR/Internal/Display.hs` or the reference docs, build the smallest
   program that should provoke it, and confirm the actual diagnostic
   matches. Wrong code, missing code, or a successful compile when an
   error was promised all count as divergences.

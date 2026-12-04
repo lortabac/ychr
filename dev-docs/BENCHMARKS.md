@@ -19,8 +19,8 @@ Chez scheme suite is opt-in with `make bench-scheme-chez`, or both with
 directory once at startup, then measures only `runGoalConstraint` — VM
 execution plus runtime initialisation, excluding parsing, desugaring and
 CHR-to-VM compilation. Criterion owns the sampling policy and the statistics.
-See `dev-docs/PROJECT.md` for how those numbers have been used to accept and
-reject interpreter optimisations.
+`dev-docs/PROJECT.md` lists the interpreter optimisations those numbers
+accepted and rejected.
 
 ## The Scheme suite
 
@@ -239,5 +239,4 @@ implementations; deviate from them and one of the two breaks.
 - Guile is the supported implementation for the test suite and CI, which is
   why `make bench` runs the Guile suite only. Chez is a comparison run.
 - The absolute numbers are machine-specific. For a change-vs-change
-  comparison, interleave rounds of the two builds on one machine, as
-  `dev-docs/PROJECT.md` describes for the Haskell suite.
+  comparison, interleave rounds of the two builds on one machine.

@@ -13,48 +13,8 @@ description:
     to a small abstract VM, which is either interpreted directly in Haskell or
     translated to Scheme.
 
-    == Using YCHR as a Haskell library
-
-    The common compile-and-query path is available from a single import:
-
-    > {-# LANGUAGE OverloadedStrings #-}
-    > import Resources (stdlib) -- the embedded resources, see below
-    > import YCHR
-    >
-    > main :: IO ()
-    > main = do
-    >   result <- compileFiles stdlib True ["Order.chr"]
-    >   case result of
-    >     Left err -> putStr (displayError err)
-    >     Right (cp, _warnings) -> do
-    >       r <- runQueryCompiled cp goal "R"
-    >       print (r :: Either ConvertError Int)
-    >   where goal = CompoundTerm (Unqualified "compute") [VarTerm "R"]
-
-    @stdlib@ comes from the embedding layer: it is the parsed standard
-    library, an explicit input because the library embeds nothing at
-    compile time. A build that needs the bundled libraries supplies
-    their sources — a Template Haskell splice of @libraries\/*.chr@, or
-    a directory read at run time; the embedding guide shows a minimal
-    @Resources@ module. Compile and run a CHR program once, then feed it
-    Haskell values and decode its answers back through the @ToTerm@ \/
-    @FromTerm@ bridge. A program can also be built in Haskell directly
-    with the @YCHR.DSL@ combinators instead of parsed from source, and
-    Haskell functions can be exposed to CHR programs as host calls.
-
-    For a worked example — a lambda-calculus type inferencer written in CHR
-    and driven from Haskell, including the resources it needs — see the
-    embedding guide:
-    <https://github.com/lortabac/ychr/blob/master/docs/how-to/embed-a-chr-module.md>.
-
-    == Status
-
-    Early release. The Haskell interpreter and the Scheme backend work; the
-    JavaScript backend and most of the optimization catalogue are not yet
-    implemented. The @ychr@ command-line compiler and REPL ship with this
-    package. Compiling to Scheme additionally requires the runtime from a
-    source checkout. Full status in the roadmap:
-    <https://github.com/lortabac/ychr/blob/master/docs/roadmap.md>.
+    See the README below for installation, usage as a Haskell library
+    and project status.
 
     Modules under @YCHR.Internal@ are implementation details, exposed for
     documentation purposes only, and are not covered by the package version

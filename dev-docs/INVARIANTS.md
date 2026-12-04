@@ -1088,50 +1088,10 @@ functors and arities (plus the functor field when the type is a `dynN`).
 
 ### Scheme runtime ABI
 
-`src/YCHR/Internal/Backend/Scheme.hs` bakes in many assumptions the Scheme
-runtime must satisfy: the `(ychr runtime)` library is imported, every
-procedure takes `%s` as its first parameter, a procedure whose `Return`s
-can only leave it from tail position compiles to a plain value-producing
-expression while a procedure with a `Return` trapped in a `Foreach` or
-`DrainReactivationQueue` body uses `call/cc` with `%return`, `Break` and
-`Continue` use a `call/cc` at the loop that owns the label (and only when
-the body names it), the session thunk exported by each generated library
-calls `(%make-session N POSITIONS TABLE TYPES)` directly, where `TABLE` is the
-program's operator table as a `make-op-table` literal over
-`(FIXITY TYPE "name")` entries, `TYPES` is one mangled `vmName` per
-constraint type in index order (which `print_store` and
-`write_store_to_list` split to label a stored constraint), and
-`POSITIONS`/`TABLE`/`TYPES` default to the
-unindexed store, `builtin-op-table` and the empty table in the shorter
-clauses. `drain-queue!` takes
-`(session, alive-checking-lambda)`, `Foreach` expects
-`(snapshot, count)` from the runtime. (The binding printer's operator
-table is the fixed `Pretty.prettyOps` — built-ins plus arithmetic — not
-the session's, so a user-declared operator still prints as a compound.)
-The generated library also exports the mangled `tell_*` procedure of
-every exported constraint and `reactivate_dispatch`; the REPL's Chez
-backend evaluates compiled query code outside the library and reaches
-those procedures through the export list. That query code is one
-expression (`letrec` for query-time lifted lambdas, never top-level
-`define`s, which Chez's `eval` rejects) and relies on the server's
-`%s`, `fresh-session`, `start-timer`, `report-timer` and
-`pretty-query-result` bindings. The server writes user output to
-stdout and one `YCHR-REPL-OK`/`YCHR-REPL-ERR` frame per query to
-stderr. `%tell-term` also recognizes the compiler's `<query>` scope,
-which resolves through the program's exports like the Haskell
-`tellGoalConstraint`. One more assumption rides on the
-tail compilation: an `If` whose arm contains a `Return` is emitted as
-`(if c ARM-spliced-before-rest ARM-spliced-before-rest)`, so a binder an
-arm introduces lexically scopes over the statements that follow the
-`If`. That matches the interpreter's flat mutable `Env` (`LetVal` and
-`AssignVal` both just insert), and it is sound for the same reason the
-interpreter's slot walk is — no emitted `If` leaves a name in `rest`
-that an arm bound (see "Two properties of emitted code are what make
-that reading sound" above). These contracts live only in code, on both
-sides. The surface is now written down in `SCHEME_BACKEND_GAPS.md`'s
-*Scheme runtime ABI* section, which closes the documentation half of
-this entry; encoding it in types remains harder because it crosses a
-host-language boundary.
+`src/YCHR/Internal/Backend/Scheme.hs` bakes in many assumptions the
+Scheme runtime must satisfy. They live only in code, on both sides, and
+are listed in `SCHEME_BACKEND_GAPS.md`, *Scheme runtime ABI*. Encoding
+them in types is hard because they cross a host-language boundary.
 
 
 ## 6. Clean-up ideas (not invariants)

@@ -29,10 +29,8 @@
 % The list traversals here and in `env.chr` / `pure.chr` / `walk.chr` /
 % `solver.chr` go through `library(lists)` and `library(pairs)` rather
 % than hand-rolled recursion — roughly 2-3x per list element at every
-% site. All of it is `'$call'` dispatch, which is a linear scan over
-% every same-arity function in the program; that was measured and
-% accepted deliberately, and the fix belongs in the compiler (see
-% `dev-docs/PROJECT.md`, Work Remaining: keyed `'$call'` dispatch).
+% site. All of it is `'$call'` dispatch (keyed, one map lookup per
+% call); that was measured and accepted deliberately.
 %
 % The two conversions were measured separately, on different
 % workloads, so the figures do not add up to a single total. This
