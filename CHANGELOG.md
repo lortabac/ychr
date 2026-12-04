@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Web playground: a goal now prints the constraints left in the store
+  after its bindings, like `ychr repl --show-store`. The example
+  programs under `examples/` that the page offers end with a comment
+  block of goals to try.
+
 - New prelude functions: `string_to_int/1` and `string_to_float/1` read a
   number back out of a string. The accepted text is a literal's shape
   (`-?<digits>`, or `-?<digits>.<digits>`) and nothing else; anything
