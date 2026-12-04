@@ -13,8 +13,8 @@ description:
     to a small abstract VM, which is either interpreted directly in Haskell or
     translated to Scheme.
 
-    See the README below for installation, usage as a Haskell library
-    and project status.
+    See the README below for installation, documentation and project
+    status.
 
     Modules under @YCHR.Internal@ are implementation details, exposed for
     documentation purposes only, and are not covered by the package version

@@ -10,9 +10,7 @@
 -- them — the library embeds nothing at compile time. See
 -- @docs\/how-to\/embed-a-chr-module.md#5-supplying-the-resources@.
 --
--- Worked examples:
--- <https://github.com/lortabac/ychr/blob/master/README.md#using-ychr-as-a-haskell-library>
--- and
+-- Worked example:
 -- <https://github.com/lortabac/ychr/blob/master/docs/how-to/embed-a-chr-module.md>.
 --
 -- = Opt-in companions

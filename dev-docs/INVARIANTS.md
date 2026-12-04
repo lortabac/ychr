@@ -1142,10 +1142,10 @@ not a mechanical edit; it would change exported signatures.
 ### Accepted long literals (do not shorten)
 
 `STYLE.md` allows a line over 90 characters only for an unsplittable
-literal. The style pass left six: the README URL at `src/YCHR.hs:14`,
-an error-message literal at `src/YCHR/Internal/Meta.hs:233`, and four
-`testCase` names in `test/YCHR/RenameTest.hs` (951, 982, 1270, 1321).
-Shortening any of them would change either a URL or a test name.
+literal. The style pass left five: an error-message literal at
+`src/YCHR/Internal/Meta.hs:233`, and four `testCase` names in
+`test/YCHR/RenameTest.hs` (951, 982, 1270, 1321). Shortening any of
+them would change either a message or a test name.
 
 ## Suggested next targets
 
