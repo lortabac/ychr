@@ -131,10 +131,11 @@ def check(results):
     )
 
     # A ground goal succeeds with no bindings; a goal with a free variable
-    # prints it.
+    # prints it, then the store.
     assert status("query-ground") == "ok", payload("query-ground")
+    assert payload("query-ground") == "", payload("query-ground")
     assert status("query-bindings") == "ok", payload("query-bindings")
-    assert "X =" in payload("query-bindings"), payload("query-bindings")
+    assert payload("query-bindings") == "X = _.\norder:leq(X, 2)\n"
 
     # The colon commands are the terminal REPL's, rendered by the same code.
     assert status("query-list-modules") == "ok"

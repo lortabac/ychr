@@ -11,3 +11,12 @@
 
 zero     @ gcd(0) <=> true.
 subtract @ gcd(N) \ gcd(M) <=> M >= N, N > 0 | gcd(M - N).
+
+% Try it in the web playground, or with `ychr repl --show-store`. The
+% lines printed are what is left in the store:
+%
+%   ychr> gcd(12), gcd(8).
+%   gcd:gcd(4)
+%
+%   ychr> gcd(9), gcd(6), gcd(15).
+%   gcd:gcd(3)

@@ -18,3 +18,16 @@ cake_recipe @
     milk, flour, sugar,
     bake
   <=> cake.
+
+% Try it in the web playground, or with `ychr repl --show-store`. The
+% lines printed are what is left in the store:
+%
+%   ychr> egg, egg, milk, flour, sugar, bake.
+%   bakery:cake
+%
+%   ychr> egg, milk, flour, sugar, bake.
+%   bakery:bake
+%   bakery:egg
+%   bakery:flour
+%   bakery:milk
+%   bakery:sugar

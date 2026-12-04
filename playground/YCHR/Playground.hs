@@ -24,7 +24,8 @@
 -- produces, which the page renders as HTML.
 --
 -- Type checking is never implicit: 'reload' and 'runReplLine' behave
--- like the CLI's @--no-check@, and only 'typecheck' forces
+-- like the CLI's @--no-check@ (goals also print the store, like
+-- @--show-store@), and only 'typecheck' forces
 -- 'YCHR.Internal.TypeCheck.typeCheckProgram'. That is deliberate — the
 -- checker is itself a CHR program, and running it takes seconds in the
 -- browser (see @docs\/how-to\/web-playground.md@).
@@ -63,7 +64,7 @@ import YCHR.Internal.Collected (CollectedModule (..))
 import YCHR.Internal.Compile.Pipeline (CompiledProgram (..))
 import YCHR.Internal.Display (displayMsg)
 import YCHR.Internal.Parsed qualified as Parsed
-import YCHR.Internal.Pretty (prettyQueryResult)
+import YCHR.Internal.Pretty (prettyQueryResult, prettyStore, showStoreLimit)
 import YCHR.Internal.ProgramCheck
   ( ProgramCheck (..),
     checkProgram,
@@ -79,9 +80,10 @@ import YCHR.Internal.StdLib (StdLib (..))
 import YCHR.Run
   ( Error,
     PreparedQuery (..),
+    QueryResult (..),
     Warning (..),
     compileModules,
-    executePreparedQuery,
+    executePreparedQueryWithStore,
     prepareQueryUnchecked,
   )
 
@@ -259,8 +261,9 @@ summary pg prog =
 
 -- | Answer one line from the REPL pane: a colon command, or a goal.
 --
--- A goal runs exactly like the CLI's outer REPL under @--no-check@ —
--- parse, execute in a fresh CHR session, print the bindings — except
+-- A goal runs exactly like the CLI's outer REPL under @--no-check
+-- --show-store@ — parse, execute in a fresh CHR session, print the
+-- bindings and the constraints left in the store — except
 -- that nothing is written to @stdout@; the response carries it. The
 -- goal syntax is documented in @docs\/reference\/repl.md@.
 runReplLine :: Playground -> Text -> IO Step
@@ -312,7 +315,8 @@ runGoal pg goal = case pg.loaded of
         pure Step {playground = pg, output = response statusError (renderException exc)}
       Right prep -> executeQuery pg prog prep
 
--- | Execute a prepared query in a fresh session. Split out of 'runGoal'
+-- | Execute a prepared query in a fresh session and print the bindings,
+-- then the store, like @--show-store@. Split out of 'runGoal'
 -- so 'PreparedQuery' is named in a signature: with @NoFieldSelectors@,
 -- record-dot selection resolves through the field labels the type's
 -- import brings in.
@@ -330,16 +334,18 @@ executeQuery pg prog prep = do
         hostCalls
         prep.extraProcs
         prep.extraCallables
-        (executePreparedQuery prep.liftedGoals)
+        (executePreparedQueryWithStore prep.liftedGoals)
   pure $ case executed of
     Left exc ->
       Step {playground = pg, output = response statusError (warns ++ renderException exc)}
-    -- A ground goal binds nothing, and 'prettyQueryResult' returns
-    -- the empty string for it; that is success, not silence.
-    Right bindings ->
+    -- No bindings and an empty store print nothing; still ok.
+    Right r ->
       Step
         { playground = pg,
-          output = response statusOk (warns ++ prettyQueryResult bindings)
+          output =
+            response
+              statusOk
+              (warns ++ prettyQueryResult r.bindings ++ prettyStore showStoreLimit r.store)
         }
 
 -- | The message a query or a colon command prints when nothing has been
@@ -396,7 +402,8 @@ helpText =
       "  :list_declarations     List visible declarations",
       "  :info <identifier>     Show information about an identifier",
       "",
-      "Anything else is a goal, run in a fresh CHR session."
+      "Anything else is a goal, run in a fresh CHR session. It prints the",
+      "bindings, then the constraints left in the store."
     ]
 
 -- ---------------------------------------------------------------------------

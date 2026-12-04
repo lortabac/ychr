@@ -17,3 +17,23 @@ reflexivity   @ leq(X, X) <=> true.
 antisymmetry  @ leq(X, Y), leq(Y, X) <=> X = Y.
 idempotence   @ leq(X, Y) \ leq(X, Y) <=> true.
 transitivity  @ leq(X, Y), leq(Y, Z) ==> leq(X, Z).
+
+% Try it in the web playground, or with `ychr repl --show-store`. The
+% lines after the answer are what is left in the store:
+%
+%   ychr> leq(A, B), leq(B, A).
+%   A = B,
+%   B = A.
+%
+%   ychr> leq(A, B), leq(B, C).
+%   A = _,
+%   B = _,
+%   C = _.
+%   order:leq(A, B)
+%   order:leq(B, C)
+%   order:leq(A, C)
+%
+%   ychr> leq(A, B), leq(B, C), leq(C, A).
+%   A = B,
+%   B = C,
+%   C = A.

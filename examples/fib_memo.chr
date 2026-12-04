@@ -19,3 +19,14 @@ fib(N, R) <=> N > 1 |
     N1 is N - 1, N2 is N - 2,
     fib(N1, R1), fib(N2, R2),
     R is R1 + R2, memo(N, R).
+
+% Try it in the web playground, or with `ychr repl --show-store`. The
+% lines after the answer are what is left in the store, here the memo
+% table:
+%
+%   ychr> fib(5, R).
+%   R = 5.
+%   fib_memo:memo(2, 1)
+%   fib_memo:memo(3, 2)
+%   fib_memo:memo(4, 3)
+%   fib_memo:memo(5, 5)

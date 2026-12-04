@@ -4,7 +4,7 @@
  * up with mhs_init(), and replays the operations the page performs,
  * printing one JSON object per step:
  *
- *     {"step": "query-bindings", "status": "ok", "payload": "X = 1.\n"}
+ *     {"step": "query-bindings", "status": "ok", "payload": "X = _.\norder:leq(X, 2)\n"}
  *
  * Exits non-zero when the module cannot be loaded, an export is missing,
  * or a response is not a well-formed envelope — the mechanical failures.

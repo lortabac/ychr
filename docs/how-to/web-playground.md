@@ -12,6 +12,7 @@ program editor          REPL
 ┌───────────────┐      ┌───────────────┐
 │ leq(X, X) <=> …│      │ ychr> leq(X,2)│
 │                │      │ X = _.        │
+│                │      │ order:leq(X,2)│
 └───────────────┘      └───────────────┘
      │  Reload               ▲  goals
      ▼                       │
@@ -73,7 +74,7 @@ adapt it:
 | **Examples** menu | Replaces the editor's contents with one of the examples the repository ships (`bakery.chr`, `leq.chr`, `fib_memo.chr`, `gcd.chr`, `shortest_path.chr`) and reloads it. |
 | **Reload** | Compiles the editor's text as a one-file program and makes it the loaded program. Never type-checks. |
 | **Typecheck** | Reloads the editor first, then runs the CHR type checker over the program. |
-| Enter in the REPL box | Runs one goal (or colon command) against the loaded program, in a fresh CHR session. |
+| Enter in the REPL box | Runs one goal (or colon command) against the loaded program, in a fresh CHR session. After the bindings it prints the constraints left in the store (at most 50, as with `--show-store`). |
 
 A reload that fails keeps the previously loaded program — the same
 policy the terminal REPL applies to `:recompile` — so a typo never costs
@@ -86,6 +87,8 @@ so it cannot reach `examples/`). Selecting an entry replaces the editor
 and reloads in one step; editing the buffer afterwards returns the menu to
 its placeholder, and a copy that cannot be fetched leaves both the editor
 and the loaded program alone and reports the failure in the REPL pane.
+Each example ends with a comment block showing a few goals to try and
+what they print.
 
 The REPL box takes a goal, or one of these colon commands: `:help` (or
 `:h`), `:list_modules`, `:list_files`, `:list_declarations`, `:info <id>`
@@ -96,8 +99,9 @@ same code. What a terminal-only REPL has and the page does not is
 does nothing, since there is nothing to exit.
 
 Type checking is deliberately *not* automatic. `Reload` and goals behave
-like `ychr repl --no-check`; only the **Typecheck** button runs the checker,
-and it reloads first so that what it checks is what the editor says — a
+like `ychr repl --no-check` (goals also print the store, like
+`--show-store`); only the **Typecheck** button runs the checker, and it
+reloads first so that what it checks is what the editor says — a
 reload that does not compile ends the action, since the check would
 otherwise describe the program still loaded from before.
 
@@ -164,9 +168,9 @@ a successful *reload* also reports how many constraint types the
 program's own modules declare (`Loaded 1 constraint: leq/2`), a line no
 CLI command prints, because the page has no other way to say "the editor
 compiled". Everything else — diagnostics, warnings, query bindings, the
-colon commands — is byte-for-byte what the terminal REPL writes. Keeping
-the payload plain text is what makes that true, and what lets the
-protocol do without an escaping layer.
+colon commands — is byte-for-byte what the terminal REPL writes (with
+`--show-store`, for goals). Keeping the payload plain text is what makes
+that true, and what lets the protocol do without an escaping layer.
 
 The logic behind the exports is `playground/YCHR/Playground.hs`, which
 knows nothing about FFI or browsers. `playground/Main.hs` drives that
