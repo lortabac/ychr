@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `library(meta)` has `print_store/1` and `write_store_to_list/1`, which
+  report only the constraints a filter term unifies with
+  (`print_store(c(_))`); a ground filter argument goes through the store
+  index where the type is indexed.
 - Web playground: a goal now prints the constraints left in the store
   after its bindings, and the offered `examples/` programs end with
   goals to try.

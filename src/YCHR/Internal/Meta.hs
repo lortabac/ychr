@@ -31,8 +31,12 @@ import Control.Monad.Trans.Reader (ask)
 import Control.Monad.Trans.State.Strict (StateT, evalStateT, gets, modify')
 import Data.Char (chr)
 import Data.Foldable (toList)
+import Data.IntMap.Strict qualified as IntMap
+import Data.IntSet qualified as IntSet
 import Data.List (intercalate)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Map.Strict qualified as Map
+import Data.Maybe (catMaybes)
 import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
@@ -49,14 +53,18 @@ import YCHR.Internal.Runtime.Registry
     valueList,
   )
 import YCHR.Internal.Runtime.Store
-  ( StoredGroup (..),
+  ( IndexProbe (..),
+    StoredGroup (..),
     Suspension (..),
+    candidateSuspensionsAmong,
     getAllStoredConstraints,
+    getStoreSnapshot,
+    indexedPositionsFor,
     isSuspAlive,
   )
 import YCHR.Internal.Runtime.Types (Value (..), VarId)
-import YCHR.Internal.Runtime.Var (deref, getVarId, newVar)
-import YCHR.Internal.Types (Term (..), flattenName)
+import YCHR.Internal.Runtime.Var (deref, getVarId, groundKey, newVar, unifiable)
+import YCHR.Internal.Types (ConstraintType (..), Term (..), flattenName)
 import YCHR.Internal.Types qualified as Types
 import YCHR.Internal.VM (CallableKey (..), Name (..), funRefFunctor)
 
@@ -239,15 +247,15 @@ metaHostCallRegistry =
               "read_term_from_string: expected 1 Text argument"
       ),
       ( Name "print_store",
-        HostCallFn $ \_ -> do
-          cs <- aliveConstraints
+        HostCallFn $ \args -> do
+          cs <- reportedConstraints "print_store" args
           lines_ <- traverse renderConstraint cs
           liftIO (mapM_ putStrLn lines_)
           pure unit
       ),
       ( Name "write_store_to_list",
-        HostCallFn $ \_ -> do
-          cs <- aliveConstraints
+        HostCallFn $ \args -> do
+          cs <- reportedConstraints "write_store_to_list" args
           susps <- traverse constraintAsValue cs
           pure (valueList susps)
       ),
@@ -288,6 +296,130 @@ aliveConstraints = do
     ofSusp tyName susp@Suspension {args = sargs} = do
       alive <- isSuspAlive susp
       pure [(tyName, sargs) | alive]
+
+-- | The constraints a store-listing host call reports: the whole store
+-- with no argument, the ones a filter term matches with one.
+reportedConstraints :: String -> [Value] -> Chr [(Types.Name, [Value])]
+reportedConstraints _ [] = aliveConstraints
+reportedConstraints caller [filterTerm] = matchingConstraints caller filterTerm
+reportedConstraints caller args =
+  argError
+    caller
+    args
+    (caller ++ ": expected at most 1 filter term, got " ++ show (length args))
+
+-- | The alive constraints a filter term matches, in the order
+-- 'aliveConstraints' reports them: type index ascending, store order
+-- within a type.
+--
+-- A filter is one constraint term, such as @foo(_)@: its functor names
+-- the constraint type, and its whole term is the pattern, so @c(X, X)@
+-- only matches suspensions whose two arguments are the same term. Only
+-- the types the functor names are visited, and within one the store
+-- index answers a ground argument ('typeCandidates'), so a filter does
+-- not walk the whole store.
+matchingConstraints :: String -> Value -> Chr [(Types.Name, [Value])]
+matchingConstraints caller filterTerm = do
+  (functor, pats) <- filterShape caller filterTerm
+  let pattern = compoundOf functor pats
+  types <- matchingTypes caller functor
+  concat <$> traverse (ofType pattern functor pats) types
+  where
+    ofType pattern functor pats (cType, tyName) = do
+      susps <- typeCandidates cType pats
+      concat <$> traverse (ofSusp pattern functor tyName) susps
+    ofSusp pattern functor tyName susp@Suspension {args = sargs} = do
+      alive <- isSuspAlive susp
+      matches <-
+        if alive
+          then unifiable pattern (compoundOf functor sargs)
+          else pure False
+      pure [(tyName, sargs) | matches]
+
+-- | The constraint types a filter's functor names, in index order. The
+-- name table's domain is the store's, so no type of the store is
+-- unreachable (see 'YCHR.Internal.Runtime.Monad.initSessionEnv').
+matchingTypes :: String -> Text -> Chr [(ConstraintType, Types.Name)]
+matchingTypes caller functor = do
+  SessionEnv {storeTypeNames} <- ask
+  let types =
+        [ (ConstraintType i, n)
+        | (i, n) <- IntMap.toAscList storeTypeNames,
+          namesType functor n
+        ]
+  case types of
+    [] ->
+      runtimeErrorS $
+        caller
+          ++ ": no constraint type named '"
+          ++ T.unpack (flattenName (decodedFunctor functor))
+          ++ "'"
+    _ -> pure types
+
+-- | A filter functor as source spells it, and as a diagnostic names it:
+-- the compiled ('YCHR.Internal.Compile.Names.vmName') alphabet decoded,
+-- @m:c@ for a qualified @m__c@ and escapes turned back into characters.
+decodedFunctor :: Text -> Types.Name
+decodedFunctor functor = case decodeMangled functor of
+  Just qn ->
+    Types.Qualified (decodeEscapes qn.moduleName) (decodeEscapes qn.baseName)
+  Nothing -> Types.Unqualified (decodeEscapes functor)
+
+-- | Does a filter's functor name this constraint type? The rule is the
+-- one function references use ('refMatches'): a qualified filter names
+-- its module, an unqualified one matches any module's type of that base
+-- name.
+namesType :: Text -> Types.Name -> Bool
+namesType functor name = case decodedFunctor functor of
+  Types.Qualified m b -> name == Types.Qualified m b
+  Types.Unqualified b -> baseName name == b
+  where
+    baseName (Types.Unqualified n) = n
+    baseName (Types.Qualified _ n) = n
+
+-- | The functor and arguments of a filter term. A nullary constraint
+-- reaches a host call as an atom — that is the runtime form of every
+-- 0-arity term — so an atom is a nullary filter.
+filterShape :: String -> Value -> Chr (Text, [Value])
+filterShape caller v = do
+  v' <- deref v
+  case v' of
+    VAtom f -> pure (f, [])
+    VTerm f args -> pure (f, args)
+    _ ->
+      argError
+        caller
+        [v]
+        (caller ++ ": filter must be a compound term naming a constraint type")
+
+-- | A constraint term from its functor and arguments. Arity 0 is the
+-- atom form, which is what a nullary constraint's term is.
+compoundOf :: Text -> [Value] -> Value
+compoundOf f [] = VAtom f
+compoundOf f args = VTerm f args
+
+-- | The suspensions of one type that a filter with these argument
+-- patterns could match, in store order.
+--
+-- A ground pattern argument at a position the store indexes drives the
+-- lookup ('candidateSuspensionsAmong'; the probe with the fewest
+-- candidates wins, and the type's whole bucket is the answer when no
+-- probe is left). That answer is a superset of the matches, which the
+-- caller's 'unifiable' check narrows. A type the store does not index
+-- costs one snapshot, no per-argument key.
+typeCandidates :: ConstraintType -> [Value] -> Chr [Suspension]
+typeCandidates cType pats = do
+  mPositions <- indexedPositionsFor cType
+  probes <- case mPositions of
+    Nothing -> pure []
+    Just positions -> catMaybes <$> traverse (probe positions) (zip [0 ..] pats)
+  case probes of
+    [] -> toList <$> getStoreSnapshot cType
+    p : ps -> candidateSuspensionsAmong cType (p :| ps)
+  where
+    probe positions (j, pat)
+      | IntSet.member j positions = fmap (IndexProbe j <$>) (groundKey pat)
+      | otherwise = pure Nothing
 
 -- | Dereference a value all the way down.
 deepDeref :: Value -> Chr Value
