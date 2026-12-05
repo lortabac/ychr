@@ -18,10 +18,10 @@ terse, fix-shaped, removable when closed.
 ## Status
 
 Re-verified against upstream MicroHs `7e1f4f1f` (2026-11-20,
-`mhs` 0.17.2.0). Seven gaps are open; six have closed and been removed
+`mhs` 0.17.2.0). Eight gaps are open; six have closed and been removed
 from this document (see below the table).
 
-The local workarounds for gaps 1, 5, 6, 8 and 10 are applied (gap 5 is
+The local workarounds for gaps 1, 5, 6, 8, 10 and 12 are applied (gap 5 is
 the resources provider described below, which decodes its two resources
 at build time, see `dev-docs/MICROHS_PERFORMANCE.md` option B; gap 8 is
 one no-op modifier; gap 10 is one helper taking its argument as `Text`
@@ -64,6 +64,7 @@ while compiling `library ychr`; this was not re-tested on 0.17.2.
 | 8 | `optparse-applicative`'s `fullDesc` is missing from the MicroHs package | open — workaround applied to `app/Main.hs` (see below) |
 | 10 | A local binding inferred as `HasField`-polymorphic is not generalized | open — workaround applied to `src/YCHR/Internal/Resolve.hs` (see below) |
 | 11 | File-opening errors carry no description | open upstream — no YCHR-side workaround (see below) |
+| 12 | `pattern` is a reserved word | open upstream — no `src/` site left (see below) |
 
 Record update after a field selection (`e.fld { f = … }`, formerly
 gap 3) parses since upstream `c17e43de` (#566). The selectors hoisted
@@ -749,6 +750,39 @@ Verified:
 
 - The reproducer above, paired with the GHC build's output on the same
   input.
+
+
+## 12. `pattern` is a reserved word
+
+> **Found at `7e1f4f1f` (`mhs` 0.17.2.0), not re-verified since.** No
+> entry in this document recorded it before, because no `src/` module
+> had used the name.
+
+GHC treats `pattern` as a contextual keyword: it is special only where a
+pattern synonym can start. MicroHs's parser takes it as a keyword
+everywhere, so it cannot name a variable, a field or a local binding:
+
+```haskell
+f :: Int -> Int
+f x = let pattern = x + 1 in pattern
+-- src/YCHR/Internal/Meta.hs:324:7: error: syntax
+--     found:    pattern
+--     expected: ; LIdent ( UQIdent [ QualString literal ~ ! (# infixl infixr infix - in QSymOper ` :: ∷ where eof
+```
+
+### Upstream fix sketch
+
+Make `pattern` contextual the way GHC's lexer does, or at minimum accept
+it as a `varid`. Nothing in MicroHs's own sources needs the keyword
+where GHC would not also reject the name.
+
+### Local workaround (applied)
+
+Renamed the one binding. `YCHR.Internal.Meta`'s filter matcher keeps the
+whole filter term in `matchTerm`, with a comment saying why.
+
+Verified: `make mhs-build` completes, and the MicroHs `ychr` answers the
+`test/golden/write_store_filter*/` goals the way the GHC one does.
 
 
 ## Out of scope (not gaps, just noted)

@@ -3,7 +3,9 @@
     fun read_term_from_string/1,
     fun write_term_to_string/1,
     fun write_store_to_list/0,
+    fun write_store_to_list/1,
     fun print_store/0,
+    fun print_store/1,
     fun run_chr_session/1,
     fun run_chr_session_ep/1,
     fun name_base/1
@@ -12,9 +14,11 @@
 :- function
     (print(any) -> any),
     (print_store() -> any),
+    (print_store(any) -> any),
     (read_term_from_string(string) -> any),
     (write_term_to_string(any) -> string),
     (write_store_to_list() -> list(any)),
+    (write_store_to_list(any) -> list(any)),
     (run_chr_session(any) -> bool),
     (run_chr_session_ep(any) -> bool),
     (name_base(any) -> any).
@@ -25,9 +29,27 @@ write_term_to_string(T) -> host:write_term_to_string(T).
 
 read_term_from_string(S) -> host:read_term_from_string(S).
 
+% The store as a list of constraint terms: every alive one, in type
+% order then store order. With a filter term, only the ones it unifies
+% with: the functor names the constraint type, the arguments are matched
+% with unifiable/2, so `c(X, X)` wants both arguments equal. Only the
+% types the functor names are walked, and a ground argument is a store
+% index lookup where the type is indexed.
+%
+% A nullary constraint is filtered by its atom (`flag`), which is its
+% term's runtime form. A filter whose arity no constraint of the type
+% has, or whose arguments match none, is an empty answer. An unbound
+% filter is an instantiation error, so a guard delays until it is bound;
+% a functor naming no constraint type is a runtime error.
 write_store_to_list -> host:write_store_to_list.
 
+write_store_to_list(F) -> host:write_store_to_list(F).
+
+% The same set as write_store_to_list, one constraint per line, then the
+% unit atom.
 print_store -> host:print_store.
+
+print_store(F) -> host:print_store(F).
 
 % Run a goal (a constraint term, or a list of them, wrapped in quote/1
 % to keep it symbolic) in a fresh session of the current program: an

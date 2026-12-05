@@ -1,0 +1,1 @@
+write_store_filter:guard_delay(quote(nothing(_)), R)

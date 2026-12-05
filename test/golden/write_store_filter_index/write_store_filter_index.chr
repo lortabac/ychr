@@ -1,0 +1,22 @@
+% A ground filter argument is a store lookup once the type is indexed:
+% 16 constraints (index-threshold) make it so. c/1's argument gets
+% indexed because the rule below pairs it with step/1's argument, which
+% gives the compiler an equality to lift onto the partner loop. The rule
+% never fires: no c(999) is ever stored.
+:- module(write_store_filter_index, [hit/1, non_ground/2]).
+
+:- use_module(library(meta)).
+
+:- chr_constraint hit/1.
+:- chr_constraint non_ground/2.
+:- chr_constraint step/1.
+:- chr_constraint c/1.
+
+step(X), c(X) <=> true.
+
+hit(R) <=> step(999), c(0), c(1), c(2), c(3), c(4), c(5), c(6), c(7), c(8), c(9), c(10), c(11), c(12), c(13), c(14), c(15), c(16), c(17), c(18), c(19), R is write_store_to_list(c(7)).
+
+% c(X) is not ground, so it sits in the index's non-ground fallback set.
+% It still unifies with c(7), and it comes first: store order.
+non_ground(X, R) <=>
+    step(999), c(X), c(0), c(1), c(2), c(3), c(4), c(5), c(6), c(8), c(9), c(10), c(11), c(12), c(13), c(14), c(15), c(16), c(17), c(18), c(19), c(7), R is write_store_to_list(c(7)).
