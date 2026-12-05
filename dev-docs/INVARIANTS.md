@@ -786,7 +786,10 @@ none is encoded:
   to index has no entries, so asking for it would answer `IntSet.empty`
   — every candidate lost — rather than the scan it deserves. The
   interpreter asks `indexedPositionsFor`, which answers for exactly the
-  positions a *currently indexed* type has.
+  positions a *currently indexed* type has. `print_store/1` and
+  `write_store_to_list/1` are the other consumer (`typeCandidates` in
+  `YCHR.Internal.Meta`, mirrored in `scheme/ychr/runtime.sls`), and they
+  obey the same rule.
 - **The index is restored by the same snapshot as the store.**
   `StoreSnapshot` carries both, and `forkSearchSessionEnv` starts both
   empty; restoring one without the other would leave the iterator
@@ -1043,6 +1046,9 @@ them for terms of known arity:
 2. A nullary term is an atom (a symbol, or `'()`). One exception: a
    nullary constraint in `write_store_to_list` is an empty `compound*`,
    mirroring the reference's `VTerm t []`. Invariant 1 does not cover it.
+   A filter term does not go through that exception: a nullary filter is
+   the atom, which is the form `c` is written in, so it does not unify
+   with the value `write_store_to_list` returns for it.
 3. `prelude__.`/2 is never a compound; it is always a pair.
 4. Arguments are stored as given: a field may hold a variable, bound or
    unbound. Readers dereference.

@@ -1,0 +1,51 @@
+% write_store_to_list/1 keeps only the constraints a filter term unifies
+% with. The filter names its type in the functor.
+:- module(write_store_filter, [by_type/1, ground_arg/1, repeated_var/2,
+                              empty_type/1, arity_mismatch/1, nullary/1,
+                              unknown_type/1, unbound_filter/2,
+                              guard_delay/2]).
+
+:- use_module(library(meta)).
+
+:- chr_constraint by_type/1.
+:- chr_constraint ground_arg/1.
+:- chr_constraint repeated_var/2.
+:- chr_constraint empty_type/1.
+:- chr_constraint arity_mismatch/1.
+:- chr_constraint nullary/1.
+:- chr_constraint unknown_type/1.
+:- chr_constraint unbound_filter/2.
+:- chr_constraint guard_delay/2.
+:- chr_constraint c/1.
+:- chr_constraint nothing/1.
+:- chr_constraint d/2.
+:- chr_constraint e/2.
+:- chr_constraint flag/0.
+
+by_type(R) <=> c(1), d(2, 3), c(4), R is write_store_to_list(c(_)).
+
+ground_arg(R) <=> c(1), c(4), R is write_store_to_list(c(4)).
+
+% Both arguments have to be the same term, so e(X, X) skips e(1, 2). X
+% comes from the head: a rule body may not invent a variable.
+repeated_var(X, R) <=> e(1, 1), e(1, 2), R is write_store_to_list(e(X, X)).
+
+% nothing/1 is a declared constraint that was never told: an empty
+% bucket, and a filter that names it resolves like any other.
+empty_type(R) <=> c(1), R is write_store_to_list(nothing(_)).
+
+% d is d/2, so a one-argument filter matches nothing. The quote keeps
+% d/1 from being reported as an undeclared constructor.
+arity_mismatch(R) <=> d(2, 3), R is write_store_to_list(quote(d(_))).
+
+nullary(R) <=> flag, c(1), R is write_store_to_list(flag).
+
+% The message names the filter's functor the way source spells it, not
+% the mangled `write_store_filter__nope`.
+unknown_type(R) <=> R is write_store_to_list(quote(write_store_filter:nope(_))).
+
+% An unbound filter is an instantiation failure in a guard, so the rule
+% delays instead of raising.
+unbound_filter(F, R) <=> R is write_store_to_list(F).
+
+guard_delay(F, R) <=> write_store_to_list(F) == [] | R = 1.
