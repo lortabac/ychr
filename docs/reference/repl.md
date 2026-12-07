@@ -431,8 +431,9 @@ order:leq(A, B)
 
 Inside `:begin … :end` the store persists between inputs; `:end`
 discards it. A live query may not contain a lambda (`YCHR-50003`); put
-it in a `:- function` in a file. `print_store/0` (meta library) prints
-every alive constraint, module-qualified. Transcript:
+it in a `:- function` in a file. `print_store` (meta library) prints
+every alive constraint, module-qualified; `print_store(c(_))` prints
+only the ones that term unifies with. Transcript:
 [Getting started §4](../tutorials/01-getting-started.md#4-try-it-in-a-live-session).
 
 ## History

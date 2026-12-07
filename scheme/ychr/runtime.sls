@@ -768,9 +768,11 @@
   ;; `name_base`, and the search entries (`Runtime/Search.hs`).
   ;;
   ;; `print_store` and `write_store_to_list` are left out on purpose:
-  ;; their only arity is 0, and a nullary `host:` spelling compiles to
-  ;; an atom, so the deep evaluator, which dispatches only `term?`
-  ;; values, can never ask for their key.
+  ;; at arity 0 the deep evaluator never asks (a nullary `host:` spelling
+  ;; is an atom, and an atom only consults the evaluables table), and at
+  ;; arity 1 they hit the arity gap above, since this table keys by
+  ;; (name, arity) and Haskell's registry by name alone
+  ;; (dev-docs/SCHEME_BACKEND_GAPS.md).
   ;;
   ;; The table is consulted both under the raw functor and under the
   ;; bare name decoded out of a `host:` functor (`evaluable-key-proc`).
@@ -1563,18 +1565,174 @@
                               (cons (constraint-value name susp) acc)
                               acc))))))))))))
 
-  ;;; write_store_to_list: the whole store as a list of constraint
-  ;;; values. The empty store is the empty list, as `valueList []` is on
-  ;;; the Haskell side.
-  (define (%write-store-to-list s)
-    (fold-right %cons (%nil) (stored-constraint-values s)))
+  ;;; The functor and arguments of a filter term: the port of
+  ;;; `filterShape` in `YCHR.Internal.Meta`. A 0-arity constraint reaches
+  ;;; a host call as the bare atom, so an atom is a nullary filter.
+  (define (filter-shape caller v)
+    (let ((d (deref v)))
+      (cond
+        ((term? d) (values (term-functor d) (term-arg-list d)))
+        ((symbol? d) (values d '()))
+        (else
+         (%arg-error caller
+                     (list v)
+                     (string-append caller
+                                    ": filter must be a compound term"
+                                    " naming a constraint type"))))))
 
-  ;;; print_store: one line per alive constraint, in surface syntax,
-  ;;; then the unit atom, mirroring `print_store` in
-  ;;; `YCHR.Internal.Meta` (which returns `unit`).
-  (define (%print-store s)
+  ;;; Does a filter's functor name this constraint type? The rule is the
+  ;;; one function references use (`refMatches` in
+  ;;; `YCHR.Internal.Meta`): a qualified filter names its module, an
+  ;;; unqualified one matches any module's type of that base name.
+  (define (filter-names-type? functor name)
+    (let ((f (split-mangled-name (symbol->string functor)))
+          (t (split-mangled-name name)))
+      (if (car f)
+          (and (car t) (string=? (car f) (car t)) (string=? (cdr f) (cdr t)))
+          (string=? (cdr f) (cdr t)))))
+
+  ;;; The constraint types a filter's functor names, in index order — the
+  ;;; port of `matchingTypes` in `YCHR.Internal.Meta`. The type set is
+  ;;; `stored-constraint-values`': every type of the store, named or not,
+  ;;; so a filter can reach a name the type-name table lacks.
+  (define (filter-types s functor)
+    (let loop ((ctype (- (vector-length (session-store-by-type s)) 1))
+               (acc '()))
+      (if (< ctype 0)
+          acc
+          (loop (- ctype 1)
+                (if (filter-names-type? functor
+                                        (constraint-type-name s ctype))
+                    (cons ctype acc)
+                    acc)))))
+
+  ;;; One `(pos . key)` probe per filter argument at a position the store
+  ;;; indexes, the port of `typeCandidates`' probe pass. A `#f` key is a
+  ;;; pattern that is not ground; `candidate-suspensions-among` skips it.
+  (define (filter-probes s ctype args)
+    (let ((positions (indexed-positions-for s ctype)))
+      (if (not positions)
+          '()
+          (let loop ((i 0) (args args) (acc '()))
+            (cond
+              ((null? args) (reverse acc))
+              ((memv i positions)
+               (loop (+ i 1)
+                     (cdr args)
+                     (cons (cons i (ground-key (car args))) acc)))
+              (else (loop (+ i 1) (cdr args) acc)))))))
+
+  ;;; A stored constraint as the term a filter unifies with: the type's
+  ;;; mangled functor and the suspension's own arguments, which
+  ;;; `unifiable?` walks and dereferences itself. Arity 0 is the atom
+  ;;; form, as everywhere else in the runtime.
+  (define (suspension-value functor susp)
+    (let ((args (suspension-args susp)))
+      (if (zero? (vector-length args)) functor (make-term functor args))))
+
+  ;;; The slots of a store lookup in store order: the key's bucket and
+  ;;; the non-ground fallback set, merged. A scanning answer carries no
+  ;;; bucket vector, so it names slots 0..BN-1 of the store directly.
+  (define (answer-slots bs bn rs rn)
+    (let loop ((i 0) (j 0) (acc '()))
+      (let* ((bucket-left (< i bn))
+             (fallback-left (< j rn))
+             (bucket-first
+              (and bucket-left
+                   (or (not fallback-left)
+                       (< (if bs (vector-ref bs i) i) (vector-ref rs j))))))
+        (cond
+          (bucket-first
+           (loop (+ i 1) j (cons (if bs (vector-ref bs i) i) acc)))
+          (fallback-left (loop i (+ j 1) (cons (vector-ref rs j) acc)))
+          (else (reverse acc))))))
+
+  ;;; The alive suspensions of one type a filter matches, in store order.
+  ;;; The candidate set comes from the index when a ground pattern
+  ;;; argument can drive it, and from the whole type bucket otherwise;
+  ;;; either way it is a superset, which `unifiable?` narrows.
+  (define (matching-suspensions s ctype functor pattern probes)
+    (let-values (((vec bs bn rs rn)
+                  (if (null? probes)
+                      (store-scan s ctype)
+                      (candidate-suspensions-among s ctype probes))))
+      (let loop ((slots (answer-slots bs bn rs rn)) (acc '()))
+        (if (null? slots)
+            (reverse acc)
+            (let ((susp (vector-ref vec (car slots))))
+              (loop (cdr slots)
+                    (if (and (alive-constraint? susp)
+                             (unifiable? pattern
+                                         (suspension-value functor susp)))
+                        (cons susp acc)
+                        acc)))))))
+
+  ;;; A filter functor as a diagnostic spells it: decoded, `m:c` for a
+  ;;; qualified name, instead of the mangled `m__c` with its escapes.
+  (define (decoded-functor functor)
+    (decode-mangled-name (symbol->string functor)))
+
+  ;;; The store's constraint values, filtered by one term: the types the
+  ;;; filter's functor names, in index order, and within a type its
+  ;;; matches in store order. The port of `matchingConstraints` in
+  ;;; `YCHR.Internal.Meta`.
+  (define (matching-constraint-values s caller filter)
+    (let-values (((functor args) (filter-shape caller filter)))
+      (let ((types (filter-types s functor)))
+        (when (null? types)
+          (%chr-error (string-append caller
+                                     ": no constraint type named '"
+                                     (decoded-functor functor)
+                                     "'")))
+        (let ((pattern (if (null? args)
+                           functor
+                           (make-term functor (list->vector args)))))
+          (let loop ((ts types) (acc '()))
+            (if (null? ts)
+                (reverse acc)
+                (let ((name (constraint-type-name s (car ts))))
+                  (loop (cdr ts)
+                        (fold-left
+                         (lambda (acc susp)
+                           (cons (constraint-value name susp) acc))
+                         acc
+                         (matching-suspensions s
+                                               (car ts)
+                                               functor
+                                               pattern
+                                               (filter-probes s
+                                                              (car ts)
+                                                              args)))))))))))
+
+  ;;; The constraint values a store-listing call reports: the whole store
+  ;;; with no argument, the ones a filter term matches with one. The
+  ;;; arity split mirrors `reportedConstraints` in `YCHR.Internal.Meta`.
+  (define (reported-constraint-values s caller args)
+    (cond
+      ((null? args) (stored-constraint-values s))
+      ((null? (cdr args)) (matching-constraint-values s caller (car args)))
+      (else
+       (%arg-error caller
+                   args
+                   (string-append caller
+                                  ": expected at most 1 filter term, got "
+                                  (number->string (length args)))))))
+
+  ;;; write_store_to_list: the whole store as a list of constraint
+  ;;; values, or the ones a filter term matches. The empty store is the
+  ;;; empty list, as `valueList []` is on the Haskell side.
+  (define (%write-store-to-list s . args)
+    (fold-right %cons
+                (%nil)
+                (reported-constraint-values s "write_store_to_list" args)))
+
+  ;;; print_store: one line per alive constraint, in surface syntax, then
+  ;;; the unit atom, mirroring `print_store` in `YCHR.Internal.Meta`
+  ;;; (which returns `unit`). With a filter term, only the constraints it
+  ;;; matches.
+  (define (%print-store s . args)
     (for-each (lambda (v) (display (pretty-term v)) (newline))
-              (stored-constraint-values s))
+              (reported-constraint-values s "print_store" args))
     (%unit))
 
   ;;; --show-store: print the store after a REPL query, at most LIMIT

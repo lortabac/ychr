@@ -1,0 +1,15 @@
+% A filter argument at an indexed position is a lookup; one at a position
+% the store does not index is skipped, since probing it would read an
+% index the store never files. pair/2 here is indexed on its second
+% argument only, so `pair(7, 8)` has to narrow through that one.
+:- module(write_store_filter_pos, [go/1]).
+
+:- use_module(library(meta)).
+
+:- chr_constraint go/1.
+:- chr_constraint step/1.
+:- chr_constraint pair/2.
+
+step(X), pair(Y, X) <=> true.
+
+go(R) <=> step(999), pair(0, 1), pair(1, 2), pair(2, 3), pair(3, 4), pair(4, 5), pair(5, 6), pair(6, 7), pair(7, 8), pair(8, 9), pair(9, 10), pair(10, 11), pair(11, 12), pair(12, 13), pair(13, 14), pair(14, 15), pair(15, 16), pair(16, 17), pair(17, 18), pair(18, 19), pair(19, 20), R is write_store_to_list(pair(7, 8)).

@@ -109,10 +109,14 @@ The table mirrors the Haskell registries (`baseHostCallRegistry`,
 the reachable part of `metaHostCallRegistry`, and the search
 entries).
 
-`print_store` and `write_store_to_list` are left out on purpose. Their
-only arity is 0, and a nullary `host:` compound is an atom on both
-backends, so the deep evaluator never asks for that key. At arity ≥ 1
-they hit the arity gap above.
+`print_store` and `write_store_to_list` are left out on purpose. At
+arity 0 the deep evaluator never asks for them: a nullary `host:`
+compound is an atom on both backends, and an atom only consults the
+evaluables table. At arity ≥ 1 they hit the arity gap above — Haskell's
+registry is keyed by name, so
+`X is list_to_compound(quote([write_store_to_list, c(1)])), R is X`
+lists the matching constraints, while Scheme has no key and keeps the
+compound.
 
 `__chr_error`, `__chr_inst_error` and `__chr_is_unbound` are out by
 design: the lexer reserves `__`, so no source program can name them.

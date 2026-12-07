@@ -859,6 +859,127 @@
                 (pretty-term (%write-store-to-list s)))))
 
 ;;; --------------------------------------------------------------------------
+;;; print_store / write_store_to_list with a filter term
+;;;
+;;; The one-argument forms list only the constraints the filter unifies
+;;; with: the functor names the type, and the whole term is the pattern.
+;;; Only the named types are visited, and a ground pattern argument goes
+;;; through the store index when the type is indexed.
+;;; --------------------------------------------------------------------------
+
+(test-group "write_store_to_list with a filter"
+  (test-equal "one type only"
+              "[d(2, 3)]"
+              (let ((s (named-session)))
+                (store-constraint s (create-constraint s 0 (vector 1)))
+                (store-constraint s (create-constraint s 1 (vector 2 3)))
+                (pretty-term
+                 (%write-store-to-list
+                  s (make-term 'd (vector (make-var s) (make-var s)))))))
+  (test-equal "a qualified filter names its module, mangled like the table"
+              "[m:c(_)]"
+              (let ((s (named-session)))
+                (store-constraint s (create-constraint s 0 (vector (make-var s))))
+                (store-constraint s (create-constraint s 1 (vector 2 3)))
+                (pretty-term
+                 (%write-store-to-list s (make-term 'm__c (vector (make-var s)))))))
+  (test-equal "a ground argument narrows"
+              "[d(2, 3), d(2, 4)]"
+              (let ((s (named-session)))
+                (store-constraint s (create-constraint s 1 (vector 2 3)))
+                (store-constraint s (create-constraint s 1 (vector 5 6)))
+                (store-constraint s (create-constraint s 1 (vector 2 4)))
+                (pretty-term
+                 (%write-store-to-list
+                  s (make-term 'd (vector 2 (make-var s)))))))
+  ;; A repeated variable has to hold across the arguments, so this is one
+  ;; unifiable check of the whole term and not one per argument.
+  (test-equal "a repeated variable matches one term only"
+              "[d(2, 2)]"
+              (let* ((s (named-session))
+                     (x (make-var s)))
+                (store-constraint s (create-constraint s 1 (vector 2 2)))
+                (store-constraint s (create-constraint s 1 (vector 2 3)))
+                (pretty-term
+                 (%write-store-to-list s (make-term 'd (vector x x))))))
+  (test-equal "a nullary type is filtered by its atom"
+              "[flag]"
+              (let ((s (%make-session 1 '() (make-op-table '()) (vector "flag"))))
+                (store-constraint s (create-constraint s 0 (vector)))
+                (pretty-term (%write-store-to-list s 'flag))))
+  (test-equal "no match is the empty list"
+              "[]"
+              (let ((s (named-session)))
+                (store-constraint s (create-constraint s 1 (vector 2 3)))
+                (pretty-term (%write-store-to-list s (make-term 'd (vector 9 9))))))
+  ;; A type below `index-threshold` is answered by its whole bucket; past
+  ;; it the ground argument is a lookup, and the non-ground suspension
+  ;; filed in the index's fallback set still matches.
+  (test-equal "an indexed type answers a ground argument"
+              "[d(7)]"
+              (let ((s (%make-session 1 (list (cons 0 (list 0)))
+                                     (make-op-table '()) (vector "d"))))
+                (do ((i 0 (+ i 1))) ((= i 20))
+                  (store-constraint s (create-constraint s 0 (vector i))))
+                (pretty-term (%write-store-to-list s (make-term 'd (vector 7))))))
+  (test-equal "a non-ground suspension stays a candidate"
+              "[d(_), d(7)]"
+              (let* ((s (%make-session 1 (list (cons 0 (list 0)))
+                                       (make-op-table '()) (vector "d")))
+                     (x (make-var s)))
+                (store-constraint s (create-constraint s 0 (vector x)))
+                (do ((i 0 (+ i 1))) ((= i 19))
+                  (store-constraint s (create-constraint s 0 (vector (+ i 8)))))
+                (store-constraint s (create-constraint s 0 (vector 7)))
+                (pretty-term (%write-store-to-list s (make-term 'd (vector 7))))))
+  ;; The type set is the store's, not the type-name table's: a session
+  ;; that names no type still lists and filters, under `c#type_N`.
+  (test-equal "a type the session does not name is still reachable"
+              "['c#type_0'(1)]"
+              (let ((s (%make-session 1)))
+                (store-constraint s (create-constraint s 0 (vector 1)))
+                (pretty-term
+                 (%write-store-to-list
+                  s
+                  (make-term (string->symbol "c#type_0") (vector (make-var s)))))))
+  ;; The functor is in the compiler's mangled alphabet, so its `%%u`
+  ;; escape decodes on both sides: the filter names the type it spells.
+  (test-equal "an escaped filter functor matches its type"
+              "[esc:héllo(2)]"
+              (let ((s (%make-session 1 '() (make-op-table '())
+                                     (vector "esc__h%%u0000e9llo"))))
+                (store-constraint s (create-constraint s 0 (vector 2)))
+                (pretty-term
+                 (%write-store-to-list
+                  s
+                  (make-term (string->symbol "h%%u0000e9llo")
+                             (vector (make-var s)))))))
+  ;; Only position 1 of d/2 is indexed here. Probing position 0 would
+  ;; read an index the store never files, and lose every candidate.
+  (test-equal "an unindexed position is skipped, the indexed one narrows"
+              "[d(7, 8)]"
+              (let ((s (%make-session 1 (list (cons 0 (list 1)))
+                                     (make-op-table '()) (vector "d"))))
+                (do ((i 0 (+ i 1))) ((= i 20))
+                  (store-constraint s (create-constraint s 0 (vector i (+ i 1)))))
+                (pretty-term (%write-store-to-list s (make-term 'd (vector 7 8))))))
+  (test-error "an unknown type is an error" #t
+              (%write-store-to-list (named-session) (make-term 'nope (vector))))
+  (test-error "a second filter term is an error" #t
+              (%write-store-to-list (named-session) 'a 'b)))
+
+(test-group "print_store with a filter"
+  (test-equal "prints only the matching lines, still returns the unit atom"
+              (cons unit-atom "d(2, 3)\n")
+              (let ((s (named-session)))
+                (store-constraint s (create-constraint s 0 (vector 1)))
+                (store-constraint s (create-constraint s 1 (vector 2 3)))
+                (capture-stdout+value
+                 (lambda ()
+                   (%print-store
+                    s (make-term 'd (vector (make-var s) (make-var s)))))))))
+
+;;; --------------------------------------------------------------------------
 ;;; The search driver: `%solve`, `%findall`, `%fold-solutions`, `%fail`,
 ;;; `%run-chr-session` and `%run-chr-session-ep`.
 ;;;

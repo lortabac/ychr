@@ -1609,8 +1609,8 @@ hostCallMap =
     ]
 
 -- | Host calls that need the session threaded as their first argument.
--- @print_store@ and @write_store_to_list@ read the store, so they need it
--- even though neither takes a user-visible argument.
+-- @print_store@ and @write_store_to_list@ read the store, so they need
+-- the session even when no filter argument is given.
 --
 -- The search driver's entry points are here too: every one of them
 -- resolves its goal, forks the session and reads the store, so all six
