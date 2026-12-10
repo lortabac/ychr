@@ -6,7 +6,9 @@ import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.IO qualified as TIO
+import Data.Version (showVersion)
 import Options.Applicative
+import Paths_ychr (version)
 import System.Directory (createDirectoryIfMissing)
 import System.Exit (exitFailure)
 import System.FilePath (takeDirectory, (</>))
@@ -426,6 +428,12 @@ commandParser =
     )
     <|> defaultCommandParser
 
+versionOption :: Parser (a -> a)
+versionOption =
+  infoOption
+    ("ychr " ++ showVersion version)
+    (long "version" <> help "Show the version and exit")
+
 main :: IO ()
 main = do
   -- Parse before loading, so that '--help' and usage errors don't need
@@ -434,7 +442,12 @@ main = do
   -- No 'fullDesc' modifier: it has done nothing since
   -- optparse-applicative 0.8, and the post-0.19 source MicroHs builds
   -- from has dropped it (dev-docs/MICROHS_GAPS.md, gap 8).
-  cmd <- execParser (info (commandParser <**> helper) (progDesc "CHR compiler"))
+  cmd <-
+    execParser
+      ( info
+          (commandParser <**> helper <**> versionOption)
+          (progDesc "CHR compiler")
+      )
   resources <- loadResourcesOrExit
   case cmd of
     Repl opts files ->
