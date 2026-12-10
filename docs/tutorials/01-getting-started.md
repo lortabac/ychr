@@ -26,7 +26,8 @@ ychr --help
 `make install` puts `ychr` on your `$PATH` (usually `~/.cabal/bin` or
 `~/.local/bin`). `--help` lists the subcommands: `repl`, `run`,
 `compile`, `gen-driver`, `check`, `scheme-types`. `ychr FILE` with no
-subcommand is shorthand for `ychr repl FILE`.
+subcommand is shorthand for `ychr repl FILE`. `ychr --version` prints
+the installed version.
 
 ## 3. The example program
 
