@@ -119,10 +119,11 @@ two-fifths of its old ratio.
 This is mostly not a YCHR defect. MicroHs's own
 `tests/Nfib.hs` records `mhs` at 8.07 M nfib/s against `ghc` at 535 M nfib/s,
 about 66×; the combinator runtime's intrinsic floor is around that. YCHR's
-worst case, `check typechecker/*.chr`, was 131× when §2's table was taken and
-is 53× at §2.1 — the one ratio in this document that has come inside that
-floor. Both figures cross two different workloads, so treat the comparison as
-an indication rather than a measurement; the YCHR-shaped part of it is §6's
+worst case, `check typechecker/*.chr`, was 131× when §2's table was taken,
+53× at §2.1 and 23× at §2.4 — the larger of the two that have come inside
+that floor. Each figure crosses two different workloads, and §2.1 and §2.4
+re-time the GHC side on their own day, so treat the comparison as an
+indication rather than a measurement; the YCHR-shaped part of it is §6's
 territory.
 
 What is left in the biggest row is §3's phase budget over a much smaller
@@ -160,7 +161,7 @@ spread (0.80–0.95 s and 0.41–0.57 s). The absolute times are well above
 
 This `mhs` needs a bigger stack to compile `library ychr` (default:
 `ERR: stack overflow`), so `make mhs-build` passes `-K$(MHS_STACK)`,
-2M by default.
+2M by default. 0.18 dropped the need; see §2.4.
 
 The built WASM playground also needs a bigger C stack, at run time:
 with emscripten's 64 KB default it crashes ("memory access out of
@@ -212,6 +213,81 @@ On the three `check` rows time falls more than reductions do (about
 −21 to −27 % against −12 to −13 %). On `check typechecker` the
 collector goes 55 s → 34 s (scan 13 s → 3.5 s), but the time outside
 it also falls about 23 % (156 s → 121 s). We don't know why.
+
+### 2.4 MicroHs 0.17.2 → 0.18.0.1
+
+Measured 2026-12-15 at `2790dc79`: the same tree built with the old pin
+(`7e1f4f1f`, `mhs` 0.17.2.0) and the new one (`1a78d0e6`, `mhs`
+0.18.0.1). Same setup as §2.3: `taskset -c 2`, interleaved, median
+`total expired` of three rounds a side. `check typechecker` had two
+rounds a side: old 135.4 s and 131.3 s, new 79.7 s and 80.8 s. The
+table gives the mean. Every command prints the same thing on both
+builds, except `compile`, whose stdout is the `-d` path it was given,
+and `compile -t vm typechecker/*.chr` writes the same `program.vm`, byte
+for byte (the `program.vm differs` line in the run's `warnings` file
+comes from that driver rewriting `./libraries` paths on one side before
+comparing; as written, the two files are identical).
+
+| command | 0.17.2 | 0.18.0.1 | time | reductions | cells |
+|---|---:|---:|---:|---:|---:|
+| `run --no-check` leq | 0.07 s | 0.04 s | −43 % | −8.3 % | −3.6 % |
+| `run --no-check` `fib(18)` | 0.96 s | 0.56 s | −42 % | −12.8 % | −7.2 % |
+| `run --no-check` leq_closure `run(20)` | 0.66 s | 0.39 s | −41 % | −21.7 % | −12.2 % |
+| `run --no-check` search_label | 0.30 s | 0.17 s | −43 % | −23.0 % | −17.0 % |
+| `run --no-check` sum_list_test | 0.12 s | 0.08 s | −33 % | −7.7 % | −3.2 % |
+| `compile --no-check -t vm typechecker/*.chr` | 5.95 s | 3.51 s | −41 % | +5.6 % | +11.9 % |
+| `check test/golden/leq/leq.chr` | 2.69 s | 1.41 s | −48 % | −16.7 % | −9.7 % |
+| `check test/golden/pairs_library/pairs_library.chr` | 5.94 s | 3.14 s | −47 % | −17.9 % | −10.3 % |
+| `check typechecker/*.chr` | 133.4 s | 80.3 s | −40 % | −18.3 % | −10.4 % |
+
+This is a major release, not a point bump: the pin moves over 348
+upstream commits. Hand-written x86-64 and ARM64 assembly evaluators
+(`eval_x86_64.S`, `eval_arm64.S`) are on by default: the 0.17.2 build
+links `eval.c` alone, this one links `eval_asm.S` too. The runtime also
+gains a JIT (off unless asked for, below), per-engine state, GC changes
+(configurable `gc_red`, stack pre-marking) and a reworked evaluator
+(downward-growing pointer stack, specialised 1- and 2-field `V_CONSTR`,
+3-argument `T_IO_THEN`). The combinator file format moves v9.2 → v9.3,
+so every package and the `ychr` build are regenerated.
+
+Time falls by 33–48 % on every command, the longest included, so the
+gap to GHC that §2 tracks narrows with no YCHR-side change: against the
+GHC build of this tree, timed now on the same core, `check typechecker`
+is 80.3 s against 3.55 s (23×, from 38× on 0.17.2) and `check
+pairs_library` 3.14 s against 0.36 s (8.7×, from 16×). Today's GHC
+numbers are slower than §2.1's for the same commands, so compare within
+this section.
+
+Reductions fall by 8–23 % where the interpreter runs a lot of CHR; on
+`compile -t vm` they *rise* 5.6 % (cells +12 %) while time falls 41 %.
+The front end does more reduction work on 0.18 and each reduction is
+cheaper; we did not look into which part.
+
+On `check typechecker` the collector goes 27.8 s → 21.8 s, and the
+time outside it falls more: 105.6 s → 58.5 s (−45 %). As in §2.3, most
+of the win is not the GC.
+
+Two build-side notes. `mhs` no longer needs a bigger stack to compile
+`library ychr` and `exe:ychr`: a full `mcabal build` with `-H200M` and
+no `-K` completes, where 0.17.1 overflowed the default, so `MHS_STACK`
+in the Makefile is headroom now. The heap flag is still needed: without
+`-H`, the same build dies with `ERR: heap exhausted` while compiling
+`app/Main.hs`.
+
+The JIT is worth a look on longer runs. `+RTS -j` compiles hot partial
+applications to native code; YCHR cannot turn it on itself, so it goes
+on the command line. Plain and with `-j`, on the same core, on the
+0.18.0.1 binary: `check pairs_library.chr` 3.30–3.32 s → 1.68–1.72 s
+(two rounds a side), `fib(18)` 0.58–0.59 s → 0.38–0.39 s (three), and
+`check typechecker/*.chr` 85.9 s → 36.8–36.9 s (one plain run against
+two JIT runs; the table's mean of 80.3 s is from the interleaved run
+an hour earlier). The `fib(18)` run prints the same as 0.17.2's and both
+checks pass. The plain side of these runs came out a little slower than
+the table's (`check pairs_library` 3.30 s against 3.14 s), so compare
+within each arrow. Reductions are not comparable across it:
+compiled code no longer counts one per application (509.8 M → 182.1 M
+on `check pairs_library`). `tools/bench-mhs.sh` does not pass the flag,
+so `make bench-mhs` reports the interpreter.
 
 
 ## 3. Where the time goes
@@ -1329,6 +1405,15 @@ make mhs-build
 # About 6 minutes. Check the load1 column: a busy machine spoils a round.
 make bench-mhs
 make bench-mhs BENCH_MHS="leq fib18"   # only some commands
+
+# The two-pin tables (§2.2–§2.4) are not `make bench-mhs`: they come from
+# a copy of tools/bench-mhs.sh with a second binary. The copy runs the
+# old and the new build in the same round, where the committed script
+# runs GHC and MicroHs; its summary takes medians of `total expired`
+# where the committed one uses the wall clock, and its same-output check
+# compares old against new where the committed one compares MicroHs
+# against GHC. Build each pin into its own $MHS_HOME, keep both
+# binaries, and point the copy at them.
 
 # Counters and the GC split.
 ./dist-mcabal/bin/mhs/ychr check typechecker/*.chr +RTS -v -RTS

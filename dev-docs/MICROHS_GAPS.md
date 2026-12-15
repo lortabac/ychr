@@ -17,8 +17,8 @@ terse, fix-shaped, removable when closed.
 
 ## Status
 
-Re-verified against upstream MicroHs `7e1f4f1f` (2026-11-20,
-`mhs` 0.17.2.0). Eight gaps are open; six have closed and been removed
+Re-verified against upstream MicroHs `1a78d0e6` (2026-12-15,
+`mhs` 0.18.0.1). Eight gaps are open; six have closed and been removed
 from this document (see below the table).
 
 The local workarounds for gaps 1, 5, 6, 8, 10 and 12 are applied (gap 5 is
@@ -28,9 +28,9 @@ one no-op modifier; gap 10 is one helper taking its argument as `Text`
 rather than as a record). Gap 11 has no YCHR-side workaround: it is a
 difference in how coarsely file-open errors are reported, not a crash.
 
-The reproducers for gaps 1, 2, 6, 10 and 11 were rerun at `7e1f4f1f`
-and still fail; gap 8 depends on the optparse-applicative pin, which
-did not move. At this revision a type error reads `type mismatch` /
+The reproducers for all eight gaps were rerun at `1a78d0e6` and still
+fail; gap 8 depends on the optparse-applicative pin, which did not
+move. At this revision a type error reads `type mismatch` /
 `expected:` / `actual:` rather than the
 `Cannot satisfy constraint: X ~ Y` quoted in the older entries.
 
@@ -47,13 +47,15 @@ the `examples` flag defaults off), so those remain GHC-only.
 CI compiles the MicroHs target on pushes to `master` and on pull
 requests, when the change can affect it (the `microhs` job, which runs
 no tests). It uses the environment `make mhs-install` installs: MicroHs
-`7e1f4f1f`, the prettyprinter and optparse-applicative commits pinned in
+`1a78d0e6`, the prettyprinter and optparse-applicative commits pinned in
 `tools/mhs-install.sh`, and the package versions in
 `tools/mhs-packages.txt`. Keep those pins in sync with this paragraph.
 
-The 0.17.1 `mhs` overflows its default stack (`ERR: stack overflow`)
-while compiling `library ychr`; this was not re-tested on 0.17.2.
-`make mhs-build` passes `-K2M` (`MHS_STACK` in the Makefile).
+The 0.17.1 `mhs` overflowed its default stack (`ERR: stack overflow`)
+while compiling `library ychr`. 0.18.0.1 compiles the library and the
+executable on the default (300k cells), so `-K2M` (`MHS_STACK` in the
+Makefile) is headroom now, not a requirement. The heap flag still is:
+without `-H`, `mcabal build` dies with `ERR: heap exhausted`.
 
 | # | Gap | State |
 |---|---|---|
@@ -103,10 +105,11 @@ changed, if anything, since it was written.
 
 ## 1. `OverloadedRecordDot` rejects a field name that is already bound
 
-> **Re-verified against MicroHs `3322c60a` and `mhs` 0.16.6.0.** Still open,
-> and considerably broader than this entry first recorded: the trigger is
-> *any* field name that also resolves to a non-selector binding, not just
-> `head`. See "Breadth" below.
+> **Re-verified against MicroHs `3322c60a` and `mhs` 0.16.6.0, and again
+> at `1a78d0e6` (`mhs` 0.18.0.1).** Still open, and considerably broader
+> than this entry first recorded: the trigger is *any* field name that
+> also resolves to a non-selector binding, not just `head`. See
+> "Breadth" below.
 >
 > The workaround below is applied to `src/`; what remains open is the
 > MicroHs side (`isLabel`).
@@ -338,7 +341,7 @@ above survives, from `isLabel`.
 
 ## 2. `NoFieldSelectors` is silently ignored
 
-> **Re-verified.** Still open: a module declaring
+> **Re-verified against `1a78d0e6`.** Still open: a module declaring
 > `{-# LANGUAGE NoFieldSelectors #-}` and `data R = R { head :: Int }`
 > still accepts `R.head (R 1)`, so the selector is still generated.
 
@@ -375,10 +378,11 @@ workaround is the same.
 
 ## 5. No `TemplateHaskell` support
 
-> **Re-verified, and now closed on the YCHR side.** Still open upstream —
-> mhs has no staged compilation and never will (see "Root cause"). The
-> `ychr` *library* uses no TH at all, and the `ychr` *executable* has a
-> MicroHs twin of its compile-time embedder, so `mcabal build` completes.
+> **Re-verified against `1a78d0e6`, and now closed on the YCHR side.**
+> Still open upstream — mhs has no staged compilation and never will (see
+> "Root cause"). The `ychr` *library* uses no TH at all, and the `ychr`
+> *executable* has a MicroHs twin of its compile-time embedder, so
+> `mcabal build` completes.
 > The twin no longer re-decodes the resources in every process: it
 > compiles the modules `make resources` emits, so the MicroHs side has no
 > run-time resource path either. TH is confined to the shared `embed/`
@@ -502,9 +506,10 @@ Verified on this revision:
 
 ## 6. `Data.List.mapAccumL` and friends are list-only, not `Foldable`
 
-> **Re-verified.** Still open upstream; the workaround is now applied to
-> `src/`. It is a single site, and the round trip is free: `NonEmpty a`
-> is `a :| [a]`, and `NE.toList` / `NE.fromList` are lazy O(1) views.
+> **Re-verified against `1a78d0e6`.** Still open upstream; the workaround
+> is now applied to `src/`. It is a single site, and the round trip is
+> free: `NonEmpty a` is `a :| [a]`, and `NE.toList` / `NE.fromList` are
+> lazy O(1) views.
 > `YCHR.Internal.Desugar`, the module that held the site, is checked
 > directly rather than on a scratch copy; see "Local workaround
 > (applied)".
@@ -611,9 +616,10 @@ opaque `NonEmpty ~ []` rather than a missing-name error.
 
 ## 8. `optparse-applicative`'s `fullDesc` is missing from the MicroHs package
 
-> **New; found while making the `ychr` executable build under MicroHs.**
-> The workaround is applied to `app/Main.hs`; what remains open is the
-> package the MicroHs package set ships.
+> **New; found while making the `ychr` executable build under MicroHs.
+> Re-verified against `1a78d0e6`, still open.** The workaround is applied
+> to `app/Main.hs`; what remains open is the package the MicroHs package
+> set ships.
 
 `mcabal build` reaches the CLI once the earlier gaps are worked around,
 and then stops on the first line of `app/Main.hs`'s `main`:
@@ -666,7 +672,7 @@ Verified:
 
 ## 10. A local binding inferred as `HasField`-polymorphic is not generalized
 
-> **Re-verified against `7e1f4f1f`.** Still open. The reproducer used to
+> **Re-verified against `1a78d0e6`.** Still open. The reproducer used to
 > show a *top-level* `origin`; that one compiles under MicroHs (also at
 > `f65d3c65`). Only a local binding fails, which is the shape the
 > `Resolve.hs` site has, so the reproducer below now uses `where`.
@@ -711,7 +717,7 @@ originForDecl m n = PExpr.Atom (m.name <> ":" <> n)
 
 ## 11. File-open errors carry no description
 
-> **Re-verified against `7e1f4f1f`.** The `openFile` half is still open.
+> **Re-verified against `1a78d0e6`.** The `openFile` half is still open.
 > The `createDirectoryIfMissing` half is fixed upstream (`0e12b043`,
 > #565): `ychr compile -d blocker/sub prog.chr`, with `blocker` a file,
 > now prints `Error: cannot write blocker/sub: Not a directory` under
@@ -754,9 +760,9 @@ Verified:
 
 ## 12. `pattern` is a reserved word
 
-> **Found at `7e1f4f1f` (`mhs` 0.17.2.0), not re-verified since.** No
-> entry in this document recorded it before, because no `src/` module
-> had used the name.
+> **Found at `7e1f4f1f` (`mhs` 0.17.2.0), re-verified against
+> `1a78d0e6`.** No entry in this document recorded it before, because no
+> `src/` module had used the name.
 
 GHC treats `pattern` as a contextual keyword: it is special only where a
 pattern synonym can start. MicroHs's parser takes it as a keyword

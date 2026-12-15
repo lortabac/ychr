@@ -31,7 +31,7 @@
 
 set -eu
 
-MICROHS_REV=${MICROHS_REV:-7e1f4f1f33390cbccc76836b8a832fb0e4c58058}
+MICROHS_REV=${MICROHS_REV:-1a78d0e60dd7024967ac6a266870a69c7614a03b}
 MICROHS_GIT=${MICROHS_GIT:-https://github.com/augustss/MicroHs.git}
 PRETTYPRINTER_REV=${PRETTYPRINTER_REV:-37d2d263cfbc4839fa51e205a4be066916a24c49}
 PRETTYPRINTER_GIT=${PRETTYPRINTER_GIT:-https://github.com/haskell-prettyprinter/prettyprinter.git}
