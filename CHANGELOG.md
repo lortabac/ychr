@@ -1,5 +1,17 @@
 # Revision history for ychr
 
+## Unreleased
+
+- The MicroHs pin moves to upstream `1a78d0e6` (`mhs` 0.18.0.1), a major
+  release: an assembly evaluator on x86-64 and ARM64, a JIT (off unless
+  asked for with `+RTS -j`), and a reworked runtime.
+- The MicroHs `ychr` is 33–48 % faster: `check typechecker/*.chr`
+  133.4 s → 80.3 s, `check pairs_library.chr` 5.9 s → 3.1 s
+  (MICROHS_PERFORMANCE.md §2.4). With `+RTS -j` the longest command
+  goes to 36.9 s.
+- Building under MicroHs no longer needs a bigger stack than the
+  default, only the bigger heap.
+
 ## 0.2.0.0 -- 2026-12-10
 
 Every entry compares with 0.1.0.0. Features that are new in this release

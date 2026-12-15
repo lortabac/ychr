@@ -105,18 +105,26 @@ describe the program still loaded from before.
 
 ## What it costs
 
-Measured 2026-11-19 on one AMD64 machine (Node 22, Emscripten 6.0.10,
-MicroHs 0.17.1.0), on the starter program. The numbers are indicative,
-not a guarantee:
+Measured 2026-12-15 on one AMD64 machine (Node 22, Emscripten 6.0.10,
+MicroHs 0.18.0.1), on the starter program; three runs, medians. The
+millisecond rows move by up to a factor of two between runs, the
+typechecks by up to half. The numbers are indicative, not a guarantee:
 
 | Step | WASM (Node) |
 |---|---|
 | Instantiate + `mhs_init()` | ~0.1 s |
-| `ychr_pg_init` | ~0.01 s |
+| `ychr_pg_init` | ~3 ms |
 | Reload a small program | ~0.1 s |
-| One query | ~20 ms |
-| First Typecheck | ~5.5 s |
-| Later Typechecks | ~4 s |
+| One query | ~10 ms |
+| First Typecheck | ~2.0 s |
+| Later Typechecks | ~1.8 s |
+
+The same module built with the previous MicroHs pin (0.17.2.0), timed
+in the same interleaved runs, takes 4.9 s and 3.5 s: 2.5× and 1.9×
+slower. The earlier version of this table had 5.5 s and 4 s for
+0.17.1.0; the first of those sits inside the old pin's range (4.6–6.5 s)
+and the second is above it (3.2–3.5 s), so the two sets are close but
+not the same runs.
 
 The page is usable as soon as the module loads. Before the resources
 were built into the module, start-up parsed the standard library (~2 s)

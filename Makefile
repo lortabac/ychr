@@ -56,12 +56,13 @@ EMSDK_VERSION ?= 6.0.10
 MHS ?= mhs
 # `mcabal`, the MicroHs build front end, used only by `make mhs-build`.
 MCABAL ?= mcabal
-# Heap for mhs itself while it compiles. The default runs out on the
-# generated type-checker module (generated/YCHR/Embedded/Generated/
-# TypeCheck.hs), so `make mhs-build` asks for more.
+# Heap for mhs itself while it compiles. The default runs out somewhere in
+# the build (MicroHs 0.18.0.1: on app/Main.hs), so `make mhs-build` asks
+# for more.
 MHS_HEAP ?= 200M
-# Stack for mhs while it compiles. Since MicroHs 0.17 the default stack
-# overflows on library ychr, so ask for more.
+# Stack for mhs while it compiles. MicroHs 0.17.1 overflowed the default on
+# library ychr; 0.18.0.1 builds the library and the executable on the
+# default, so this is only headroom now.
 MHS_STACK ?= 2M
 # -sINVOKE_RUN=0: main never runs; JavaScript calls mhs_init() and then the
 # exported functions, which is the flow MicroHs's own tests/ForExp.hs uses.
